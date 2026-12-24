@@ -23,7 +23,7 @@ use crate::{
 /// Largest unpacked size of one page file.
 pub const MAX_PAGE_BYTES: u64 = 256 << 20;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum PageSize {
     Pixels {
         w: u32,
