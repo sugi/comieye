@@ -1,5 +1,6 @@
 import { get, send } from "../api.ts";
 import { el } from "../dom.ts";
+import { answer, counted, t, type Text } from "../i18n.ts";
 import { Folders } from "./folders.ts";
 import { loadMenu, menu } from "./menu.ts";
 import { orderIn, storeOrder } from "./order.ts";
@@ -13,10 +14,10 @@ interface Job { running: boolean; done: number; total: number; changes: number; 
 interface Jobs extends Job { thumbs: Job }
 
 const SORTS: [string, Sort, boolean][] = [
-  ["Name, A to Z", "name", false], ["Name, Z to A", "name", true],
-  ["Added, newest first", "added", true], ["Added, oldest first", "added", false],
-  ["Read, newest first", "read", true], ["Read, oldest first", "read", false],
-  ["Size, largest first", "size", true], ["Size, smallest first", "size", false],
+  [t("Name, A to Z"), "name", false], [t("Name, Z to A"), "name", true],
+  [t("Added, newest first"), "added", true], [t("Added, oldest first"), "added", false],
+  [t("Read, newest first"), "read", true], [t("Read, oldest first"), "read", false],
+  [t("Size, largest first"), "size", true], [t("Size, smallest first"), "size", false],
 ];
 const POLL_MS = { busy: 1000, idle: 3000 };
 /** Nothing is asked for when nobody has been here for this long. Otherwise a forgotten tab starts `comieye serve` again and again. */
@@ -37,15 +38,15 @@ class Library {
 
   #root: HTMLElement;
   /** Only shown where the folders have no room beside the books. */
-  #toggle = el("button", { type: "button", className: "narrow" }, "Folders");
-  #crumbs = el("nav", {}, "Library");
-  #search = el("input", { type: "search", placeholder: "Search (/)", ariaLabel: "Search", spellcheck: false, autocomplete: "off" });
-  #sort = el("select", { ariaLabel: "Order" }, ...SORTS.map(([label], i) => el("option", { value: String(i) }, label)));
+  #toggle = el("button", { type: "button", className: "narrow" }, t("Folders"));
+  #crumbs = el("nav", {}, t("Library"));
+  #search = el("input", { type: "search", placeholder: t("Search (/)"), ariaLabel: t("Search"), spellcheck: false, autocomplete: "off" });
+  #sort = el("select", { ariaLabel: t("Order") }, ...SORTS.map(([label], i) => el("option", { value: String(i) }, label)));
   #count = el("output", { className: "count" });
   #state = el("output", { className: "state" });
-  #scan = el("button", { type: "button" }, "Scan now");
-  #logOut = el("button", { type: "button", hidden: true }, "Log out");
-  #settings = el("a", { className: "button", href: "#/settings", hidden: true }, "Settings");
+  #scan = el("button", { type: "button" }, t("Scan now"));
+  #logOut = el("button", { type: "button", hidden: true }, t("Log out"));
+  #settings = el("a", { className: "button", href: "#/settings", hidden: true }, t("Settings"));
   #notice = el("div", { className: "notice", hidden: true });
   #list: Virtual<Book>;
   #folders = new Folders((to) => this.#open(to));
@@ -67,12 +68,12 @@ class Library {
     });
     const list = this.#list.element;
     list.role = "listbox";
-    list.ariaLabel = "Books";
+    list.ariaLabel = t("Books");
 
     this.#toggle.addEventListener("click", () => root.classList.toggle("folders-open"));
     root.classList.add("library");
     root.append(el("header", {}, this.#toggle, this.#crumbs, this.#search, this.#sort, this.#count, this.#state, this.#scan,
-      el("a", { className: "button", href: "#/history" }, "History"), this.#settings, this.#logOut), this.#folders.element, el("section", {}, list, this.#notice));
+      el("a", { className: "button", href: "#/history" }, t("History")), this.#settings, this.#logOut), this.#folders.element, el("section", {}, list, this.#notice));
 
     const { query } = this.#rows, { signal } = this.#ended;
     storeOrder(query);
@@ -157,20 +158,20 @@ class Library {
   #showCount() {
     const { total, query } = this.#rows, scanning = this.#jobs?.running;
     if (total === null) return;
-    this.#count.textContent = `${total.toLocaleString("en")} ${total === 1 ? "book" : "books"}`;
+    this.#count.textContent = counted(total, "{n} book", "{n} books");
     this.#notice.hidden = total > 0;
     if (total > 0) return;
-    if (query.search || query.folder) this.#notice.replaceChildren(query.search ? "No book matches." : "No books in this folder.");
-    else if (scanning) this.#notice.replaceChildren("Looking for books…");
-    else if (this.#about.roots.length) this.#notice.replaceChildren("There are no books in the library folders yet.");
+    if (query.search || query.folder) this.#notice.replaceChildren(query.search ? t("No book matches.") : t("No books in this folder."));
+    else if (scanning) this.#notice.replaceChildren(t("Looking for books…"));
+    else if (this.#about.roots.length) this.#notice.replaceChildren(t("There are no books in the library folders yet."));
     else if (this.#about.can_change_settings) {
-      this.#notice.replaceChildren(el("p", {}, "The library is empty."),
-        el("a", { className: "button", href: "#/settings" }, "Add your book folders"));
+      this.#notice.replaceChildren(el("p", {}, t("The library is empty.")),
+        el("a", { className: "button", href: "#/settings" }, t("Add your book folders")));
     } else {
-      this.#notice.replaceChildren(el("p", {}, "The library is empty. Add your book folders to this file:"),
+      this.#notice.replaceChildren(el("p", {}, t("The library is empty. Add your book folders to this file:")),
         el("p", {}, el("code", {}, this.#about.settings)),
         el("pre", {}, '[library]\nroots = ["/path/to/books"]'),
-        el("p", {}, 'Save it, then press "Scan now".'));
+        el("p", {}, t("Save it, then press “Scan now”.")));
     }
   }
 
@@ -181,7 +182,7 @@ class Library {
       this.#settings.hidden = !about.can_change_settings;
       this.#showCount();
       const { folder } = this.#rows.query, parts = folder?.path.split("/").filter(Boolean) ?? [];
-      const way: { label: string; to: Folder | null }[] = [{ label: "Library", to: null }];
+      const way: { label: string; to: Folder | null }[] = [{ label: t("Library"), to: null }];
       // With a single library folder, the whole library is the same as that folder.
       if (folder && about.roots.length > 1) {
         way.push({ label: about.roots.find((r) => r.id === folder.root)?.name ?? "", to: { root: folder.root, path: "" } });
@@ -225,9 +226,10 @@ class Library {
     } else if (thumbs.changes !== before.thumbs.changes && this.#rows.isWaitingForThumbs()) this.#rows.refresh();
     // An earlier request may have failed.
     else this.#rows.load();
-    const progress = (what: string, j: Job) => (j.total ? `${what} ${j.done.toLocaleString("en")} of ${j.total.toLocaleString("en")}` : `${what}…`);
-    const error = jobs.error ?? thumbs.error;
-    this.#state.textContent = jobs.running ? progress("Scanning", jobs) : thumbs.running && thumbs.total ? progress("Covers", thumbs) : error ?? "";
+    const progress = (text: Text, j: Job) => t(text, { done: j.done.toLocaleString("en"), total: j.total.toLocaleString("en") });
+    const problem = jobs.error ?? thumbs.error, error = problem && answer(problem);
+    this.#state.textContent = jobs.running ? progress(jobs.total ? "Scanning {done} of {total}" : "Scanning…", jobs)
+      : thumbs.running && thumbs.total ? progress("Covers {done} of {total}", thumbs) : error ?? "";
     this.#state.title = error ?? "";
     this.#state.classList.toggle("error", !!error && !jobs.running);
     this.#scan.disabled = jobs.running;
@@ -274,7 +276,7 @@ class Library {
   #read(b: Book | undefined) {
     if (!b) return;
     const open = () => { location.hash = `#/read/${b.id}`; };
-    if (b.error) message(b.title, b.error, "Open anyway").then((yes) => { if (yes) open(); });
+    if (b.error) message(b.title, answer(b.error), t("Open anyway")).then((yes) => { if (yes) open(); });
     else open();
   }
 

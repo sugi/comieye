@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import type { Header } from "../api.ts";
 import { FrameReader, type Frame } from "./frames.ts";
 import type { Network } from "./network.ts";
@@ -197,7 +198,7 @@ export class Loader {
       }
       const f = await frames.next();
       if (this.#active !== a) return;
-      if (!f) throw new Error("the page stream ended early");
+      if (!f) throw new Error(t("the page stream ended early"));
       a.next += a.forward ? 1 : -1;
       this.#frames.set(f.header.unit, f);
       network?.finished(f.image.length);

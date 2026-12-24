@@ -1,3 +1,3 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
-contextBridge.exposeInMainWorld("comieyeWindow", { chooseFolders: () => ipcRenderer.invoke("choose-folders") });
+contextBridge.exposeInMainWorld("comieyeWindow", { chooseFolders: (title) => ipcRenderer.invoke("choose-folders", title) });

@@ -1,3 +1,4 @@
+import { answer, t } from "./i18n.ts";
 import type { Keys } from "./reader/keys.ts";
 
 export type Fit = "width" | "height" | "both" | "original";
@@ -36,7 +37,10 @@ export function setForBook(id: number, key: string, value: unknown): Promise<App
 export class ApiError extends Error {}
 
 async function call(path: string, init?: RequestInit): Promise<Response> {
-  const r = await fetch(`/api${path}`, init);
+  const r = await fetch(`/api${path}`, init).catch((e: Error) => {
+    // Browsers have their own words for this, in English.
+    throw e instanceof TypeError ? new TypeError(t("comieye does not answer.")) : e;
+  });
   if (r.ok) return r;
   // The login has ended. The page now shows the form for it, so nobody needs an answer or tries again.
   if (r.status === 401) {
@@ -44,7 +48,7 @@ async function call(path: string, init?: RequestInit): Promise<Response> {
     return new Promise(() => {});
   }
   const message = await r.json().then((b: { error?: string }) => b.error, () => undefined);
-  throw new ApiError(message ?? `The request failed (${r.status})`);
+  throw new ApiError(message === undefined ? t("The request failed ({status})", { status: r.status }) : answer(message));
 }
 
 export async function get<T>(path: string, signal?: AbortSignal): Promise<T> {

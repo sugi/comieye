@@ -1,6 +1,7 @@
 import { get, send, stream, type Fit, type Opened, type Placed } from "../api.ts";
 import { bench } from "../bench.ts";
 import { el } from "../dom.ts";
+import { answer, t } from "../i18n.ts";
 import { Decoder } from "./decoder.ts";
 import { Pace } from "./hold.ts";
 import { finder } from "./keys.ts";
@@ -355,7 +356,7 @@ export class Reader {
   }
 
   #broken(p: Placed) {
-    const e = el("div", { className: "broken" }, el("strong", {}, `Page ${p.page + 1}`), el("span", {}, p.error!));
+    const e = el("div", { className: "broken" }, el("strong", {}, t("Page {page}", { page: p.page + 1 })), el("span", {}, answer(p.error!)));
     const px = (v: number) => `${v / devicePixelRatio}px`;
     Object.assign(e.style, { left: px(p.x), top: px(p.y), width: px(p.w), height: px(p.h) });
     return e;
@@ -387,7 +388,7 @@ export class Reader {
 
   /** Something that the reader waits for could not be loaded. */
   #fail(e: Error) {
-    this.#notice.replaceChildren(e.message, el("br"), "Trying again…");
+    this.#notice.replaceChildren(e.message, el("br"), t("Trying again…"));
     this.#notice.hidden = false;
     this.#retry.failed();
   }
@@ -520,7 +521,7 @@ export function readerScreen(root: HTMLElement, id: number): () => void {
     reader = new Reader(root, book);
   }).catch((e: Error) => {
     if (left) return;
-    root.append(el("p", { className: "notice" }, e.message, el("br"), el("a", { href: "#/" }, "Library (Esc)")));
+    root.append(el("p", { className: "notice" }, e.message, el("br"), el("a", { href: "#/" }, t("Library (Esc)"))));
   });
   return () => {
     left = true;

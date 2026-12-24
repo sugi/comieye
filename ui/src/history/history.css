@@ -12,7 +12,7 @@
 .recent a { display: block; padding: 8px 4px; border-bottom: 1px solid var(--line); text-decoration: none; color: inherit }
 .recent a:hover, .recent a:focus-visible { background: #1b1b1b }
 .recent .name { display: block; overflow-wrap: anywhere }
-.months { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums }
+.months { word-break: keep-all; width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums }
 .months th, .months td { padding: 8px 4px; border-bottom: 1px solid var(--line); text-align: right; vertical-align: top; font-weight: normal }
 .months thead th { color: #a0a0a0; vertical-align: bottom }
 .months th:first-child, .months td.time, .months th:nth-child(2) { text-align: left }

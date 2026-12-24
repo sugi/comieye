@@ -1,11 +1,12 @@
 import type { Fit } from "../api.ts";
 import { el } from "../dom.ts";
+import { t } from "../i18n.ts";
 import { isBrowserFullScreen, toggleFullScreen } from "./full-screen.ts";
 import { shown, type Action } from "./keys.ts";
 import type { Panel } from "./parts.ts";
 import type { Reader } from "./reader.ts";
 
-export const FIT_NAMES: Record<Fit, string> = { both: "Whole page", width: "Fit width", height: "Fit height", original: "Original size" };
+export const FIT_NAMES: Record<Fit, string> = { both: t("Whole page"), width: t("Fit width"), height: t("Fit height"), original: t("Original size") };
 const HIDE_MS = 2000;
 
 function button(label: string, keys: string[], act: () => void, title = label) {
@@ -20,7 +21,7 @@ export class Toolbar {
   #reader: Reader;
   #title = el("span", { className: "title" });
   #count = el("output");
-  #slider = el("input", { type: "range", min: "1", ariaLabel: "Page" });
+  #slider = el("input", { type: "range", min: "1", ariaLabel: t("Page") });
   #fit: HTMLButtonElement;
   #flags: [HTMLButtonElement, () => boolean][];
   #full: HTMLButtonElement;
@@ -33,15 +34,15 @@ export class Toolbar {
     const { keys } = reader.book;
     const flag = (label: string, action: Action, name: "upscale" | "spread" | "shift" | "rtl"): [HTMLButtonElement, () => boolean] =>
       [button(label, keys[action], () => reader.change({ [name]: !reader.settings[name] })), () => reader.settings[name]];
-    this.#fit = button("Whole page", keys.fit, () => reader.nextFit(), "Change the size on screen");
-    this.#full = button("Full screen", keys.full_screen, () => toggleFullScreen());
-    this.#flags = [flag("Enlarge", "enlarge", "upscale"), flag("Spread", "spread", "spread"), flag("Shift pages", "shift_pairs", "shift"),
-      flag("Right to left", "direction", "rtl")];
+    this.#fit = button(t("Whole page"), keys.fit, () => reader.nextFit(), t("Change the size on screen"));
+    this.#full = button(t("Full screen"), keys.full_screen, () => toggleFullScreen());
+    this.#flags = [flag(t("Enlarge"), "enlarge", "upscale"), flag(t("Spread"), "spread", "spread"), flag(t("Shift pages"), "shift_pairs", "shift"),
+      flag(t("Right to left"), "direction", "rtl")];
     this.#slider.addEventListener("input", () => this.#showCount(+this.#slider.value));
     this.#slider.addEventListener("change", () => { reader.goTo(+this.#slider.value - 1); this.#slider.blur(); });
     this.element = el("div", { className: "toolbar" },
-      el("div", { className: "bar top" }, button("Library", keys.library, () => { location.hash = "#/"; }), this.#title, this.#fit, this.#full, ...this.#flags.map((f) => f[0]),
-        button("Rotate", keys.rotate, () => reader.rotate(), "Turn this page to the right until the book is closed")),
+      el("div", { className: "bar top" }, button(t("Library"), keys.library, () => { location.hash = "#/"; }), this.#title, this.#fit, this.#full, ...this.#flags.map((f) => f[0]),
+        button(t("Rotate"), keys.rotate, () => reader.rotate(), t("Turn this page to the right until the book is closed"))),
       el("div", { className: "bar bottom" }, this.#slider, this.#count));
     document.addEventListener("fullscreenchange", () => this.update(), { signal: ended });
     matchMedia("(display-mode: fullscreen)").addEventListener("change", () => this.update(), { signal: ended });

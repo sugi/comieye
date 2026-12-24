@@ -25,18 +25,18 @@ const args = process.argv.slice(1).filter((a) => !a.startsWith("--")).slice(app.
 const child = spawn(program, ["app", ...args], { stdio: ["pipe", "pipe", "inherit"] });
 let quitting = false, origin = "";
 
-async function fail(message) {
+async function fail(english, japanese = english, detail = "") {
   if (quitting) return;
   quitting = true;
   // Before that, the message would only go to the terminal.
   await app.whenReady();
-  dialog.showErrorBox("comieye", message);
+  dialog.showErrorBox("comieye", (/^ja\b/i.test(app.getLocale()) ? japanese : english) + detail);
   app.quit();
 }
 
-child.on("error", (e) => fail(`Cannot start ${program}\n${e.message}`));
+child.on("error", (e) => fail(`Cannot start ${program}`, `${program} を起動できません`, `\n${e.message}`));
 // Not on "exit", which can come before the line that says why.
-child.on("close", async () => { if (!(await reported)) fail("comieye ended unexpectedly."); });
+child.on("close", async () => { if (!(await reported)) fail("comieye ended unexpectedly.", "comieye が予期せず終了しました。"); });
 const lines = createInterface({ input: child.stdout });
 const address = new Promise((ok) => lines.once("line", (l) => { origin = new URL(JSON.parse(l).url ?? "none:").origin; ok(JSON.parse(l)); }));
 /** Whether comieye has told its own reason. */
@@ -78,8 +78,8 @@ app.whenReady().then(async () => {
   const { maximized, ...size } = lastSize();
   const webPreferences = { preload: join(__dirname, "preload.js") };
   const w = new BrowserWindow({ ...size, fullscreen, backgroundColor: "#000", autoHideMenuBar: true, webPreferences });
-  ipcMain.handle("choose-folders", async () =>
-    (await dialog.showOpenDialog(w, { title: "Folders with books", properties: ["openDirectory", "multiSelections"] })).filePaths);
+  ipcMain.handle("choose-folders", async (_, title) =>
+    (await dialog.showOpenDialog(w, { title: String(title), properties: ["openDirectory", "multiSelections"] })).filePaths);
   w.removeMenu();
   // A maximized window in full screen does not count as maximized, but it returns to that.
   let isLarge = maximized;

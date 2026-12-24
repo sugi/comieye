@@ -1,3 +1,4 @@
+import { t } from "../i18n.ts";
 import type { Header } from "../api.ts";
 
 export interface Frame { header: Header; image: Uint8Array<ArrayBuffer> }
@@ -21,7 +22,7 @@ export class FrameReader {
     const head = await this.#part();
     if (!head) return null;
     const image = await this.#part();
-    if (!image) throw new Error("the page stream ended early");
+    if (!image) throw new Error(t("the page stream ended early"));
     return { header: JSON.parse(new TextDecoder().decode(head)) as Header, image };
   }
 
@@ -37,7 +38,7 @@ export class FrameReader {
         const from = this.#meter && have ? performance.now() : 0;
         const { value, done } = await this.#source.read();
         if (done) {
-          if (have) throw new Error("the page stream ended early");
+          if (have) throw new Error(t("the page stream ended early"));
           return null;
         }
         this.#rest = value;

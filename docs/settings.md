@@ -4,6 +4,9 @@
 `~/.config/comieye/settings.toml`, which you can also edit yourself. Comments in the file stay.
 A value that is not in the file has its default.
 
+The language is not in the file, because it only applies to the desktop window. Browsers show the screens
+in their own language.
+
 These are the default values, with one example of a command:
 
 ```toml

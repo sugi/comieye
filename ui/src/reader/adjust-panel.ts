@@ -1,5 +1,6 @@
 import { setForBook, type Applied, type BookSettings } from "../api.ts";
 import { el } from "../dom.ts";
+import { t } from "../i18n.ts";
 import type { ReaderPart } from "./parts.ts";
 import type { Reader } from "./reader.ts";
 
@@ -9,17 +10,17 @@ type Name = keyof Enhance;
 type Control = [name: Name, label: string, slider?: [number, number, number]];
 
 export const CONTROLS: Control[] = [
-  ["enabled", "Adjust images"],
-  ["auto_level", "Match paper and ink"],
-  ["color_pages", "Also match colour pages"],
-  ["target_white", "Paper white", [128, 255, 1]],
-  ["target_black", "Ink black", [0, 127, 1]],
-  ["page_adapt", "Follow each page", [0, 1, 0.05]],
-  ["gamma", "Gamma", [0.3, 3, 0.05]],
-  ["brightness", "Brightness", [0.3, 2, 0.05]],
-  ["contrast", "Contrast", [0.3, 3, 0.05]],
-  ["saturation", "Saturation", [0, 3, 0.05]],
-  ["sharpness", "Sharpness", [0, 5, 0.1]],
+  ["enabled", t("Adjust images")],
+  ["auto_level", t("Match paper and ink")],
+  ["color_pages", t("Also match colour pages")],
+  ["target_white", t("Paper white"), [128, 255, 1]],
+  ["target_black", t("Ink black"), [0, 127, 1]],
+  ["page_adapt", t("Follow each page"), [0, 1, 0.05]],
+  ["gamma", t("Gamma"), [0.3, 3, 0.05]],
+  ["brightness", t("Brightness"), [0.3, 2, 0.05]],
+  ["contrast", t("Contrast"), [0.3, 3, 0.05]],
+  ["saturation", t("Saturation"), [0, 3, 0.05]],
+  ["sharpness", t("Sharpness"), [0, 5, 0.1]],
 ];
 
 /** Time without a further change before the pages are prepared again, in ms. */
@@ -34,11 +35,11 @@ export function adjustPanel(reader: Reader): ReaderPart {
   let timer = 0, saving = Promise.resolve(), closed = false;
 
   const problem = el("p", { className: "problem", hidden: true });
-  const resetAll = el("button", { type: "button" }, "Reset all");
+  const resetAll = el("button", { type: "button" }, t("Reset all"));
   const rows = CONTROLS.map(([name, label, slider]) => {
     const input = el("input", { type: slider ? "range" : "checkbox", id: `adjust-${name}` });
     const value = el("output");
-    const reset = el("button", { type: "button", ariaLabel: `Reset ${label}`, title: "Back to the global value" }, "\u21ba");
+    const reset = el("button", { type: "button", ariaLabel: t("Reset {name}", { name: label }), title: t("Back to the global value") }, "\u21ba");
     const read = () => (slider ? input.valueAsNumber : input.checked);
     const show = () => {
       const now = book.settings.enhance[name], own = key(name) in book.own;
@@ -61,7 +62,7 @@ export function adjustPanel(reader: Reader): ReaderPart {
     return { name, row, show };
   });
   const element = el("div", { className: "adjust" },
-    el("p", {}, "For this book only. Bold values replace the global ones."), ...rows.map((r) => r.row), problem, resetAll);
+    el("p", {}, t("For this book only. Bold values replace the global ones.")), ...rows.map((r) => r.row), problem, resetAll);
   resetAll.addEventListener("click", () => {
     const own = CONTROLS.filter(([name]) => key(name) in book.own || waiting.has(name));
     change(own.map(([name]) => [name, undefined]), 0);
@@ -109,7 +110,7 @@ export function adjustPanel(reader: Reader): ReaderPart {
 
   show();
   return {
-    panel: { label: "Image adjustments", action: "image_adjustments", element },
+    panel: { label: t("Image adjustments"), action: "image_adjustments", element },
     close() {
       closed = true;
       clearTimeout(timer);

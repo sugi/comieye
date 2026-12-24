@@ -1,8 +1,9 @@
 import { el } from "../dom.ts";
+import { t } from "../i18n.ts";
 import type { MenuItem } from "./menu.ts";
 
 /** Shows a message until it is closed. `action` adds a second button. Tells whether that one was pressed. */
-export function message(title: string, text: string, action?: string, close = "Close"): Promise<boolean> {
+export function message(title: string, text: string, action?: string, close = t("Close")): Promise<boolean> {
   const button = (label: string, value: string) => {
     const b = el("button", { type: "button" }, label);
     b.addEventListener("click", () => box.close(value));

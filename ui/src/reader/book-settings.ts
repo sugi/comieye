@@ -1,6 +1,7 @@
 import { get, setForBook, type Applied, type BookHistory } from "../api.ts";
 import { el } from "../dom.ts";
-import { count, dateTime, duration } from "../history/format.ts";
+import { counted, t } from "../i18n.ts";
+import { dateTime, duration } from "../history/format.ts";
 import type { Panel, ReaderPart } from "./parts.ts";
 import type { Reader, ViewSettings } from "./reader.ts";
 import { FIT_NAMES } from "./toolbar.ts";
@@ -8,14 +9,14 @@ import { FIT_NAMES } from "./toolbar.ts";
 type Value = string | boolean;
 interface Row { label: string; options: [Value, string][] }
 
-const ON_OFF: Row["options"] = [[true, "On"], [false, "Off"]];
+const ON_OFF: Row["options"] = [[true, t("On")], [false, t("Off")]];
 export const ROWS: Record<string, Row> = {
-  "view.fit": { label: "Size on screen", options: Object.entries(FIT_NAMES) },
-  "view.allow_upscale": { label: "Enlarge", options: ON_OFF },
-  "view.spread": { label: "Spread", options: ON_OFF },
-  "view.shift": { label: "Shift the pairs", options: ON_OFF },
-  "view.direction": { label: "Direction", options: [["rtl", "Right to left"], ["ltr", "Left to right"]] },
-  "reading.open_at": { label: "Open at", options: [["resume", "Last position"], ["start", "First page"]] },
+  "view.fit": { label: t("Size on screen"), options: Object.entries(FIT_NAMES) },
+  "view.allow_upscale": { label: t("Enlarge"), options: ON_OFF },
+  "view.spread": { label: t("Spread"), options: ON_OFF },
+  "view.shift": { label: t("Shift the pairs"), options: ON_OFF },
+  "view.direction": { label: t("Direction"), options: [["rtl", t("Right to left")], ["ltr", t("Left to right")]] },
+  "reading.open_at": { label: t("Open at"), options: [["resume", t("Last position")], ["start", t("First page")]] },
 };
 
 /** The values the reader can change, by the names used in the settings file. */
@@ -67,8 +68,8 @@ export class BookSettingsPart implements ReaderPart {
         else this.#store(key, value);
         select.blur();
       });
-      const global = el("span", { className: "quiet" }, "global");
-      const reset = el("button", { type: "button", ariaLabel: `Use the global value: ${label}` }, "Use global");
+      const global = el("span", { className: "quiet" }, t("global"));
+      const reset = el("button", { type: "button", ariaLabel: t("Use the global value: {name}", { name: label }) }, t("Use global"));
       reset.addEventListener("click", () => { this.#store(key, undefined); reset.blur(); });
       this.#rows.set(key, { select, global, reset });
       table.append(el("tr", {}, el("th", { scope: "row" }, label), el("td", {}, select), el("td", {}, global, reset)));
@@ -76,7 +77,7 @@ export class BookSettingsPart implements ReaderPart {
     const element = el("div", { className: "book-settings" }, table, this.#error, this.#history);
     new MutationObserver(() => { if (!element.hidden) void this.#loadHistory(); })
       .observe(element, { attributeFilter: ["hidden"] });
-    this.panel = { label: "Book settings", action: "book_settings", element };
+    this.panel = { label: t("Book settings"), action: "book_settings", element };
     this.#update();
   }
 
@@ -102,7 +103,7 @@ export class BookSettingsPart implements ReaderPart {
         this.#error.hidden = true;
         if (v === undefined && !this.#closed && !this.#waiting.has(k)) this.#show(k);
       } catch (e) {
-        this.#error.textContent = `Not stored: ${(e as Error).message}`;
+        this.#error.textContent = t("Not stored: {why}", { why: (e as Error).message });
         this.#error.hidden = false;
       }
       this.#update();
@@ -127,14 +128,14 @@ export class BookSettingsPart implements ReaderPart {
   }
 
   async #loadHistory() {
-    const link = el("a", { href: "#/history" }, "All reading history");
+    const link = el("a", { href: "#/history" }, t("All reading history"));
     try {
       const { finished, sessions } = await get<BookHistory>(`/books/${this.#reader.book.id}/sessions`);
       this.#history.replaceChildren(
-        el("h2", {}, "Reading history"),
-        el("p", {}, finished ? `Finished ${count(finished, "time")}` : "Not finished yet"),
+        el("h2", {}, t("Reading history")),
+        el("p", {}, finished ? counted(finished, "Finished {n} time", "Finished {n} times") : t("Not finished yet")),
         el("ul", {}, ...sessions.map((s) => el("li", {}, el("time", {}, dateTime(s.started_at)),
-          el("span", { className: "quiet" }, [duration(s.active_ms), count(s.pages_read, "page"), ...(s.finished ? ["finished"] : [])].join(", "))))),
+          el("span", { className: "quiet" }, [duration(s.active_ms), counted(s.pages_read, "{n} page", "{n} pages"), ...(s.finished ? [t("finished")] : [])].join(", "))))),
         link);
     } catch (e) {
       this.#history.replaceChildren(el("p", { className: "error" }, (e as Error).message), link);

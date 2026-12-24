@@ -1,5 +1,6 @@
 import { get, send, type BookSettings } from "../api.ts";
 import { el } from "../dom.ts";
+import { choose as chooseLanguage, chosen, t, type Language } from "../i18n.ts";
 import { CONTROLS } from "../reader/adjust-panel.ts";
 import { ROWS } from "../reader/book-settings.ts";
 import type { Keys } from "../reader/keys.ts";
@@ -15,7 +16,7 @@ interface Settings extends Omit<BookSettings, "view"> {
 interface InFile { file: string; settings: Settings; defaults: Settings }
 
 /** Only in the desktop window. */
-declare global { interface Window { comieyeWindow?: { chooseFolders(): Promise<string[]> } } }
+declare global { interface Window { comieyeWindow?: { chooseFolders(title: string): Promise<string[]> } } }
 
 /** Time without a further change of a slider before it is stored, in ms. */
 const PAUSE = 200;
@@ -78,29 +79,29 @@ const fromBook = (key: string, hint?: string): Row => {
 
 const SECTIONS: { title: string; text?: string; rows: Row[] }[] = [
   {
-    title: "Reading", text: "For all books that have no value of their own. \u201cBook settings\u201d in the reader sets one book.", rows: [
-      fromBook("view.fit"), fromBook("view.allow_upscale", "Make small pages as large as the window"), fromBook("view.spread"),
+    title: t("Reading"), text: t("For all books that have no value of their own. “Book settings” in the reader sets one book."), rows: [
+      fromBook("view.fit"), fromBook("view.allow_upscale", t("Make small pages as large as the window")), fromBook("view.spread"),
       fromBook("view.direction"), fromBook("reading.open_at"),
-      { key: "reading.pages_per_second", label: "Speed of a held key", hint: "Pages per second", kind: number(1, 1000) },
-      { key: "reading.prepared_mb", label: "Memory for prepared pages", hint: "In MiB", kind: number(16, 16384) },
+      { key: "reading.pages_per_second", label: t("Speed of a held key"), hint: t("Pages per second"), kind: number(1, 1000) },
+      { key: "reading.prepared_mb", label: t("Memory for prepared pages"), hint: t("In MiB"), kind: number(16, 16384) },
     ],
   },
   {
-    title: "Image adjustments", text: "For all books that have no value of their own. The same button in the reader sets one book and shows the result.",
+    title: t("Image adjustments"), text: t("For all books that have no value of their own. The same button in the reader sets one book and shows the result."),
     rows: CONTROLS.map(([name, label, range]) => ({ key: `enhance.${name}`, label, kind: range ? slider(range) : onOff })),
   },
   {
-    title: "Web access", text: "For \u201ccomieye serve\u201d. Changes apply when it starts the next time.", rows: [
+    title: t("Web access"), text: t("For “comieye serve”. Changes apply when it starts the next time."), rows: [
       {
-        key: "web.address", label: "Address and port", kind: field("text", (i) => i.value.trim() || undefined),
-        hint: "127.0.0.1:8424 is only for this computer. 0.0.0.0:8424 lets other devices connect, and needs a password. The connection is not encrypted",
+        key: "web.address", label: t("Address and port"), kind: field("text", (i) => i.value.trim() || undefined),
+        hint: t("127.0.0.1:8424 is only for this computer. 0.0.0.0:8424 lets other devices connect, and needs a password. The connection is not encrypted"),
       },
       {
-        key: "web.hosts", label: "Names of this computer", hint: "Such as comics.example.org. Separate several with commas",
+        key: "web.hosts", label: t("Names of this computer"), hint: t("Such as comics.example.org. Separate several with commas"),
         kind: field("text", (i) => i.value.split(",").map((h) => h.trim()).filter(Boolean)),
       },
-      { key: "web.idle_exit_minutes", label: "Stop when unused", hint: "After this many minutes", kind: number(1, 1440) },
-      { key: "library.allow_delete_from_web", label: "Trash from a browser", hint: "Browsers may move books to the trash", kind: onOff },
+      { key: "web.idle_exit_minutes", label: t("Stop when unused"), hint: t("After this many minutes"), kind: number(1, 1440) },
+      { key: "library.allow_delete_from_web", label: t("Trash from a browser"), hint: t("Browsers may move books to the trash"), kind: onOff },
     ],
   },
 ];
@@ -120,7 +121,7 @@ export function settingsScreen(root: HTMLElement): () => void {
   const state = el("output", { className: "quiet" });
   const body = el("div", {});
   const screen = el("div", { className: "settings" },
-    el("header", {}, el("a", { href: "#/" }, "Library"), el("h1", {}, "Settings"), state), body);
+    el("header", {}, el("a", { href: "#/" }, t("Library")), el("h1", {}, t("Settings")), state), body);
   root.append(screen);
   addEventListener("keydown", (e) => { if (e.key === "Escape") location.hash = "#/"; }, { signal });
 
@@ -149,14 +150,14 @@ export function settingsScreen(root: HTMLElement): () => void {
       }
     }
     if (signal.aborted || !values.length) return;
-    tell(problem ? `Not saved: ${problem}` : note ? `Saved. ${note}` : "Saved", !!problem);
+    tell(problem ? t("Not saved: {why}", { why: problem }) : note ? t("Saved. {note}", { note }) : t("Saved"), !!problem);
     show();
   }
 
   const rows = SECTIONS.flatMap((s) => s.rows).map(({ key, label, hint, kind }) => {
     const control = kind((value, pause) => change(key, value, pause)), id = `set-${key.replace(".", "-")}`;
     control.input.id = id;
-    const reset = el("button", { type: "button", ariaLabel: `Reset ${label}`, title: "Back to the default" }, "\u21ba");
+    const reset = el("button", { type: "button", ariaLabel: t("Reset {name}", { name: label }), title: t("Back to the default") }, "\u21ba");
     reset.addEventListener("click", () => change(key, undefined));
     const name = el("div", {}, el("label", { htmlFor: id }, label));
     if (hint) {
@@ -192,8 +193,8 @@ export function settingsScreen(root: HTMLElement): () => void {
     const roots = now.settings.library.roots, fresh = more.filter((f) => f && !roots.includes(f));
     if (fresh.length) setFolders([...roots, ...fresh]);
   };
-  const path = el("input", { type: "text", placeholder: "/path/to/books", ariaLabel: "Path of a folder", spellcheck: false, autocomplete: "off" });
-  const form = el("form", { className: "add" }, path, el("button", {}, "Add"));
+  const path = el("input", { type: "text", placeholder: "/path/to/books", ariaLabel: t("Path of a folder"), spellcheck: false, autocomplete: "off" });
+  const form = el("form", { className: "add" }, path, el("button", {}, t("Add")));
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     // Cleared once it is stored, so that a mistake can be corrected.
@@ -201,8 +202,8 @@ export function settingsScreen(root: HTMLElement): () => void {
   });
   const { comieyeWindow } = window;
   if (comieyeWindow) {
-    const choose = el("button", { type: "button" }, "Choose folder…");
-    choose.addEventListener("click", () => { comieyeWindow.chooseFolders().then(add, (e: Error) => tell(e.message, true)); });
+    const choose = el("button", { type: "button" }, t("Choose folder…"));
+    choose.addEventListener("click", () => { comieyeWindow.chooseFolders(t("Folders with books")).then(add, (e: Error) => tell(e.message, true)); });
     form.append(choose);
   }
 
@@ -212,7 +213,7 @@ export function settingsScreen(root: HTMLElement): () => void {
     keys.show();
     if (!waiting.has("library.roots")) {
       folders.replaceChildren(...settings.library.roots.map((f) => {
-        const remove = el("button", { type: "button", ariaLabel: `Remove ${f}` }, "Remove");
+        const remove = el("button", { type: "button", ariaLabel: t("Remove {name}", { name: f }) }, t("Remove"));
         remove.addEventListener("click", () => setFolders(now.settings.library.roots.filter((r) => r !== f)));
         return el("li", {}, el("span", {}, f), remove);
       }));
@@ -220,19 +221,31 @@ export function settingsScreen(root: HTMLElement): () => void {
     }
   }
 
+  const languages: [Language | "", string][] = [["", t("Same as the system")], ["en", "English"], ["ja", "日本語"]];
+  const language = el("select", { id: "set-language" }, ...languages.map(([v, text]) => el("option", { value: v }, text)));
+  language.value = chosen ?? "";
+  language.addEventListener("change", () => {
+    chooseLanguage((language.value || null) as Language | null);
+    clearTimeout(timer);
+    if (waiting.size) saving = saving.then(save);
+    void saving.then(() => location.reload());
+  });
+
   function build() {
     const { commands } = now.settings;
     const text = (t: string) => el("p", { className: "quiet" }, t);
     body.append(
-      el("section", {}, el("h2", {}, "Library folders"),
-        text("Removing a folder only takes its books off the list. The files stay, and so does the history."), folders, form),
+      el("section", {}, el("h2", {}, t("Library folders")),
+        text(t("Removing a folder only takes its books off the list. The files stay, and so does the history.")), folders, form),
+      el("section", {}, el("h2", {}, t("Language")), text(t("For this window only. Browsers follow their own language.")),
+        el("div", { className: "row" }, el("label", { htmlFor: language.id }, t("Language")), language)),
       ...SECTIONS.map((s) => el("section", {}, el("h2", {}, s.title), ...(s.text ? [text(s.text)] : []),
         ...rows.filter((r) => s.rows.some((x) => x.key === r.key)).map((r) => r.element))),
-      el("section", {}, el("h2", {}, "Keys in the reader"),
-        text("Press + and then the new key, also together with Ctrl, Alt or Shift. A click elsewhere cancels."), ...keys.elements),
-      el("section", {}, el("h2", {}, "Commands in the menu of a book"),
+      el("section", {}, el("h2", {}, t("Keys in the reader")),
+        text(t("Press + and then the new key, also together with Ctrl, Alt or Shift. A click elsewhere cancels.")), ...keys.elements),
+      el("section", {}, el("h2", {}, t("Commands in the menu of a book")),
         ...(commands.length ? [el("ul", {}, ...commands.map((c) => el("li", {}, `${c.name}: `, el("code", {}, c.run.join(" ")))))] : []),
-        text("For safety, commands can only be changed in the settings file:"), el("p", {}, el("code", {}, now.file))));
+        text(t("For safety, commands can only be changed in the settings file:")), el("p", {}, el("code", {}, now.file))));
   }
 
   get<InFile>("/settings", signal).then((s) => { now = s; build(); show(); },

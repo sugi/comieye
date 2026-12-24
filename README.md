@@ -38,6 +38,8 @@ The commands below start with `comieye`. With an AppImage or `tar.gz`, type the 
 
 The first import takes a while. `comieye scan --print-estimate FOLDER` tells how long, and stores nothing.
 
+The screens are in English or Japanese, after the language of the system or browser. "Settings" in the desktop window can choose another one.
+
 - For a phone or tablet, see [Reading in a web browser](docs/web.md)
 - All settings: [Settings](docs/settings.md)
 - What comieye cannot do: [Decisions and limits](docs/decisions.md)

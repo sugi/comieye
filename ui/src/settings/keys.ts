@@ -1,4 +1,5 @@
 import { el } from "../dom.ts";
+import { t } from "../i18n.ts";
 import { ACTIONS, keyOf, shown, type Action, type Keys } from "../reader/keys.ts";
 
 interface Source {
@@ -25,7 +26,7 @@ export function keyRows({ keys, defaults, change, note }: Source) {
       const taken = other === action ? [] : now[other].filter((k) => wanted.includes(k));
       if (!taken.length) continue;
       store(other, now[other].filter((k) => !taken.includes(k)));
-      note(`${taken.map(shown).join(", ")} was taken from \u201c${ACTIONS[other]}\u201d.`);
+      note(t("{keys} was taken from “{name}”.", { keys: taken.map(shown).join(", "), name: ACTIONS[other] }));
     }
     store(action, wanted);
   }
@@ -33,12 +34,12 @@ export function keyRows({ keys, defaults, change, note }: Source) {
   const rows = actions.map((action) => {
     const label = ACTIONS[action];
     const list = el("span", { className: "keys" });
-    const add = el("button", { type: "button", ariaLabel: `Add a key: ${label}`, title: "Add a key" }, "+");
-    const reset = el("button", { type: "button", ariaLabel: `Reset ${label}`, title: "Back to the default" }, "\u21ba");
+    const add = el("button", { type: "button", ariaLabel: t("Add a key: {name}", { name: label }), title: t("Add a key") }, "+");
+    const reset = el("button", { type: "button", ariaLabel: t("Reset {name}", { name: label }), title: t("Back to the default") }, "\u21ba");
     let waits = false;
     const wait = (on: boolean) => {
       waits = on;
-      add.textContent = on ? "Press a key\u2026" : "+";
+      add.textContent = on ? t("Press a key…") : "+";
       add.classList.toggle("waits", on);
     };
     add.addEventListener("click", () => { add.focus(); wait(!waits); });
@@ -58,7 +59,7 @@ export function keyRows({ keys, defaults, change, note }: Source) {
     const show = () => {
       const now = keys()[action];
       list.replaceChildren(...now.map((k) => {
-        const b = el("button", { type: "button", ariaLabel: `Remove ${shown(k)}: ${label}`, title: "Remove" }, `${shown(k)} \u00d7`);
+        const b = el("button", { type: "button", ariaLabel: t("Remove {key}: {name}", { key: shown(k), name: label }), title: t("Remove") }, `${shown(k)} \u00d7`);
         b.addEventListener("click", () => store(action, keys()[action].filter((other) => other !== k)));
         return b;
       }));
@@ -67,7 +68,7 @@ export function keyRows({ keys, defaults, change, note }: Source) {
     return { show, element: el("div", { className: "row" }, el("div", {}, label), el("div", { className: "keys" }, list, add), reset) };
   });
 
-  const resetAll = el("button", { type: "button" }, "Reset all keys");
+  const resetAll = el("button", { type: "button" }, t("Reset all keys"));
   const changed = () => actions.filter((a) => !isSame(keys()[a], defaults()[a]));
   resetAll.addEventListener("click", () => { for (const a of changed()) change(a, undefined); });
   return {
