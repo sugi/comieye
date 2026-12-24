@@ -3,10 +3,14 @@
 pub mod book;
 pub mod db;
 pub mod error;
+pub mod history;
 pub mod image;
+pub mod levels;
 pub mod places;
 pub mod scan;
+pub mod search;
 pub mod settings;
+pub mod thumbs;
 pub mod units;
 
 pub use error::{Error, Result};
