@@ -7,8 +7,6 @@ mod walk;
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
-    sync::mpsc,
-    time::{Duration, Instant},
 };
 
 use rusqlite::{Connection, params};
@@ -19,7 +17,7 @@ pub use estimate::{Estimate, estimate};
 pub use walk::{examine, is_archive_extension};
 
 use crate::{
-    Result,
+    Result, batches,
     book::OpenOptions,
     db::{Db, Stamp, now},
     error::Cancel,
@@ -27,10 +25,6 @@ use crate::{
 
 /// Raise this when more books can be read than before, so that books that failed are tried again.
 const ANALYZER: i64 = 1;
-const THREADS: usize = 4;
-/// Books stored in one transaction. Small, so that a page turn never waits long to store its position.
-const BATCH: usize = 50;
-const LONGEST_BATCH: Duration = Duration::from_millis(300);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Summary {
@@ -266,41 +260,23 @@ fn analyze_all(
     sum: &mut Summary,
     progress: &mut dyn FnMut(usize, usize),
 ) -> Result<()> {
-    let total = jobs.len();
-    let queue = std::sync::Mutex::new(jobs.into_iter());
-    let (tx, rx) = mpsc::sync_channel(BATCH);
-    std::thread::scope(|s| {
-        for _ in 0..THREADS.min(total) {
-            let (queue, tx) = (&queue, tx.clone());
-            s.spawn(move || {
-                while !cancel.is_cancelled() {
-                    let Some(j) = queue.lock().unwrap().next() else { return };
-                    let a = analyze(&j.path, j.stamp, options);
-                    if tx.send((j, a)).is_err() {
-                        return;
-                    }
-                }
-            });
-        }
-        drop(tx);
-        let mut done = 0;
-        while let Ok(first) = rx.recv() {
-            let mut batch = vec![first];
-            let until = Instant::now() + LONGEST_BATCH;
-            while batch.len() < BATCH
-                && let Ok(next) = rx.recv_timeout(until.saturating_duration_since(Instant::now()))
-            {
-                batch.push(next);
-            }
+    let (total, mut done) = (jobs.len(), 0);
+    let mut jobs = jobs.into_iter();
+    let work = |j: &Job| analyze(&j.path, j.stamp, options);
+    batches::run(
+        || jobs.next(),
+        work,
+        cancel,
+        |batch| {
             db.write(|c| batch.iter().try_for_each(|(j, a)| store(c, j, a)))?;
-            for (j, _) in &batch {
+            for (j, _) in batch {
                 *(if j.id.is_some() { &mut sum.changed } else { &mut sum.added }) += 1;
             }
             done += batch.len();
             progress(done, total);
-        }
-        cancel.check()
-    })
+            Ok(())
+        },
+    )
 }
 
 fn store(c: &Connection, j: &Job, a: &Analysis) -> Result<()> {

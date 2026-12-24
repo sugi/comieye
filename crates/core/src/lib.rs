@@ -1,5 +1,6 @@
 //! Books, images, brightness, library, search and history. No HTTP and no UI.
 
+mod batches;
 pub mod book;
 pub mod db;
 pub mod error;

@@ -23,9 +23,9 @@ pub struct BookRow {
 }
 
 impl BookRow {
-    const COLUMNS: &str = "id, path, name, title, size, mtime";
+    pub(crate) const COLUMNS: &str = "id, path, name, title, size, mtime";
 
-    fn read(r: &Row) -> rusqlite::Result<Self> {
+    pub(crate) fn read(r: &Row) -> rusqlite::Result<Self> {
         Ok(Self {
             id: r.get(0)?,
             path: r.get::<_, String>(1)?.into(),
