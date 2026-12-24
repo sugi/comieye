@@ -1,16 +1,14 @@
 # comieye design
 
-Status: reviewed by the owner on 2026-12-24. Their changes are included.
-
 ## Goal
 
 A comic reader and library for one person, in the style of YACReader and Comix.
 It holds 100,000 books, turns pages as fast as a held key asks, and shows books scanned at
 different brightness in a similar way. The same screens work on the desktop and in a browser.
 
-Done means every item under [Acceptance](#acceptance) has been checked on the owner's desktop.
+Done means every item under [Acceptance](#acceptance) has been checked on a real desktop.
 
-## Requirements from the owner
+## Requirements
 
 - Library of about 100,000 books. Added and edited files are picked up.
 - Substring search with several terms combined by AND.
@@ -49,14 +47,14 @@ Done means every item under [Acceptance](#acceptance) has been checked on the ow
 
 - **Desktop:** Electron starts `comieye` as a child, on a loopback port with a random token for that launch.
   The child exits when its pipe to Electron closes, so a crash leaves nothing running.
-- **Web:** the owner runs `comieye serve`. It exits after 30 idle minutes (configurable).
+- **Web:** you run `comieye serve`. It exits after 30 idle minutes (configurable).
   A systemd socket unit is an optional extra that starts it on first access.
 - **Scan:** a separate short-lived process, so its memory is returned when it ends. A file lock allows one at a time.
 - Several processes may share the database. It is SQLite in WAL mode and must be on a local disk.
 
 ### Why Electron
 
-Measured on the owner's desktop: 3840x2160, Intel UHD 770, Wayland at about 110% scale, 200 synthetic pages,
+Measured on one desktop: 3840x2160, Intel UHD 770, Wayland at about 110% scale, 200 synthetic pages,
 one page every 20 ms, median of 3 runs.
 
 | | pages/s | longest wait | first page | CPU | memory |
@@ -66,7 +64,6 @@ one page every 20 ms, median of 3 runs.
 | Tauri 2, XWayland | 37.8 | 128 ms | 175 ms | 20.0 s | 929 MB |
 
 A real 123-page book gave 49.8 pages/s in Electron with a longest wait of 34 ms.
-The raw results are `compare*.jsonl` in [the spike evidence](../../plans/evidence/spike/README.md). Portrait orientation has not been measured for Electron.
 
 Tauri on native Wayland was slower still, because GTK3 only draws at whole-number scales.
 GPUI is lighter and shows the first page sooner, but needs a second UI beside the web one.
@@ -87,7 +84,7 @@ or pixels of one page.
 - The image type is decided by content, not by file extension.
 - A broken page shows an error in its place. The other pages still open.
 - Limits on unpacked size and pixel count stop malformed files from using up memory or disk.
-- Library candidates (`zip`, `unrar`, `sevenz-rust2`, `pdfium-render`) are confirmed when that source is built.
+- The libraries are `zip`, `rars`, `sevenz-rust2` and PDFium.
 
 ## Showing pages
 
@@ -106,7 +103,7 @@ or pixels of one page.
 - Four modes: fit width, fit height, fit both, original size.
 - `allow_upscale` is separate. When off, a fit mode never enlarges a page beyond its original size.
 - Original size means one image pixel per screen pixel, also on scaled desktops. Electron reported 3841x2162 on a
-  3840x2160 screen, so this is checked with a one-pixel test pattern in step 2.
+  3840x2160 screen, so this was checked with a one-pixel test pattern.
 - When a page is larger than the window, a press of Space scrolls, and turns the page at the end.
   Holding it for 300 ms or longer starts continuous turning.
 
@@ -142,38 +139,7 @@ The sampling runs when a book is first opened and the result is stored. The libr
 sampling 100,000 books would mean reading more than a terabyte.
 
 Settings are looked up per value: the book's own setting first, then the global one.
-
-```toml
-[enhance]
-enabled = true
-auto_level = true
-target_white = 255
-target_black = 0
-page_adapt = 0.3      # 0 = same for the whole book, 1 = each page on its own
-color_pages = false   # also level colour pages
-gamma = 1.0
-brightness = 1.0
-contrast = 1.0
-saturation = 1.0
-sharpness = 1.0
-
-[view]
-fit = "both"          # width, height, both, original
-allow_upscale = false
-spread = false
-direction = "rtl"
-
-[reading]
-open_at = "resume"    # or "start"
-pages_per_second = 50
-
-[library]
-allow_delete_from_web = false
-
-[[commands]]
-name = "Open folder"
-run = ["xdg-open", "{dir}"]
-```
+[settings.md](settings.md) lists them.
 
 The default targets are a starting point, to be tuned on real books.
 
@@ -237,7 +203,7 @@ The default targets are a starting point, to be tuned on real books.
 
 ## Acceptance
 
-Speed is measured on the owner's desktop at 3840x2160, in landscape and portrait, with the brightness correction on.
+Speed is measured on that desktop at 3840x2160, in landscape and portrait, with the brightness correction on.
 
 | Item | Pass |
 |---|---|
@@ -246,7 +212,7 @@ Speed is measured on the owner's desktop at 3840x2160, in landscape and portrait
 | Opening a ZIP book already in the library, click to first page | 300 ms or less |
 | Search in 100,000 books | 100 ms or less in the API |
 | Scan of 100,000 unchanged books on a local disk | 10 s or less |
-| Two real books scanned at different brightness | The owner judges them similar |
+| Two real books scanned at different brightness | A person judges them similar |
 | Memory while reading, all processes | 1.0 GB or less |
 | Desktop window closed or killed | No comieye process left after 5 s |
 | Added, edited, renamed and deleted files | Shown after the next scan, with history kept as described under Library |
@@ -259,8 +225,7 @@ Speed is measured on the owner's desktop at 3840x2160, in landscape and portrait
 | RAR, 7z and PDF books | Open, turn, search and keep history like a ZIP |
 | Phone browser | Find a book, read it and turn pages by touch |
 
-First import has no limit yet. It is measured on 100 real books and the estimate for 100,000 is shown to the owner
-before a full import. RAR, 7z, WebP and PDF speeds are also measured first and given limits afterwards.
+The first import has no limit. `comieye scan --print-estimate` measures it for your own books.
 
 ## Testing
 
@@ -268,22 +233,4 @@ before a full import. RAR, 7z, WebP and PDF speeds are also measured first and g
 - Spread pairing is tested as a pure function: covers, wide pages, odd counts, shift, both directions.
 - Scan tests cover add, edit, rename, delete, and an unmounted folder.
 - The UI is tested in Chromium against the real program.
-- The benchmark of the spike becomes `bench/` and runs with one command.
-
-## Order of work
-
-1. Repository, checks, generated test books, benchmark.
-2. ZIP and folders with JPEG, PNG and WebP, through the HTTP API to the reader in Electron, with single pages and spreads. It uses a fixed brightness
-   table, which costs the same per page as the real one. **The held-key and memory limits are checked here.**
-3. Database, scan process and settings lookup, in one change. Later steps share these.
-4. Independent of each other, in parallel:
-   - RAR, 7z and PDF
-   - brightness
-   - library list, search and thumbnails
-   - history, open position and per-book settings
-   - trash and commands, once the library list exists
-5. Web access: password, idle exit, touch, slow networks.
-
-If step 2 misses its limits after two rounds of tuning, the choice of Electron is looked at again. Work that does not
-depend on it continues, as described in `docs/autonomous-run.md`.
-The spike was deleted after step 2 passed.
+- The speed checks are in `bench/` and run with one command.

@@ -523,9 +523,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_example_in_the_design_spec_is_the_default() {
-        let spec = include_str!("../../../docs/superpowers/specs/2026-12-24-comieye-design.md");
-        let toml = spec.split("```toml\n").nth(1).unwrap().split("```").next().unwrap();
+    fn the_values_in_the_documentation_are_the_defaults() {
+        let text = include_str!("../../../docs/settings.md");
+        let toml = text.split("```toml\n").nth(1).unwrap().split("```").next().unwrap();
         let mut s: Settings = toml::from_str(toml).unwrap();
         assert_eq!(s.commands.remove(0).run, ["xdg-open", "{dir}"]);
         assert_eq!(s, Settings::default());
