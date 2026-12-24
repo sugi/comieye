@@ -7,7 +7,8 @@ What the [design](design.md) left open, and what comieye cannot do.
 - **Solid 7z books are slower than a held key while they unpack.** Pages arrive at about 25 per second, and a held key asks
   for 50. For 200 pages this lasts about 8 seconds, at each opening. Such data can only be unpacked from the start, on one
   processor core. Keeping unpacked books between openings would help, but costs disk space.
-- **"Move to trash" on a RAR book in several volumes** moves only the first volume. The others stay in the folder and are not listed.
+- **"Move to trash" on a RAR book in several volumes** moves all of them, and each has its own entry in the trash. Restore them all.
+  When the names inside the archive are encrypted, only the first volume moves, because the others cannot be recognised.
 - **PDF files are opened by PDFium inside comieye**, which reads the number and sizes of the pages without a limit on memory or time.
   Pages are drawn in a process of their own, `comieye-pdf`, with limits: `MEMORY`, `LONGEST` and `AT_ONCE` in
   `crates/core/src/book/pdf/drawer.rs`.
@@ -16,6 +17,8 @@ What the [design](design.md) left open, and what comieye cannot do.
   `prepared_mb = 128` lowers it to 1126 MB and makes turning slower.
 - **A scan of 100,000 unchanged books may take longer than the 10 s in the design.** At the speed measured on the
   desktop (2026-12-24, state of the file cache not recorded), 100,000 would take about 14 s.
+- **`comieye serve` speaks plain HTTP.** Others in the same network could read the password and what you read.
+  The program and the login page say so. [web.md](web.md#https-through-a-proxy) describes HTTPS through a proxy.
 - **`comieye serve` does not limit the number of open connections without a login.** Keep the port inside your home network.
 - **The trash does not follow `COMIEYE_DATA`.** Set `XDG_DATA_HOME` as well for trials.
 

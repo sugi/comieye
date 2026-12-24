@@ -19,6 +19,7 @@ while (open.length) {
 
 const parts = [], without = [];
 for (const p of [...used].map((id) => packages.get(id)).sort((a, b) => a.name.localeCompare(b.name))) {
+  // The licences of comieye itself are copied below.
   if (!p.source) continue;
   const folder = dirname(p.manifest_path);
   // C code that a crate brings along is in a folder below it.
@@ -31,5 +32,6 @@ for (const p of [...used].map((id) => packages.get(id)).sort((a, b) => a.name.lo
 }
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, "rust-crates.txt"), parts.join("\n"));
+for (const f of ["LICENSE-APACHE", "LICENSE-MIT"]) cpSync(join(root, f), join(out, f));
 cpSync(join(root, "lib/pdfium-licenses"), join(out, "pdfium"), { recursive: true });
 console.log(`${parts.length} crates. Without a licence file of their own: ${without.join(", ") || "none"}`);

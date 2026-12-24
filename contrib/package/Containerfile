@@ -1,0 +1,5 @@
+# The oldest system that packages are built for. See build.sh in this folder.
+FROM docker.io/library/node:22-bookworm-slim AS node
+FROM docker.io/library/rust:1.95-bookworm
+COPY --from=node /usr/local/ /usr/local/
+RUN apt-get update && apt-get install -y --no-install-recommends rpm && rm -rf /var/lib/apt/lists/*

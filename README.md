@@ -1,34 +1,40 @@
 # comieye
 
-A comic reader and library for one person. It reads ZIP, RAR, 7z, PDF and folders of images, on the Linux desktop and in web browsers.
+[日本語](README.ja.md)
 
-## Try it
+A fast comic reader and library for the Linux desktop and for web browsers. It reads ZIP, RAR, 7z, PDF and folders of images.
 
-```sh
-./trial.sh          # a window with generated books
-./trial.sh serve    # the same books in a web browser on this computer
-```
+- **Turns pages as fast as you hold the key.** The next pages are prepared ahead, at about 50 pages per second.
+- **Made for large libraries.** New, changed and moved books are found by a scan. Search finds every word you type, anywhere in the name.
+- **Even brightness.** Scans with yellow paper or pale ink are adjusted while you read. Each book can have its own values. The files do not change.
+- **Remembers.** The last page of each book, reading time, and how often you finished it.
+- **On the phone too.** `comieye serve` shows the same library in a browser, with taps and swipes.
+- **Nothing runs in the background.** Closing the window ends the program.
 
-Your own books, settings and trash are not touched. Everything stays in `testbooks/out/trial`.
+comieye never changes a book. The only thing it can do to one is move it to the trash, when you ask for it.
 
-## Use it
+## Install
 
-1. See how long the first import takes: `./run.sh scan --print-estimate /path/to/your/books`. This stores nothing.
-2. Start the window with `./run.sh`, press "Settings" and add the folders of your books.
-3. From then on, start the window with `./run.sh`, or open one book with `./run.sh BOOK`. The window opens in the size it had when it was closed.
+comieye runs on Linux on x86-64. Download a package from the [releases](https://github.com/sugi/comieye/releases):
 
-For a phone or tablet, see [docs/web.md](docs/web.md). All settings are in [docs/settings.md](docs/settings.md).
+| File | How to use it |
+|---|---|
+| `.deb` | Debian 12, Ubuntu 24.04 and later: `sudo apt install ./comieye_*_amd64.deb` |
+| `.AppImage` | Other distributions: `chmod +x comieye-*.AppImage`, then start it |
+| `.tar.gz` | Unpack it and start `comieye` inside |
 
-## Make packages
+## Use
 
-`./package.sh` builds a Debian package, an AppImage and a `tar.gz` for Linux on x86-64 in `target/packages`.
-`./package.sh rpm` builds an RPM and needs `rpmbuild`. The top of the file lists more formats.
+1. Start `comieye`, press "Settings" and add the folders of your books.
+2. Click a book to read it. `comieye BOOK` opens one book directly.
 
-- An installed comieye opens the window with `comieye [BOOK]`. `comieye serve`, `password`, `scan` and `page` work in a terminal.
-- A package needs at least the glibc version of the computer that built it. To support older systems, build on the oldest one.
-- The texts of all licences are in `resources/licences` inside the package.
+The first import takes a while. `comieye scan --print-estimate FOLDER` tells how long, and stores nothing.
 
-## Keys in the reader
+- For a phone or tablet, see [Reading in a web browser](docs/web.md)
+- All settings: [Settings](docs/settings.md)
+- What comieye cannot do: [Decisions and limits](docs/decisions.md)
+
+### Keys in the reader
 
 These are the defaults. "Settings" in the library changes them.
 
@@ -47,7 +53,28 @@ These are the defaults. "Settings" in the library changes them.
 | F11 | full screen on or off while reading, also with the button in the toolbar |
 | Esc | end full screen, then back to the library |
 
-## Work on it
+## Build
 
-- `./check.sh` runs all checks except speed. `bench/run --help` explains the speed checks.
-- [Design](docs/design.md), [decisions and limits](docs/decisions.md), [open points](docs/open-points.md)
+You need Rust 1.95, Node.js 22.18 or later, and a C compiler. The first build downloads the PDFium library and Electron.
+
+```sh
+./build.sh          # builds everything
+./run.sh            # starts the window. ./run.sh BOOK opens one book
+./run.sh serve      # any other command of comieye works the same way
+./trial.sh          # a window with generated books. Your own books and settings are not touched
+./check.sh          # all checks except speed
+```
+
+`./package.sh` makes the packages in `target/packages`. They need at least the glibc version of the computer that built them.
+`contrib/package/build.sh` makes them in a Debian 12 container instead, and needs podman.
+
+[Design](docs/design.md) and [Decisions and limits](docs/decisions.md) explain how comieye works and why.
+Please report security problems as described in [SECURITY.md](SECURITY.md).
+
+## Licence
+
+Either of these, as you prefer: [Apache License 2.0](LICENSE-APACHE) or [MIT License](LICENSE-MIT).
+Packages also contain other software. Its licences are in `resources/licences` inside the package.
+
+Unless you say otherwise, any contribution you submit for inclusion in comieye, as defined in the Apache License 2.0,
+is licensed under both, without further conditions.

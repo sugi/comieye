@@ -3,12 +3,14 @@
 `comieye serve` shows the same library and reader in a web browser, for example on a phone or tablet.
 It ends by itself when nobody has used it for 30 minutes.
 
+The examples start `comieye`. If you built it yourself and did not install it, type `./run.sh` instead.
+
 ## First start
 
 1. Set a password. It needs 8 characters or more.
 
    ```sh
-   ./run.sh password
+   comieye password
    ```
 
    The command asks for the password. comieye stores only a hash of it, never the password itself.
@@ -24,7 +26,7 @@ It ends by itself when nobody has used it for 30 minutes.
 3. Start it.
 
    ```sh
-   ./run.sh serve
+   comieye serve
    ```
 
 4. Type the address that it prints into the browser of the phone, for example `http://192.168.1.20:8424/`.
@@ -112,7 +114,8 @@ systemd can keep the port open and start comieye when a browser connects. Then n
 
 1. Set the password as described above.
 2. Copy both files from [contrib/systemd](../contrib/systemd) to `~/.config/systemd/user/`.
-3. In `comieye.service`, write the path of your `comieye` program. In `comieye.socket`, choose the address.
+3. In `comieye.service`, write the path of your `comieye` program. In `comieye.socket`, set the address to
+   `0.0.0.0:8424` if other devices should connect.
    With systemd, this address is used, and `address` in the settings file is not.
 4. Run these commands:
 
