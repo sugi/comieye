@@ -1,5 +1,5 @@
 const { mode, pages, workers, ahead } = window.BENCH;
-const [kind, pace, bahead] = mode.split("-");
+const [kind, pace, bahead, dec] = mode.split("-");
 const tauri = window.__TAURI__;
 const base = tauri ? "bench://localhost" : "";
 const invoke = tauri ? tauri.core.invoke
@@ -63,7 +63,7 @@ async function take(n) {
 }
 function next() {
   const p = chain.then(async () => {
-    rd ??= (await fetch(`/stream/${W}/${H}`)).body.getReader();
+    rd ??= (await fetch(`/stream/${W}/${H}/${bahead ?? ahead}`)).body.getReader();
     const h = await take(4);
     return take(new DataView(h.buffer, h.byteOffset, 4).getUint32(0, true));
   });
@@ -78,7 +78,7 @@ async function streamed() {
   return m;
 }
 const src = URL.createObjectURL(new Blob(["onmessage=async e=>{const b=await createImageBitmap(new Blob([e.data[1]]));postMessage([e.data[0],b],[b])}"]));
-const pool = kind === "bitmap" ? Array.from({ length: 4 }, () => ({ w: new Worker(src), n: 0, q: new Map() })) : [];
+const pool = kind === "bitmap" ? Array.from({ length: +(dec ?? 4) }, () => ({ w: new Worker(src), n: 0, q: new Map() })) : [];
 for (const p of pool) p.w.onmessage = (e) => { p.n--; p.q.get(e.data[0])(e.data[1]); p.q.delete(e.data[0]); };
 let canvas, ctx, seq = 0;
 async function bitmap() {
@@ -87,7 +87,52 @@ async function bitmap() {
   p.n++;
   return new Promise((ok) => { const id = seq++; p.q.set(id, ok); p.w.postMessage([id, buf], [buf.buffer]); });
 }
+const holder = document.createElement("div");
+holder.style.cssText = "position:fixed;inset:0;z-index:0";
+v.style.zIndex = 1;
+document.body.append(holder);
+const css = {
+  tiny: () => "position:absolute;left:0;top:0;width:1px;height:1px",
+  clip: (m) => `position:absolute;left:0;top:0;max-width:none;max-height:none;width:${m.naturalWidth / devicePixelRatio}px;clip-path:inset(0 calc(100% - 1px) calc(100% - 1px) 0)`,
+  layer: (m) => `position:absolute;left:0;top:0;max-width:none;max-height:none;width:${m.naturalWidth / devicePixelRatio}px;will-change:transform`,
+};
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+async function loaded(blob) {
+  const m = new Image();
+  m.src = URL.createObjectURL(blob);
+  await new Promise((ok, ng) => { m.onload = ok; m.onerror = ng; });
+  return m;
+}
+async function probe() {
+  const c = document.createElement("canvas").getContext("webgl2"), e = c?.getExtension("WEBGL_debug_renderer_info");
+  const out = { gpu: c ? c.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : c.RENDERER) : "none" };
+  let i = 1;
+  for (const k of ["none", "tiny", "clip", "layer", "none2"]) {
+    out[k] = [];
+    for (let n = 0; n < 6; n++, i++) {
+      const m = await loaded(await (await fetch(`/jpeg/${i}/${W}/${H}`)).blob());
+      if (css[k]) { m.style.cssText = css[k](m); holder.append(m); }
+      await wait(150);
+      const t = performance.now();
+      await m.decode();
+      out[k].push(Math.round((performance.now() - t) * 10) / 10);
+      m.remove();
+    }
+  }
+  return out;
+}
+async function warmed() {
+  const m = await loaded(new Blob([await next()], { type: "image/jpeg" }));
+  m.style.cssText = css[kind](m);
+  holder.append(m);
+  await frame();
+  await m.decode();
+  URL.revokeObjectURL(m.src);
+  return m;
+}
+let front;
 function load(u) {
+  if (css[kind]) return warmed().then((m) => [m]);
   if (kind === "bitmap") return bitmap().then((m) => [m]);
   if (kind === "stream") return streamed().then((m) => [m]);
   const [w, h] = kind === "spread" ? [W >> 1, H] : kind === "portrait" ? [2160, 3840] : [W, H];
@@ -104,6 +149,13 @@ function check(w, h) {
   if (Math.abs(n - want) <= 2 && Math.abs(b.width / b.height - w / h) < 0.01) good++;
 }
 function show(ms) {
+  if (kind === "layer") {
+    ms[0].style.zIndex = 1;
+    front?.remove();
+    front = ms[0];
+    return;
+  }
+  if (css[kind]) ms[0].style.cssText = "";
   if (kind === "bitmap") {
     if (!canvas) { canvas = document.createElement("canvas"); ctx = canvas.getContext("bitmaprenderer"); v.append(canvas); }
     const { width, height } = ms[0];
@@ -119,11 +171,12 @@ function show(ms) {
 async function run() {
   await settle();
   renderer = `inner=${innerWidth}x${innerHeight} dpr=${devicePixelRatio} screen=${screen.width}x${screen.height}`;
+  if (kind === "probe") throw new Error(JSON.stringify(await probe()));
   await invoke("started");
   const ready = new Map(), shown = [], ticks = [];
   let queued = 0, busy = 0, failed = null;
   const pump = () => {
-    while (busy < (kind === "spread" ? workers / 2 : workers) && queued < Math.min(units.length, shown.length + (kind === "spread" ? ahead / 2 : kind === "bitmap" ? (+(bahead ?? 8)) : ahead))) {
+    while (busy < (kind === "spread" ? workers / 2 : workers) && queued < Math.min(units.length, shown.length + (kind === "spread" ? ahead / 2 : kind === "bitmap" ? (+(bahead ?? 8)) : +(bahead ?? ahead)))) {
       const i = queued++;
       busy++;
       load(i).then((x) => { ready.set(i, x); busy--; pump(); }, (e) => { failed = e; });

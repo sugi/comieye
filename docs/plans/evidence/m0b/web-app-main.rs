@@ -26,7 +26,7 @@ type Shared = Arc<(Mutex<(usize, usize, HashMap<usize, Vec<u8>>)>, Condvar)>;
 struct Stream { shared: Shared, pages: usize, buf: std::io::Cursor<Vec<u8>> }
 
 impl Stream {
-    fn new(book: Arc<Book>, w: u32, h: u32) -> Self {
+    fn new(book: Arc<Book>, w: u32, h: u32, ahead: usize) -> Self {
         let shared: Shared = Default::default();
         let pages = book.names.len();
         for _ in 0..WORKERS {
@@ -36,7 +36,7 @@ impl Stream {
                 loop {
                     let i = {
                         let mut s = shared.0.lock().unwrap();
-                        while s.0 < pages && s.0 >= s.1 + AHEAD { s = shared.1.wait(s).unwrap(); }
+                        while s.0 < pages && s.0 >= s.1 + ahead { s = shared.1.wait(s).unwrap(); }
                         if s.0 >= pages { return; }
                         s.0 += 1;
                         s.0 - 1
@@ -94,8 +94,8 @@ fn main() {
                     let _ = req.as_reader().read_to_string(&mut post);
                 }
                 if let Some(p) = path.strip_prefix("/stream/") {
-                    let (w, h) = p.split_once('/').unwrap();
-                    let st = Stream::new(book.clone(), w.parse().unwrap(), h.parse().unwrap());
+                    let q: Vec<u32> = p.split('/').map(|x| x.parse().unwrap()).collect();
+                    let st = Stream::new(book.clone(), q[0], q[1], q[2] as usize);
                     std::thread::spawn(move || req.respond(Response::new(200.into(), vec![], st, None, None)));
                     continue;
                 }
@@ -121,6 +121,7 @@ fn main() {
                         report(&name, &mode, (n("w"), n("h")), gl, &f("shown"), &f("ticks"), *cpu0.lock().unwrap());
                         let mut by = String::new();
                         for e in std::fs::read_dir("/proc").unwrap().flatten() {
+                            if e.file_name().to_string_lossy().parse::<u32>().is_err() { continue; }
                             let c = std::fs::read(e.path().join("cmdline")).unwrap_or_default();
                             let c = String::from_utf8_lossy(&c).replace('\0', " ");
                             if !c.contains("--type=") && !c.contains("--headless") && !c.contains("electron-app") && !c.contains("web-") { continue; }
