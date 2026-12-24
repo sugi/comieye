@@ -114,7 +114,7 @@ test("dragging a slider prepares the pages once, and keys turn pages again after
   const streams: string[] = [], changes: string[] = [];
   page.on("request", (q) => {
     if (q.url().includes("/stream?")) streams.push(q.url());
-    if (q.method() === "PUT") changes.push(q.postData()!);
+    if (q.url().includes("/settings/")) changes.push(q.postData()!);
   });
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();

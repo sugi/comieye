@@ -6,9 +6,9 @@ use std::{
 use super::{analyze, walk};
 use crate::{
     Result,
-    book::{self, Book, Kind, OpenOptions, PageSize},
+    book::{self, Kind, OpenOptions},
     error::Cancel,
-    image::{Fit, View, encode, layout, resize},
+    thumbs,
 };
 
 #[derive(Debug)]
@@ -65,7 +65,7 @@ pub fn estimate(
         let a = analyze(&f.path, f.stamp, options);
         e.list += start.elapsed();
         let start = Instant::now();
-        let error = a.error.or_else(|| first_page(&f.path, options, cancel).err().map(|e| e.to_string()));
+        let error = a.error.or_else(|| thumbs::draw(&f.path, options, cancel).err().map(|e| e.to_string()));
         e.thumbnails += start.elapsed();
         e.failed.extend(error.map(|m| (f.path.clone(), m)));
     }
@@ -80,12 +80,4 @@ pub fn estimate(
         }
     }
     Ok(e)
-}
-
-fn first_page(path: &std::path::Path, options: &OpenOptions, cancel: &Cancel) -> Result<()> {
-    let book = Book::open(path, options)?;
-    let px = book.pixels(0, (300, 400), cancel)?;
-    let view = View { w: 300, h: 400, fit: Fit::Both, allow_upscale: false };
-    let at = layout(&[PageSize::Pixels { w: px.w, h: px.h }], view);
-    encode(&resize(px, at.w, at.h)?, 80).map(drop)
 }

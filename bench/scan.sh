@@ -21,8 +21,8 @@ export COMIEYE_DATA=$dir/data
 mkdir "$COMIEYE_DATA"
 printf '[library]\nroots = ["%s"]\n' "$dir/books" > "$COMIEYE_DATA/settings.toml"
 TIMEFORMAT='%R s'
-echo -n "first scan: "; time target/release/comieye scan
+echo -n "first scan: "; time target/release/comieye scan --no-thumbnails
 for _ in 1 2 3 4 5; do
   echo -n "plain walk: "; time find "$dir/books" -type f -printf '%s %T@\n' > /dev/null
-  echo -n "unchanged scan: "; time target/release/comieye scan
+  echo -n "unchanged scan: "; time target/release/comieye scan --no-thumbnails
 done

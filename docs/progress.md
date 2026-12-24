@@ -14,9 +14,10 @@ Points for the owner: [review.md](review.md).
 | P7 RAR and 7z | merged. Speed in `bench/run` not measured yet |
 | P11 history and settings per book | merged. Speed in `bench/run` not measured yet |
 | P9 brightness | merged. Speed in `bench/run` and `bench/open.js --first` not measured yet on a quiet machine |
-| P8 PDF, P10 library | in progress in parallel, one worktree and branch each (`p8-pdf`, `p10-list`) |
+| P10 library list, search and thumbnails | merged. Speed of the reader, scan and search not measured yet on a quiet machine |
+| P8 PDF | in progress on `p8-pdf` in its own worktree |
 | P5 delete the spike | waits for M1 |
 | P12, P13 | not started |
 
-Next action: merge P8 and P10 one at a time. Speed is measured when no agent works, for each merge commit against P6
+Next action: merge P8. Speed is measured when no agent works, for each merge commit against P6
 (1494 ms and 16.0 s of processor time for 200 pages), and a slower merge is fixed or taken back. Then P12. Try M1 again from time to time.

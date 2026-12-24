@@ -12,6 +12,7 @@ clap = { version = "4.6.10", features = ["derive"] }
 comieye-core = { version = "0.1.0", path = "../core" }
 futures-util = "0.3.34"
 getrandom = "0.4.4"
+libc = "0.2.192"
 notify = "9.0.1"
 rust-embed = "8.14.0"
 serde = { version = "1.0.230", features = ["derive"] }

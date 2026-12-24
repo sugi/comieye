@@ -42,7 +42,16 @@ Most important first. Each entry says what was decided, why, how to undo it and 
   The global values are in `[enhance]` of the settings file. Say if pure white and pure black are too strong for you.
 - **Unverified:** real scans, and the time to the first page on a quiet machine.
 
-## 6. Choices the design left open
+## 6. The library list
+
+- **To do:** look at the list with your own books, and say what you want to see differently.
+  [Landscape](plans/evidence/p10/library-landscape.png), [portrait](plans/evidence/p10/folder-search-portrait.png),
+  [phone](plans/evidence/p10/library-phone.png).
+- **Disk space:** covers of generated pages take about 41 KB each. That would be about 4 GB for 100,000 books.
+  Smaller covers need a change of `SIZE` or `QUALITY` in `crates/core/src/thumbs.rs`.
+- **Unverified:** covers of real books, a real Japanese input method, a real phone.
+
+## 7. Choices the design left open
 
 | Choice | Why | How to undo |
 |---|---|---|
@@ -67,3 +76,7 @@ Most important first. Each entry says what was decided, why, how to undo it and 
 | Yellowed paper counts as grey. It gets brighter but stays yellowish | Only clearly coloured pages are treated as colour pages. `saturation = 0` removes the tint | `COLOURED` in `crates/core/src/levels.rs` |
 | Pages with little contrast use the levels of the book | Blank and black pages say nothing about paper and ink | `MIN_CONTRAST` in the same file |
 | `comieye page` uses the global brightness values | It does not open the database | `crates/comieye/src/page.rs` |
+| A folder also lists the books in its subfolders, and a search stays inside the folder | Finds more with fewer clicks | `IN_FOLDER` in `crates/core/src/search.rs` |
+| Books never read come last when sorted by last read, in both directions | They have no date | `matching` in the same file |
+| Order, folder and search are forgotten when the window closes | The design does not ask for more | `kept` in `ui/src/library/library.ts` |
+| Books that cannot be read are listed with their error | You see which files are damaged | `LISTED` in `crates/core/src/search.rs` |

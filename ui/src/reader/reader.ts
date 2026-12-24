@@ -360,15 +360,23 @@ export class Reader {
 
 export function readerScreen(root: HTMLElement, id: number): () => void {
   let reader: Reader | null = null, left = false;
+  // The way back while there is no reader yet, and when the book cannot be opened.
+  const escape = (e: KeyboardEvent) => { if (e.key === "Escape") location.hash = "#/"; };
+  addEventListener("keydown", escape);
   send<Opened>("POST", `/books/${id}/open`).then((book) => {
     if (left) return;
     document.title = book.title;
     // `bench/run --spread` asks for spreads in the address.
     if (new URLSearchParams(location.search).has("spread")) book.settings.view.spread = true;
+    removeEventListener("keydown", escape);
     reader = new Reader(root, book);
-  }).catch((e: Error) => { if (!left) root.append(el("p", { className: "notice" }, e.message)); });
+  }).catch((e: Error) => {
+    if (left) return;
+    root.append(el("p", { className: "notice" }, e.message, el("br"), el("a", { href: "#/" }, "Library (Esc)")));
+  });
   return () => {
     left = true;
+    removeEventListener("keydown", escape);
     document.title = "comieye";
     reader?.close();
   };
