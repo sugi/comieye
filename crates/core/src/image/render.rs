@@ -13,9 +13,12 @@ pub struct RenderSpec {
     /// The first page of a pair goes on the right.
     pub rtl: bool,
     pub quality: u8,
+    /// Below 1, the image has fewer pixels than its place on screen.
+    pub scale: f32,
 }
 
 pub struct Rendered {
+    /// Places on screen, also when `RenderSpec::scale` made the image smaller.
     pub layout: Layout,
     /// For each entry of `layout.pages`: the page number, and the error shown in its place.
     pub pages: Vec<(usize, Option<String>)>,
@@ -58,8 +61,9 @@ pub fn render_unit(
     }
     let page_sizes: Vec<PageSize> = order.iter().map(|&p| sizes[p]).collect();
     let layout = layout(&page_sizes, spec.view);
+    let image = layout.scaled(spec.scale);
     let draw = |i: usize| -> Result<Pixels> {
-        let (page, at) = (order[i], layout.pages[i]);
+        let (page, at) = (order[i], image.pages[i]);
         let px = book.pixels(page, (at.w, at.h), cancel)?;
         cancel.check()?;
         let mut px = resize(px, at.w, at.h)?;
@@ -77,11 +81,11 @@ pub fn render_unit(
     });
     cancel.check()?;
     let pages = order.iter().zip(&drawn).map(|(&p, d)| (p, d.as_ref().err().map(Error::to_string))).collect();
-    let image = match &mut drawn[..] {
+    let px = match &mut drawn[..] {
         [Ok(only)] => std::mem::replace(only, Pixels { w: 0, h: 0, channels: 1, data: vec![] }),
-        all => join(&layout, all),
+        all => join(&image, all),
     };
-    Ok(Rendered { jpeg: encode(&image, spec.quality)?, layout, pages })
+    Ok(Rendered { jpeg: encode(&px, spec.quality)?, layout, pages })
 }
 
 fn join(layout: &Layout, pages: &[Result<Pixels>]) -> Pixels {

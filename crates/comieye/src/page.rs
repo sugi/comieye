@@ -38,7 +38,8 @@ pub fn run(args: Args) -> Result<()> {
     let book = Book::open(&args.book, &scan::options(&Places::from_env()))?;
     anyhow::ensure!(index < book.len(), "the book has {} pages", book.len());
     let sizes = book.wait_for_sizes(page, &Cancel::default())?;
-    let spec = RenderSpec { view: View { w, h, fit, allow_upscale: upscale }, rtl: true, quality: 90 };
+    let spec =
+        RenderSpec { view: View { w, h, fit, allow_upscale: upscale }, rtl: true, quality: 90, scale: 1.0 };
     let enhance = Settings::load(&Places::from_env().settings)?.enhance;
     let correction = Correction::once(enhance, book.source(), &Cancel::default())?;
     let correct = |_, px: &Pixels| correction.for_page(px);

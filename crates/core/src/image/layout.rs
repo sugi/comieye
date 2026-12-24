@@ -51,6 +51,19 @@ pub struct Layout {
     pub pages: Vec<Placed>,
 }
 
+impl Layout {
+    pub fn scaled(&self, by: f32) -> Self {
+        let at = |v: u32| (v as f64 * by as f64).round() as u32;
+        let place = |p: &Placed| {
+            let (x, y) = (at(p.x), at(p.y));
+            Placed { x, y, w: (at(p.x + p.w) - x).max(1), h: (at(p.y + p.h) - y).max(1) }
+        };
+        let pages: Vec<Placed> = self.pages.iter().map(place).collect();
+        let end = |f: fn(&Placed) -> u32| pages.iter().map(f).max().unwrap_or(1);
+        Self { w: end(|p| p.x + p.w), h: end(|p| p.y + p.h), pages }
+    }
+}
+
 /// Larger images cannot be drawn by common graphics chips.
 const MAX_SIDE: f64 = 16384.0;
 const MAX_AREA: f64 = 100_000_000.0;

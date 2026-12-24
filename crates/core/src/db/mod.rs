@@ -4,6 +4,7 @@ mod books;
 
 use std::{
     fs,
+    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     sync::Mutex,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -27,6 +28,12 @@ const THUMBS: &[&str] = &["CREATE TABLE thumbs (
     image BLOB
 );"];
 
+/// Kept apart because only the owner of the file may read it.
+const WEB: &[&str] = &["
+CREATE TABLE password (one INTEGER PRIMARY KEY CHECK (one = 1), hash TEXT NOT NULL);
+CREATE TABLE sessions (hash BLOB PRIMARY KEY, used_at INTEGER NOT NULL) WITHOUT ROWID;
+"];
+
 /// How long to wait for another program.
 const BUSY: Duration = Duration::from_secs(10);
 
@@ -42,6 +49,14 @@ impl Db {
 
     pub fn thumbs(data: &Path) -> Result<Self> {
         Self::open(data, "thumbs.db", THUMBS, false)
+    }
+
+    /// The password and the logins of browsers.
+    pub fn web(data: &Path) -> Result<Self> {
+        fs::create_dir_all(data)?;
+        // SQLite gives its side files the permissions of this one.
+        fs::OpenOptions::new().append(true).create(true).mode(0o600).open(data.join("web.db"))?;
+        Self::open(data, "web.db", WEB, false)
     }
 
     fn open(data: &Path, name: &str, versions: &[&str], keep_copy: bool) -> Result<Self> {

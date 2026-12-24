@@ -35,7 +35,7 @@ fn main() -> anyhow::Result<()> {
         let sizes = book.wait_for_sizes(PAGES, &cancel)?;
         let samples = sample(book.source(), &cancel)?;
         let view = View { w: 3840, h: 2160, fit: Fit::Both, allow_upscale: false };
-        let spec = RenderSpec { view, rtl: true, quality: 90 };
+        let spec = RenderSpec { view, rtl: true, quality: 90, scale: 1.0 };
         let leave = |_, _: &_| (Levels::NONE, Manual::default());
         let correct = |_, px: &Pixels| {
             let levels = page_levels(|| Some(&samples), PageTone::measure(px), 0.3, false);

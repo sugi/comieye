@@ -4,7 +4,11 @@ use anyhow::Result;
 use comieye_core::{places::Places, settings::Settings};
 use serde_json::json;
 
-use crate::{books::Books, caller, jobs, scan, server};
+use crate::{
+    books::Books,
+    caller::{self, Access},
+    jobs, scan, server,
+};
 
 /// Prints one JSON line for the window: `url` and `token`, or `error`.
 pub fn run(book: Option<PathBuf>) -> Result<()> {
@@ -34,7 +38,7 @@ fn start(book: Option<PathBuf>, token: &str) -> Result<(server::Shared, String)>
     let places = Places::from_env();
     let settings = Settings::load(&places.settings)?;
     let books = Books::new(scan::options(&places));
-    let state = Arc::new(server::AppState::new(places, settings, token.into(), books)?);
+    let state = Arc::new(server::AppState::new(places, settings, Access::Desktop(token.into()), books)?);
     let page = match book {
         Some(b) => format!("#/read/{}", state.db.book_at(&b)?),
         None => String::new(),

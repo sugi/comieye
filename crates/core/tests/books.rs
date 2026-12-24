@@ -44,7 +44,7 @@ type Shown = (Vec<(usize, Option<String>)>, Pixels);
 
 fn show(book: &Book, unit: &[usize], view: View, rtl: bool) -> Result<Shown> {
     let sizes = book.wait_for_sizes(book.len(), &Cancel::default())?;
-    let spec = RenderSpec { view, rtl, quality: 90 };
+    let spec = RenderSpec { view, rtl, quality: 90, scale: 1.0 };
     let none = |_, _: &_| (Levels::NONE, Manual::default());
     let r = render_unit(book, unit, &sizes, &spec, &none, &Cancel::default())?;
     let px = decode(&r.jpeg)?;
@@ -87,6 +87,24 @@ fn the_first_page_of_a_pair_is_on_the_right_in_a_right_to_left_book() {
     let order = |rtl| show(&book, &[1, 2], VIEW, rtl).unwrap().0.into_iter().map(|p| p.0).collect::<Vec<_>>();
     assert_eq!(order(true), [2, 1]);
     assert_eq!(order(false), [1, 2]);
+}
+
+#[test]
+fn a_smaller_image_keeps_the_places_on_screen() {
+    let book = open("jpeg-grey.zip").unwrap();
+    let sizes = book.wait_for_sizes(book.len(), &Cancel::default()).unwrap();
+    let none = |_, _: &_| (Levels::NONE, Manual::default());
+    let draw = |scale| {
+        let spec = RenderSpec { view: VIEW, rtl: true, quality: 60, scale };
+        render_unit(&book, &[1, 2], &sizes, &spec, &none, &Cancel::default()).unwrap()
+    };
+    let (full, small) = (draw(1.0), draw(0.5));
+    assert_eq!(small.layout, full.layout);
+    let px = decode(&small.jpeg).unwrap();
+    assert_eq!((px.w, px.h), (full.layout.w.div_ceil(2), full.layout.h / 2));
+    for (at, page) in full.layout.pages.iter().zip([2, 1]) {
+        assert_eq!(page_number(&px, at.x / 2, at.w / 2), Some(page));
+    }
 }
 
 #[test]
@@ -143,7 +161,7 @@ fn original_size_keeps_every_pixel() {
         let sizes = book.wait_for_sizes(3, &Cancel::default()).unwrap();
         let view = View { fit: Fit::Original, ..VIEW };
         let none = |_, _: &_| (Levels::NONE, Manual::default());
-        let spec = RenderSpec { view, rtl: true, quality: 90 };
+        let spec = RenderSpec { view, rtl: true, quality: 90, scale: 1.0 };
         let r = render_unit(&book, &[2], &sizes, &spec, &none, &Cancel::default()).unwrap();
         (r.layout.clone(), decode(&r.jpeg).unwrap())
     };

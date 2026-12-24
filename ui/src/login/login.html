@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>comieye: log in</title>
+<link rel="stylesheet" href="login/login.css">
+<form>
+  <h1>comieye</h1>
+  <!-- For password managers. There is only one user. -->
+  <input name="username" autocomplete="username" value="comieye" hidden>
+  <label for="password">Password</label>
+  <input id="password" type="password" autocomplete="current-password" required autofocus>
+  <button>Log in</button>
+  <p role="alert"></p>
+</form>
+<script type="module" src="login/login.js"></script>
+</html>

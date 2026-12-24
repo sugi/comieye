@@ -17,7 +17,7 @@ use comieye_core::{
     settings::Settings,
 };
 
-use crate::{books::Books, server};
+use crate::{books::Books, caller::Access, server};
 
 /// Remembers which pages were asked for, and can hold back later pages like a solid archive.
 struct Recorder {
@@ -60,8 +60,8 @@ fn serve(pages: usize, unpacked: usize) -> (SocketAddr, Arc<Recorder>) {
     let source = Arc::new(Recorder { names, unpacked: AtomicUsize::new(unpacked), read: Mutex::default() });
     let books = Books::with_open(Book::new(Arc::new(Source(source.clone())), None, |_| {}));
     let dir = tempfile::tempdir().unwrap();
-    let state =
-        server::AppState::new(Places::inside(dir.path().into()), Settings::default(), TOKEN.into(), books);
+    let access = Access::Desktop(TOKEN.into());
+    let state = server::AppState::new(Places::inside(dir.path().into()), Settings::default(), access, books);
     let state = Arc::new(state.unwrap());
     let row = "INSERT INTO books (id, path, name, sort_key, size, mtime, added_at) VALUES (1, 'test', 'test', '', 0, 0, 0)";
     state.db.write(|c| Ok(c.execute(row, [])?)).unwrap();
