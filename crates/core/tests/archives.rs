@@ -296,4 +296,6 @@ fn the_estimate_counts_solid_archives() {
     fs::write(library.join("names.rar"), rar::rar_with_encrypted_names()).unwrap();
     let e = scan::estimate(&[library], 1, &place.options(), &Cancel::default()).unwrap();
     assert_eq!((e.books, e.archives, e.solid, e.unreadable_archives), (6, 5, 2, 1));
+    let failed: Vec<_> = e.failed.iter().map(|(p, _)| p.file_name().unwrap()).collect();
+    assert_eq!(failed, ["names.rar"]);
 }
