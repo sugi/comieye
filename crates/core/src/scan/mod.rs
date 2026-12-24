@@ -26,7 +26,7 @@ use crate::{
 };
 
 /// Raise this when more books can be read than before, so that books that failed are tried again.
-const ANALYZER: i64 = 1;
+const ANALYZER: i64 = 2;
 const THREADS: usize = 4;
 /// Books stored in one transaction. Small, so that a page turn never waits long to store its position.
 const BATCH: usize = 50;

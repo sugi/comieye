@@ -7,6 +7,7 @@ mod render;
 
 pub use adjust::{Levels, Manual, adjust};
 pub use decode::{MAX_PIXELS, decode, size};
+pub(crate) use decode::{is_coloured, without_unused_colour};
 pub use layout::{Fit, Layout, Placed, View, layout};
 pub use render::{RenderSpec, Rendered, encode, render_unit, resize};
 

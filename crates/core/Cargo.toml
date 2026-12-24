@@ -8,8 +8,10 @@ publish.workspace = true
 anyhow = "1.0.105"
 blake3 = "1.8.9"
 fast_image_resize = "6.2.0"
+flate2 = "1.1.11"
 imagesize = "0.15.0"
 jpeg-encoder = { version = "0.7.1", features = ["simd"] }
+pdfium-render = { version = "0.9.8", default-features = false, features = ["pdfium_latest", "thread_safe"] }
 png = "0.18.1"
 roxmltree = "0.21.3"
 rusqlite = { version = "0.44.0", features = ["bundled"] }

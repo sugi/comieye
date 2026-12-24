@@ -62,11 +62,14 @@ fn webp(bytes: &[u8]) -> Result<Pixels> {
     Ok(without_alpha(image.width(), image.height(), samples, image.to_vec()))
 }
 
-/// Many grey pages are stored as RGB. One channel is faster to resize and encode.
 /// Lossy formats turn grey into colours that differ by a step or two.
-fn without_unused_colour(px: Pixels) -> Pixels {
-    let coloured = |p: &[u8]| p[0].abs_diff(p[1]) > 3 || p[2].abs_diff(p[1]) > 3;
-    if px.channels == 1 || px.data.chunks_exact(3).any(coloured) {
+pub(crate) fn is_coloured([r, g, b]: [u8; 3]) -> bool {
+    r.abs_diff(g) > 3 || b.abs_diff(g) > 3
+}
+
+/// Many grey pages are stored as RGB. One channel is faster to resize and encode.
+pub(crate) fn without_unused_colour(px: Pixels) -> Pixels {
+    if px.channels == 1 || px.data.chunks_exact(3).any(|p| is_coloured([p[0], p[1], p[2]])) {
         return px;
     }
     Pixels { channels: 1, data: px.data.chunks_exact(3).map(|p| p[1]).collect(), ..px }
