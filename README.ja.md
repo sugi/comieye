@@ -21,11 +21,24 @@ comieye が本のファイルを書き換えることはありません。行う
 
 ## インストール
 
-対応環境は x86-64 の Linux です。[リリースページ](https://github.com/sugi/comieye/releases)からパッケージをダウンロードしてください。
+対応環境は x86-64 の Linux です。
+
+Debian 12 以降と Ubuntu 24.04 以降では、apt のリポジトリを追加します。以後は `sudo apt update && sudo apt upgrade` で comieye も更新されます。
+
+```sh
+sudo apt update && sudo apt install ca-certificates curl &&
+sudo curl -fsSL -o /usr/share/keyrings/comieye.asc \
+  https://github.com/sugi/comieye/releases/latest/download/comieye.asc &&
+echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/comieye.asc] https://github.com/sugi/comieye/releases/latest/download ./' |
+  sudo tee /etc/apt/sources.list.d/comieye.list &&
+sudo apt update && sudo apt install comieye
+```
+
+パッケージを直接使う場合は、[リリースページ](https://github.com/sugi/comieye/releases)からパッケージをダウンロードしてください。
 
 | ファイル | 使い方 |
 |---|---|
-| `.deb` | Debian 12 以降、Ubuntu 24.04 以降：`sudo apt install ./comieye_*_amd64.deb` |
+| `.deb` | apt と同じパッケージ（リポジトリを追加しないと更新されません）：`sudo apt install ./comieye_*_amd64.deb` |
 | `.AppImage` | その他のディストリビューション：`chmod +x comieye-*.AppImage` のあと、そのまま起動 |
 | `.tar.gz` | 展開して、中の `comieye` を起動。Ubuntu 24.04 など、ユーザー名前空間を制限している環境では起動できないことがあります。その場合は `.deb` を使ってください |
 
