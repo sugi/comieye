@@ -13,6 +13,7 @@ use crate::{
 /// Prints one JSON line for the window: `url` and `token`, or `error`.
 pub fn run(book: Option<PathBuf>) -> Result<()> {
     jobs::end_with_parent();
+    jobs::end_on_signals();
     let token = caller::new_token();
     let started = start(book, &token);
     let (state, page) = match started {

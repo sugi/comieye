@@ -32,6 +32,7 @@ pub struct Args {
 }
 
 pub fn run(args: Args) -> Result<()> {
+    jobs::end_on_signals();
     if args.child {
         jobs::end_with_parent();
         match scan(true) {

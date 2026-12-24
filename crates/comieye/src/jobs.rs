@@ -1,17 +1,23 @@
 //! Work in short-lived processes of its own, so that its memory is returned when it ends.
 
 use std::{
+    collections::HashMap,
+    fs,
     io::{BufRead, BufReader, Write},
-    os::unix::process::CommandExt,
-    path::PathBuf,
+    os::unix::{fs::MetadataExt, process::CommandExt},
+    path::{Path, PathBuf},
     process::{ChildStdin, Command, Stdio},
-    sync::{Arc, Mutex, mpsc},
+    sync::{
+        Arc, Mutex,
+        mpsc::{self, RecvTimeoutError},
+    },
     time::{Duration, Instant},
 };
 
-use comieye_core::book;
+use comieye_core::{book, settings::Settings};
 use notify::{EventKind, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
+use tokio::signal::unix::{SignalKind, signal};
 
 /// One line that a job prints for each step.
 #[derive(Serialize, Deserialize)]
@@ -160,11 +166,36 @@ pub fn listen_to_parent(heard: impl Fn(&str) + Send + 'static) {
     });
 }
 
+/// Ends this process when a terminal or the system asks for it, without leaving unpacked books behind.
+pub fn end_on_signals() {
+    std::thread::spawn(|| {
+        let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
+        runtime.block_on(async {
+            let Ok(mut terminate) = signal(SignalKind::terminate()) else { return };
+            tokio::select! { _ = terminate.recv() => (), _ = tokio::signal::ctrl_c() => () }
+            book::remove_own();
+            std::process::exit(130);
+        });
+    });
+}
+
 const QUIET: Duration = Duration::from_secs(1);
 const LONGEST: Duration = Duration::from_secs(30);
+/// How often to look for folders that were added to the settings, and disks that were mounted.
+const FOLDERS: Duration = Duration::from_secs(10);
 
-/// Asks for a scan after files in the library change. Waits for a quiet moment, because copying causes many events.
-pub fn watch(roots: Vec<PathBuf>, scan: Arc<Job>) {
+/// The library folders, each with what is mounted there at the moment.
+fn folders(settings: &Path) -> Option<HashMap<PathBuf, (u64, u64)>> {
+    let roots = Settings::load(settings).ok()?.library.roots;
+    Some(roots.into_iter().filter_map(|r| fs::metadata(&r).ok().map(|m| (r, (m.dev(), m.ino())))).collect())
+}
+
+/// Asks for a scan at the start, and after files in the library change. Waits for a quiet moment, because copying
+/// causes many events.
+pub fn watch(settings: PathBuf, scan: Arc<Job>) {
+    if Settings::load(&settings).is_ok_and(|s| !s.library.roots.is_empty()) {
+        scan.request();
+    }
     std::thread::spawn(move || {
         let (tx, rx) = mpsc::channel();
         let changed = move |e: notify::Result<notify::Event>| {
@@ -176,15 +207,35 @@ pub fn watch(roots: Vec<PathBuf>, scan: Arc<Job>) {
             Ok(w) => w,
             Err(e) => return eprintln!("changes in the library are not noticed until the next scan: {e}"),
         };
-        for r in &roots {
-            if let Err(e) = watcher.watch(r, RecursiveMode::Recursive) {
-                eprintln!("changes in {} are not noticed until the next scan: {e}", r.display());
+        let mut watched = HashMap::new();
+        let mut first = true;
+        loop {
+            if let Some(now) = folders(&settings)
+                && now != watched
+            {
+                for r in watched.keys().filter(|r| now.get(*r) != watched.get(*r)) {
+                    let _ = watcher.unwatch(r);
+                }
+                for r in now.keys().filter(|r| now.get(*r) != watched.get(*r)) {
+                    if let Err(e) = watcher.watch(r, RecursiveMode::Recursive) {
+                        eprintln!("changes in {} are not noticed until the next scan: {e}", r.display());
+                    }
+                }
+                watched = now;
+                if !first {
+                    scan.request();
+                }
             }
-        }
-        while rx.recv().is_ok() {
-            let first = Instant::now();
-            while first.elapsed() < LONGEST && rx.recv_timeout(QUIET).is_ok() {}
-            scan.request();
+            first = false;
+            match rx.recv_timeout(FOLDERS) {
+                Ok(()) => {
+                    let start = Instant::now();
+                    while start.elapsed() < LONGEST && rx.recv_timeout(QUIET).is_ok() {}
+                    scan.request();
+                }
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
         }
     });
 }

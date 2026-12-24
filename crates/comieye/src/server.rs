@@ -49,15 +49,12 @@ impl AppState {
     }
 
     pub fn start_scans(&self) {
-        if !self.settings.library.roots.is_empty() {
-            jobs::watch(self.settings.library.roots.clone(), self.scan.clone());
-            self.scan.request();
-        }
+        jobs::watch(self.places.settings.clone(), self.scan.clone());
     }
 
     /// The values that apply to one book.
     pub fn settings_for(&self, id: i64) -> comieye_core::Result<BookSettings> {
-        self.settings.for_book(&self.db.overrides(id)?)
+        self.settings.for_stored(&self.db.overrides(id)?)
     }
 }
 

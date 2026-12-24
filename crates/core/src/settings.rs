@@ -207,6 +207,20 @@ pub struct BookView {
 }
 
 impl Settings {
+    /// Leaves out stored values that do not fit the global ones any more, because the book must still open.
+    pub fn for_stored(&self, overrides: &Overrides) -> Result<BookSettings> {
+        self.for_book(overrides).or_else(|_| {
+            let mut fitting = Overrides::new();
+            for (key, value) in overrides {
+                fitting.insert(key.clone(), value.clone());
+                if self.for_book(&fitting).is_err() {
+                    fitting.remove(key);
+                }
+            }
+            self.for_book(&fitting)
+        })
+    }
+
     pub fn for_book(&self, overrides: &Overrides) -> Result<BookSettings> {
         let mut all =
             serde_json::json!({ "enhance": self.enhance, "view": self.view, "reading": self.reading });
@@ -252,6 +266,19 @@ mod tests {
         let mut s: Settings = toml::from_str(toml).unwrap();
         assert_eq!(s.commands.remove(0).run, ["xdg-open", "{dir}"]);
         assert_eq!(s, Settings::default());
+    }
+
+    #[test]
+    fn a_stored_value_that_does_not_fit_any_more_is_left_out() {
+        let mut global = Settings::default();
+        global.enhance.target_white = 90;
+        let own = Overrides::from([
+            ("enhance.target_black".into(), json!(100)),
+            ("view.spread".into(), json!(true)),
+        ]);
+        assert!(global.for_book(&own).is_err());
+        let s = global.for_stored(&own).unwrap();
+        assert_eq!((s.enhance.target_black, s.view.spread), (0, true));
     }
 
     #[test]
