@@ -9,8 +9,10 @@ const program = process.env.COMIEYE_BIN
   ?? (app.isPackaged ? join(process.resourcesPath, "comieye/comieye") : join(__dirname, "../target/release/comieye"));
 
 // An installed comieye has one command for the window and everything else.
-if (app.isPackaged && ["help", "page", "password", "scan", "serve"].includes(process.argv[1])) {
-  const { status, error } = spawnSync(program, process.argv.slice(1), { stdio: "inherit" });
+// An AppImage puts --no-sandbox before it on systems that restrict user namespaces.
+const given = process.argv.slice(1), command = given.slice(given.findIndex((a) => !a.startsWith("--")));
+if (app.isPackaged && ["help", "page", "password", "scan", "serve"].includes(command[0])) {
+  const { status, error } = spawnSync(program, command, { stdio: "inherit" });
   if (error) console.error(`Cannot start ${program}: ${error.message}`);
   process.exit(status ?? 1);
 }

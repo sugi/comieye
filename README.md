@@ -4,10 +4,10 @@
 
 **A blazing fast comic reader for one: you.**
 
-Hold Space and fly through 200 pages in about 4 seconds. No accounts, no server to look after, just you and your books,
-on the Linux desktop and in web browsers. It reads ZIP, RAR, 7z, PDF and folders of images.
+Hold Space and fly through 200 pages in about 4 seconds.[^speed] No accounts, no cloud, just you and your books, on the Linux desktop
+and in web browsers. It reads ZIP, RAR, 7z, PDF and folders of images.
 
-- **Turns pages as fast as you hold the key.** The next pages are prepared ahead, at about 50 pages per second.
+- **Turns pages as long as you hold the key.** The next pages are prepared ahead. The default pace is 50 pages per second, and you can change it.
 - **Made for large libraries.** New, changed and moved books are found by a scan. Search finds every word you type, anywhere in the name.
 - **Even brightness.** Scans with yellow paper or pale ink are adjusted while you read. Each book can have its own values. The files do not change.
 - **Remembers.** The last page of each book, reading time, and how often you finished it.
@@ -15,6 +15,9 @@ on the Linux desktop and in web browsers. It reads ZIP, RAR, 7z, PDF and folders
 - **Nothing runs in the background.** Closing the window ends the program.
 
 comieye never changes a book. The only thing it can do to one is move it to the trash, when you ask for it.
+
+[^speed]: Measured with a generated ZIP book of JPEG pages at 3840x2160 on one desktop computer with Intel UHD 770 graphics.
+    Solid 7z archives and some PDF files are slower, see [Decisions and limits](docs/decisions.md).
 
 ## Install
 
@@ -24,7 +27,9 @@ comieye runs on Linux on x86-64. Download a package from the [releases](https://
 |---|---|
 | `.deb` | Debian 12, Ubuntu 24.04 and later: `sudo apt install ./comieye_*_amd64.deb` |
 | `.AppImage` | Other distributions: `chmod +x comieye-*.AppImage`, then start it |
-| `.tar.gz` | Unpack it and start `comieye` inside |
+| `.tar.gz` | Unpack it and start `comieye` inside. Ubuntu 24.04 and other systems that restrict user namespaces may refuse to start it. Use the `.deb` there |
+
+The commands below start with `comieye`. With an AppImage or `tar.gz`, type the path of that file instead.
 
 ## Use
 

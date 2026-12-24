@@ -17,6 +17,7 @@ while (open.length) {
   for (const d of nodes.get(id).deps) if (d.dep_kinds.some((k) => k.kind === null)) open.push(d.pkg);
 }
 
+const mit = readFileSync(join(root, "LICENSE-MIT"), "utf8").replace(/^[^]*?(?=Permission is hereby)/, "");
 const parts = [], without = [];
 for (const p of [...used].map((id) => packages.get(id)).sort((a, b) => a.name.localeCompare(b.name))) {
   // The licences of comieye itself are copied below.
@@ -28,7 +29,9 @@ for (const p of [...used].map((id) => packages.get(id)).sort((a, b) => a.name.lo
   if (!p.license && !files.length) throw new Error(`${p.name} names no licence`);
   if (!files.length) without.push(p.name);
   const head = `${"=".repeat(80)}\n${p.name} ${p.version}\nLicence: ${p.license ?? "see below"}\n${p.repository ?? ""}\n${p.authors.map((a) => `Author: ${a}\n`).join("")}`;
-  parts.push([head, ...files.map((f) => `--- ${f}\n\n${readFileSync(join(folder, f), "utf8").trim()}\n`)].join("\n"));
+  // The standard text, because the licence asks for it.
+  if (!files.length && /\bMIT\b/.test(p.license)) parts.push(`${head}\n${mit}`);
+  else parts.push([head, ...files.map((f) => `--- ${f}\n\n${readFileSync(join(folder, f), "utf8").trim()}\n`)].join("\n"));
 }
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, "rust-crates.txt"), parts.join("\n"));
