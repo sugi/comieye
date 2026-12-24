@@ -2,12 +2,14 @@
 
 use std::{
     collections::BTreeMap,
+    fs,
     net::{Ipv4Addr, SocketAddr},
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use toml_edit::{Array, DocumentMut, Item, Table};
 
 use crate::{Error, Result, image::Fit};
 
@@ -130,15 +132,14 @@ pub struct Command {
 
 impl Settings {
     /// A missing file means the defaults.
-    pub fn load(path: &std::path::Path) -> Result<Self> {
-        let text = match std::fs::read_to_string(path) {
-            Ok(t) => t,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
-            Err(e) => return Err(e.into()),
-        };
-        let bad = |e: String| Error::Settings(format!("{}: {e}", path.display()));
-        let s: Self = toml::from_str(&text).map_err(|e| bad(e.to_string()))?;
-        s.for_book(&Overrides::new()).map_err(|e| bad(e.to_string()))?;
+    pub fn load(path: &Path) -> Result<Self> {
+        Self::parse(&read(path)?).map_err(|e| Error::Settings(format!("{}: {e}", path.display())))
+    }
+
+    fn parse(text: &str) -> Result<Self> {
+        let bad = Error::Settings;
+        let s: Self = toml::from_str(text).map_err(|e| bad(e.to_string()))?;
+        s.for_book(&Overrides::new())?;
         if let Some(r) = s.library.roots.iter().find(|r| !r.is_absolute()) {
             return Err(bad(format!("write the full path of the library folder {}", r.display())));
         }
@@ -163,6 +164,136 @@ impl Settings {
         }
         Ok(s)
     }
+}
+
+/// Every value that the settings screen can change. `commands` is not one of them: a command runs any program,
+/// so only somebody who can edit the file may define one.
+pub const FILE_KEYS: [&str; 23] = [
+    "enhance.enabled",
+    "enhance.auto_level",
+    "enhance.target_white",
+    "enhance.target_black",
+    "enhance.page_adapt",
+    "enhance.color_pages",
+    "enhance.gamma",
+    "enhance.brightness",
+    "enhance.contrast",
+    "enhance.saturation",
+    "enhance.sharpness",
+    "view.fit",
+    "view.allow_upscale",
+    "view.spread",
+    "view.direction",
+    "reading.open_at",
+    "reading.pages_per_second",
+    "reading.prepared_mb",
+    "library.roots",
+    "library.allow_delete_from_web",
+    "web.address",
+    "web.hosts",
+    "web.idle_exit_minutes",
+];
+
+fn read(path: &Path) -> Result<String> {
+    match fs::read_to_string(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        r => Ok(r?),
+    }
+}
+
+/// Changes one value in the settings file and leaves the rest of it alone, comments too. `None` goes back to the
+/// default. A file or a value with a mistake is refused, and then the file stays as it was.
+pub fn store(path: &Path, key: &str, value: Option<&Value>) -> Result<Settings> {
+    let Some((section, name)) = key.split_once('.').filter(|_| FILE_KEYS.contains(&key)) else {
+        return Err(Error::Settings(format!("{key} can only be changed in the settings file")));
+    };
+    // A mistake that is already there is reported with the name of the file.
+    Settings::load(path)?;
+    let mut file: DocumentMut = read(path)?.parse().map_err(|e| Error::Settings(format!("{e}")))?;
+    match value {
+        Some(v) => {
+            if !file.contains_key(section) {
+                let mut table = Table::new();
+                // Comments at the end of the file stay above the new section.
+                let end = file.trailing().as_str().unwrap_or_default().to_owned();
+                if !(file.is_empty() && end.is_empty()) {
+                    table.decor_mut().set_prefix(format!("{end}\n"));
+                }
+                file.set_trailing("");
+                file.insert(section, Item::Table(table));
+            }
+            let table = &mut file[section];
+            let table = table.as_table_like_mut().expect("checked above");
+            let mut new = to_toml(v)?;
+            match table.get_mut(name).and_then(Item::as_value_mut) {
+                Some(old) => {
+                    // The comment behind the value.
+                    *new.decor_mut() = old.decor().clone();
+                    *old = new;
+                }
+                None => {
+                    table.insert(name, Item::Value(new));
+                }
+            }
+        }
+        None => {
+            if let Some(table) = file.get_mut(section).and_then(Item::as_table_like_mut) {
+                table.remove(name);
+            }
+        }
+    }
+    let text = file.to_string();
+    let settings = Settings::parse(&text)?;
+    replace(path, &text)?;
+    Ok(settings)
+}
+
+fn to_toml(v: &Value) -> Result<toml_edit::Value> {
+    Ok(match v {
+        Value::Bool(b) => (*b).into(),
+        Value::String(s) => s.into(),
+        Value::Number(n) => match n.as_i64() {
+            Some(i) => i.into(),
+            None => n.as_f64().unwrap_or(f64::NAN).into(),
+        },
+        Value::Array(all) => {
+            let mut list = Array::new();
+            let several = all.len() > 1;
+            for v in all {
+                let mut v = to_toml(v)?;
+                if several {
+                    v.decor_mut().set_prefix("\n  ");
+                }
+                list.push_formatted(v);
+            }
+            if several {
+                list.set_trailing("\n");
+                list.set_trailing_comma(true);
+            }
+            list.into()
+        }
+        Value::Null | Value::Object(_) => return Err(Error::Settings("this value cannot be stored".into())),
+    })
+}
+
+/// Nobody ever sees half a file. A link stays a link.
+fn replace(path: &Path, text: &str) -> Result<()> {
+    let path = fs::canonicalize(path).unwrap_or_else(|_| path.into());
+    let folder = path.parent().unwrap_or(Path::new("/"));
+    fs::create_dir_all(folder)?;
+    let new = folder.join(format!(".settings.toml.{}", std::process::id()));
+    let written = (|| {
+        fs::write(&new, text)?;
+        if let Ok(m) = fs::metadata(&path) {
+            fs::set_permissions(&new, m.permissions())?;
+        }
+        fs::File::open(&new)?.sync_all()?;
+        fs::rename(&new, &path)
+    })();
+    if written.is_err() {
+        let _ = fs::remove_file(&new);
+    }
+    Ok(written?)
 }
 
 /// Values set for one book, by the names used in the settings file, such as `view.fit`.
@@ -295,6 +426,78 @@ mod tests {
         assert_eq!((s.view.fit, s.view.spread, s.enhance.gamma), (Fit::Width, true, 0.8));
         assert_eq!(s.enhance.page_adapt, 0.3);
         assert!(!global.for_book(&Overrides::new()).unwrap().view.spread);
+    }
+
+    #[test]
+    fn storing_a_value_keeps_the_rest_of_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, link) = (dir.path().join("real.toml"), dir.path().join("settings.toml"));
+        let text = "# mine\n[view]\nspread = false # not on this screen\nfit = \"width\"\n\n\
+                    [[commands]]\nname = \"x\"\nrun = [\"y\"]\n";
+        fs::write(&path, text).unwrap();
+        std::os::unix::fs::symlink(&path, &link).unwrap();
+        let s = store(&link, "view.spread", Some(&json!(true))).unwrap();
+        assert!(s.view.spread && s.view.fit == Fit::Width);
+        assert_eq!(fs::read_to_string(&path).unwrap(), text.replace("false", "true"));
+        assert!(link.is_symlink());
+
+        let roots = json!(["/a \"b\"", "/c"]);
+        assert_eq!(store(&link, "library.roots", Some(&roots)).unwrap().library.roots.len(), 2);
+        assert_eq!(store(&link, "view.fit", None).unwrap().view.fit, Fit::Both);
+        store(&link, "enhance.gamma", Some(&json!(1.25))).unwrap();
+        let s = Settings::load(&path).unwrap();
+        assert_eq!((s.enhance.gamma, s.commands.len(), s.view.spread), (1.25, 1, true));
+        assert_eq!(s.library.roots[0], Path::new("/a \"b\""));
+        assert!(fs::read_to_string(&path).unwrap().starts_with("# mine\n"));
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+
+        fs::write(&path, "[view]\nspread = true\n# the end\n").unwrap();
+        store(&link, "enhance.gamma", Some(&json!(2))).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        assert_eq!(text, "[view]\nspread = true\n# the end\n\n[enhance]\ngamma = 2\n");
+    }
+
+    #[test]
+    fn a_mistake_leaves_the_file_as_it_was() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("new/settings.toml");
+        for (key, value) in [
+            ("enhance.gamma", json!(99)),
+            ("library.roots", json!(["books"])),
+            ("library.roots", json!(["/a", "/a/b"])),
+            ("web.address", json!("here")),
+            ("web.hosts", json!(["http://x"])),
+            ("view.fit", json!(null)),
+            ("commands", json!([])),
+            ("commands.run", json!("x")),
+        ] {
+            assert!(store(&path, key, Some(&value)).is_err(), "{key}");
+        }
+        assert!(!path.exists());
+        assert!(store(&path, "view.spread", Some(&json!(true))).unwrap().view.spread);
+
+        fs::write(&path, "[veiw]").unwrap();
+        let e = store(&path, "view.spread", Some(&json!(false))).unwrap_err().to_string();
+        assert!(e.contains("settings.toml"), "{e}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), "[veiw]");
+    }
+
+    #[test]
+    fn every_value_except_commands_can_be_stored() {
+        let mut all = serde_json::to_value(Settings::default()).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        for key in FILE_KEYS {
+            let (section, name) = key.split_once('.').unwrap();
+            let default = all[section].as_object_mut().unwrap().remove(name).unwrap();
+            store(&dir.path().join("settings.toml"), key, Some(&default)).unwrap();
+        }
+        let left: Vec<_> = all
+            .as_object()
+            .unwrap()
+            .iter()
+            .filter(|(_, v)| v.as_object().is_none_or(|o| !o.is_empty()))
+            .collect();
+        assert_eq!(left, [(&"commands".to_string(), &json!([]))]);
     }
 
     #[test]

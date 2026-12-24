@@ -8,7 +8,7 @@ type Name = keyof Enhance;
 /** A switch, or a slider with its lowest value, highest value and step. */
 type Control = [name: Name, label: string, slider?: [number, number, number]];
 
-const CONTROLS: Control[] = [
+export const CONTROLS: Control[] = [
   ["enabled", "Correct brightness"],
   ["auto_level", "Match paper and ink"],
   ["color_pages", "Also match colour pages"],

@@ -1,0 +1,27 @@
+.settings { height: 100%; box-sizing: border-box; overflow: auto; padding: 12px 16px 32px }
+.settings header { position: sticky; top: -12px; z-index: 1; margin: -12px -16px 0; padding: 12px 16px; background: #1b1b1b;
+  display: flex; align-items: baseline; gap: 4px 20px; flex-wrap: wrap }
+.settings h1 { font-size: 20px; margin: 0 }
+.settings h2 { font-size: 16px; margin: 0 0 4px }
+.settings section { max-width: 760px; margin-top: 28px }
+.settings p { margin: 0 }
+.settings ul { margin: 8px 0; padding: 0; list-style: none }
+.settings code, .settings .roots span { overflow-wrap: anywhere }
+.settings .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 280px) 32px; align-items: center; gap: 4px 12px;
+  min-height: 40px; padding: 4px 0; border-bottom: 1px solid var(--line) }
+.settings .row p { font-size: 13px }
+.settings .row button { padding: 0; height: 28px }
+.settings input, .settings select { min-width: 0; box-sizing: border-box; accent-color: var(--accent) }
+.settings input:not([type="checkbox"], [type="range"]), .settings select { width: 100%; background: #2b2b2b;
+  border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px }
+.settings input[type="checkbox"] { width: 18px; height: 18px; margin: 0 }
+.settings .slider { display: grid; grid-template-columns: minmax(0, 1fr) 2.6em; align-items: center; gap: 8px }
+.settings .slider output { text-align: right; font-variant-numeric: tabular-nums }
+.settings .roots li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0;
+  border-bottom: 1px solid var(--line) }
+.settings .add { display: flex; flex-wrap: wrap; gap: 8px }
+.settings .add input { flex: 1 1 200px; width: auto }
+@media (max-width: 560px) {
+  .settings .row { grid-template-columns: minmax(0, 1fr) 32px }
+  .settings .row > :first-child { grid-column: 1 / -1 }
+}

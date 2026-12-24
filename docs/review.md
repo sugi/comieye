@@ -43,6 +43,9 @@ Nobody but you can do these. Start with `./trial.sh`, which uses generated books
 - **Close to the limit:** compressed RAR5 books prepare 51 pages per second, because the UnRAR library can do one thing at a time.
 - Numbers: 200 pages with a held key take 7.9 s, and 3.9 s in other RAR and 7z books ([evidence/m3](plans/evidence/m3/README.md)).
 - **Unverified:** archives made by WinRAR or 7-Zip, and complete books in several volumes.
+- **Open, a fault in the crate `unrar` 0.5.8:** for a RAR book in several volumes it reads past the end of the name of the next volume.
+  The debug build stops at once with "unsafe precondition(s) violated". The release build has no such check, so it usually
+  goes on, but it could crash. The place is `UCM_CHANGEVOLUMEW` in `open_archive.rs` of the crate. Not fixed yet.
 
 ## 4. The licence of UnRAR
 
@@ -152,5 +155,8 @@ Nobody but you can do these. Start with `./trial.sh`, which uses generated books
 | One expected result in a browser test was changed: after `s` and `x` on page 5, the pair must contain page 5 | The old value had fixed the wrong behaviour. The design says that switching modes keeps the page on screen | "spreads pair pages" in `ui/test/reader.spec.ts` |
 | Full screen belongs to the reader. Going back to the library returns to the window, and F11 does nothing in the library of the desktop window | The owner wants a window by default and full screen in the reader | `leaveFullScreen` in `ui/src/reader/reader.ts` |
 | Thumbnails of the desktop (`~/.cache/thumbnails`) are not used | They exist only for books that a file manager has shown, are often smaller than ours, and would save only a little time, once | `draw` in `crates/core/src/thumbs.rs` |
+| "Settings" in the library changes the settings file, one value at a time. Comments and all other values in the file stay | The owner asked for it. The file remains the only place for settings | `store` in `crates/core/src/settings.rs` |
+| Only the desktop window can see and change the settings | They name folders of this computer and say what browsers may do | `only_desktop` in `crates/comieye/src/api/settings.rs` |
+| The settings screen shows commands but cannot change them | The design says so: a command runs any program | `FILE_KEYS` in `crates/core/src/settings.rs` |
 | The window opens in its last size, maximized or not. The position is left to the desktop, and closing in full screen does not bring full screen back | The owner wants the last size. Wayland does not let a program place its window | `storeSize` in `electron/main.js` |
 | The speed checks still run in full screen, with the option `--fullscreen` | The results stay comparable with the recorded ones | `bench/run.js`, `electron/main.js` |

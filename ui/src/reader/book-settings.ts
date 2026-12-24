@@ -9,7 +9,7 @@ type Value = string | boolean;
 interface Row { label: string; options: [Value, string][] }
 
 const ON_OFF: Row["options"] = [[true, "On"], [false, "Off"]];
-const ROWS: Record<string, Row> = {
+export const ROWS: Record<string, Row> = {
   "view.fit": { label: "Size on screen", options: Object.entries(FIT_NAMES) },
   "view.allow_upscale": { label: "Enlarge", options: ON_OFF },
   "view.spread": { label: "Spread", options: ON_OFF },

@@ -1,6 +1,7 @@
 import { historyScreen } from "./history/history.ts";
 import { libraryScreen } from "./library/library.ts";
 import { readerScreen } from "./reader/reader.ts";
+import { settingsScreen } from "./settings/settings.ts";
 
 /** Fills the root element and returns a function that ends the screen. `id` is the number in the address, if any. */
 export type Screen = (root: HTMLElement, id: number) => () => void;
@@ -8,6 +9,7 @@ export type Screen = (root: HTMLElement, id: number) => () => void;
 const screens: [RegExp, Screen][] = [
   [/^#\/read\/(\d+)$/, readerScreen],
   [/^#\/history$/, historyScreen],
+  [/^#\/settings$/, settingsScreen],
   [/^/, libraryScreen],
 ];
 

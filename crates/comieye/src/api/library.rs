@@ -1,5 +1,5 @@
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     extract::{Path, Query, State},
     http::{StatusCode, header},
     response::{IntoResponse, Response},
@@ -13,6 +13,7 @@ use comieye_core::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    caller::Caller,
     error::{ApiError, ApiResult, blocking},
     server::Shared,
 };
@@ -30,17 +31,23 @@ pub fn router() -> Router<Shared> {
 
 #[derive(Serialize)]
 struct About {
-    /// The settings file, which exists only after the owner has written it.
+    /// The settings file, which exists only after a value was set.
     settings: String,
+    can_change_settings: bool,
     /// The browser had to log in.
     login: bool,
     roots: Vec<Root>,
 }
 
-async fn about(State(s): State<Shared>) -> ApiResult<Json<About>> {
+async fn about(State(s): State<Shared>, Extension(caller): Extension<Caller>) -> ApiResult<Json<About>> {
     blocking(move || {
         let settings = s.places.settings.display().to_string();
-        Ok(Json(About { settings, login: s.access.needs_login()?, roots: search::roots(&s.db)? }))
+        Ok(Json(About {
+            settings,
+            can_change_settings: caller == Caller::Desktop,
+            login: s.access.needs_login()?,
+            roots: search::roots(&s.db)?,
+        }))
     })
     .await
 }

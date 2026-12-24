@@ -24,17 +24,17 @@ pub fn router() -> Router<Shared> {
         .route("/books/{id}/commands/{number}", post(run))
 }
 
-fn commands_for(caller: Caller, s: &Shared) -> &[Command] {
+fn commands_for(caller: Caller, s: &Shared) -> Vec<Command> {
     match caller {
-        Caller::Desktop => &s.settings.commands,
-        Caller::Web => &[],
+        Caller::Desktop => s.settings().commands.clone(),
+        Caller::Web => vec![],
     }
 }
 
 fn may_discard(caller: Caller, s: &Shared) -> bool {
     match caller {
         Caller::Desktop => true,
-        Caller::Web => s.settings.library.allow_delete_from_web,
+        Caller::Web => s.settings().library.allow_delete_from_web,
     }
 }
 
@@ -51,7 +51,7 @@ struct Actions {
 }
 
 async fn actions(State(s): State<Shared>, Extension(caller): Extension<Caller>) -> Json<Actions> {
-    let commands = commands_for(caller, &s).iter().map(|c| c.name.clone()).collect();
+    let commands = commands_for(caller, &s).into_iter().map(|c| c.name).collect();
     Json(Actions { trash: may_discard(caller, &s), commands })
 }
 
@@ -88,7 +88,8 @@ async fn run(
         return Err(ApiError(StatusCode::FORBIDDEN, "Only the desktop window can run commands.".into()));
     }
     blocking(move || {
-        let command = commands_for(caller, &s)
+        let commands = commands_for(caller, &s);
+        let command = commands
             .get(number)
             .ok_or(ApiError(StatusCode::NOT_FOUND, "There is no such command.".into()))?;
         commands::start(command, &row(&s.db, id)?).map_err(|e| {

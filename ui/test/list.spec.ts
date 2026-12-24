@@ -269,9 +269,9 @@ test("a book that cannot be read shows why before it is opened", async ({ page, 
   await expect(page).toHaveURL(/#\/read\/\d+$/);
 });
 
-test("an empty library explains the settings file, and a scan reads it", async ({ page, dir, open }) => {
+test("an empty library leads to the settings, and a scan reads a changed file", async ({ page, dir, open }) => {
   await open();
-  await expect(page.getByText(join(dir, "settings.toml"))).toBeVisible();
+  await expect(page.getByRole("link", { name: "Add your book folders" })).toHaveAttribute("href", "#/settings");
   const root = join(dir, "books");
   mkdirSync(root);
   setRoots(dir, root);
