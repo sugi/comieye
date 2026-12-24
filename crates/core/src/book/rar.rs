@@ -33,12 +33,15 @@ fn ended() -> Error {
 
 pub fn open(path: &Path, options: &OpenOptions) -> Result<Arc<dyn PageSource>> {
     let (solid, files) = unrar(|| {
-        let archive = unrar::Archive::new(path).open_for_listing()?;
+        // The plain list mode calls itself for each continued file in a row, until the stack is full.
+        let archive = unrar::Archive::new(path).open_for_listing_split()?;
         if archive.volume_info() == VolumeInfo::Subsequent {
             // The first part opens the whole book.
             return Err(Error::NotABook);
         }
-        Ok((archive.is_solid(), archive.collect::<Result<Vec<_>, _>>()?))
+        let solid = archive.is_solid();
+        let files = archive.filter(|f| !f.as_ref().is_ok_and(|f| f.is_split_before()));
+        Ok((solid, files.collect::<Result<Vec<_>, _>>()?))
     })?;
     let mut unpacked = 0u64;
     let mut entries = Vec::with_capacity(files.len());

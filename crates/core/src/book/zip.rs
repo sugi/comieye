@@ -62,8 +62,6 @@ impl PageSource for ZipBook {
             let Some(Ok(name)) = archive.name_for_index(i) else { return false };
             name.rsplit('/').next().is_some_and(|f| f.eq_ignore_ascii_case("ComicInfo.xml"))
         })?;
-        let entry = archive.by_index(index).ok()?;
-        let size = entry.size();
-        read_limited(entry, size).ok()
+        read_info(archive.by_index(index).ok()?).ok()
     }
 }

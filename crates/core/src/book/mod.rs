@@ -29,6 +29,8 @@ use crate::{
 
 /// Largest unpacked size of one page file.
 pub const MAX_PAGE_BYTES: u64 = 256 << 20;
+/// Longest `ComicInfo.xml`. The parsed text needs many times its size.
+const MAX_INFO_BYTES: u64 = 1 << 20;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum PageSize {
@@ -254,14 +256,23 @@ impl Drop for Book {
     }
 }
 
-/// Reads at most [`MAX_PAGE_BYTES`], whatever size the container claims.
+/// Whatever size the container claims.
 fn read_limited(r: impl Read, claimed: u64) -> Result<Vec<u8>> {
-    if claimed > MAX_PAGE_BYTES {
-        return Err(Error::TooLarge("page file"));
+    read_at_most(MAX_PAGE_BYTES, "page file", r, claimed)
+}
+
+/// Reads `ComicInfo.xml`.
+fn read_info(r: impl Read) -> Result<Vec<u8>> {
+    read_at_most(MAX_INFO_BYTES, "ComicInfo.xml", r, 0)
+}
+
+fn read_at_most(limit: u64, what: &'static str, r: impl Read, claimed: u64) -> Result<Vec<u8>> {
+    if claimed > limit {
+        return Err(Error::TooLarge(what));
     }
     let mut out = Vec::with_capacity(claimed.min(16 << 20) as usize);
-    r.take(MAX_PAGE_BYTES + 1).read_to_end(&mut out)?;
-    if out.len() as u64 > MAX_PAGE_BYTES { Err(Error::TooLarge("page file")) } else { Ok(out) }
+    r.take(limit + 1).read_to_end(&mut out)?;
+    if out.len() as u64 > limit { Err(Error::TooLarge(what)) } else { Ok(out) }
 }
 
 /// Reads only as much of an image as its size needs.
