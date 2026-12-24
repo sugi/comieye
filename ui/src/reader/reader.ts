@@ -7,7 +7,8 @@ import { FrameReader } from "./frames.ts";
 import { Loader, type Ready } from "./loader.ts";
 import { isLoopback, Network } from "./network.ts";
 import { parts, type ReaderPart } from "./parts.ts";
-import { advance, clamp, place, start, type Offset, type Size } from "./scroll.ts";
+import { Retry } from "./retry.ts";
+import { advance, clamp, offsetAt, partOf, place, start, type Offset, type Size } from "./scroll.ts";
 import { Toolbar } from "./toolbar.ts";
 
 export interface ViewSettings {
@@ -28,14 +29,16 @@ const REST_MS = 300;
 export class Reader {
   settings: ViewSettings;
   book: Opened;
-  /** First page of the unit that is on screen, or will be once it is ready. */
+  /** A page of the unit that is on screen, or will be once it is ready. Only a move changes it, not another pairing. */
   page = 0;
 
   element: HTMLElement;
   #canvas = el("canvas");
   #context = this.#canvas.getContext("bitmaprenderer")!;
   #stage = el("div", { className: "stage" }, this.#canvas);
+  /** On screen exactly while something that the reader waits for could not be loaded. */
   #notice = el("p", { className: "notice", hidden: true });
+  #retry = new Retry(() => this.#load());
   #toolbar: Toolbar;
   #decoder = new Decoder();
   #loader: Loader;
@@ -48,14 +51,15 @@ export class Reader {
   #complete = false;
   /** Key presses that wait for the next part of the list of units. `null` when nothing waits for it. */
   #queued: (() => void)[] | null = [];
-  #listing = new AbortController();
+  /** `null` when the list is complete, and after a failure. */
+  #listing: AbortController | null = null;
   /** The unit on screen, and the one that will be on screen once it is ready. */
   #shown = -1;
   #target = 0;
   #forward = true;
   #enterAtEnd = false;
-  /** The unit is prepared again and stays where it was scrolled to. */
-  #stay = false;
+  /** The unit is prepared again and keeps this place, given as parts of the way through the page. */
+  #kept: Offset | null = null;
 
   #view: Size = NONE;
   #size: Size = NONE;
@@ -78,20 +82,22 @@ export class Reader {
         changed: () => this.#loader.restart(),
       });
     }
+    const prepared = reading.prepared_mb * 2 ** 20;
     this.#loader = new Loader({
       open: (unit, forward, signal) => stream(this.#streamPath(unit, forward, this.#network?.level), signal),
       decode: (image) => this.#decoder.decode(image),
       changed: (e) => (e ? this.#fail(e) : this.#showIfReady()),
       ahead: 4,
-      keep: 64 << 20,
+      keep: prepared / 4,
+      decoded: prepared * 3 / 4,
       idle: 10_000,
       ...(this.#network && { network: this.#network }),
     });
-    this.#toolbar = new Toolbar(this);
+    const { signal } = this.#ended;
+    this.#toolbar = new Toolbar(this, signal);
     root.classList.add("reader");
     root.append(this.#stage, this.#notice, this.#toolbar.element);
 
-    const { signal } = this.#ended;
     addEventListener("keydown", (e) => this.#keyDown(e), { signal });
     addEventListener("keyup", (e) => { if (e.code === this.#hold?.key) this.#release(); }, { signal });
     addEventListener("blur", () => this.#release(), { signal });
@@ -105,11 +111,12 @@ export class Reader {
     for (const p of this.#parts) p.close?.();
     this.#release();
     this.#ended.abort();
-    this.#listing.abort();
+    this.#retry.reset();
+    this.#listing?.abort();
     this.#sharper?.abort();
     this.#loader.reset();
     this.#decoder.close();
-    this.element.classList.remove("reader");
+    this.element.classList.remove("reader", "active");
   }
 
   /** A key is held down to turn pages. */
@@ -121,14 +128,15 @@ export class Reader {
   change(settings: Partial<ViewSettings>) {
     Object.assign(this.settings, settings);
     this.#toolbar.update();
+    this.#kept = null;
     this.#prepareAgain("spread" in settings || "shift" in settings);
     for (const p of this.#parts) p.changed?.(settings);
   }
 
   /** Prepares the pages again after something changed that the server applies, such as brightness. */
   refresh() {
+    this.#keepPlace();
     this.#prepareAgain(false);
-    this.#stay = true;
   }
 
   nextFit() {
@@ -136,15 +144,16 @@ export class Reader {
   }
 
   goTo(page: number) {
-    const unit = this.#unitOf(Math.min(Math.max(page, 0), this.book.pages - 1));
+    const to = Math.min(Math.max(page, 0), this.book.pages - 1), unit = this.#unitOf(to);
     // A jump replaces what was waiting.
     this.#queued = unit < 0 ? [() => this.goTo(page)] : null;
-    if (unit >= 0) this.#move(unit, true, false);
+    if (unit >= 0) this.#move(unit, to, true, false);
+    else this.#load();
   }
 
   /** Shows the next part of a page that is larger than the window, and turns the page at its end. */
   step(forward: boolean) {
-    if (this.#queued) return void this.#queued.push(() => this.step(forward));
+    if (this.#queued && !this.#hasFailed) return void this.#queued.push(() => this.step(forward));
     const moved = this.#target === this.#shown
       ? advance(this.#offset, this.#size, this.#view, this.settings.rtl, forward) : null;
     if (moved) this.#scroll(moved);
@@ -152,10 +161,15 @@ export class Reader {
   }
 
   turn(forward: boolean, enterAtEnd = false) {
+    // Otherwise the page that could not be loaded would be skipped.
+    if (this.#hasFailed && (this.#queued || forward === this.#forward)) return this.#retry.now();
     if (this.#queued) return void this.#queued.push(() => this.turn(forward, enterAtEnd));
     const next = this.#target + (forward ? 1 : -1);
-    if (next >= 0 && next < this.#units.length) this.#move(next, forward, enterAtEnd);
-    else if (forward && !this.#complete) this.#queued = [() => this.turn(forward, enterAtEnd)];
+    if (next >= 0 && next < this.#units.length) this.#move(next, this.#units[next]![0]!, forward, enterAtEnd);
+    else if (forward && !this.#complete) {
+      this.#queued = [() => this.turn(forward, enterAtEnd)];
+      this.#load();
+    }
   }
 
   /** Whether the page goes on to the left (below 0) or right, outside the window. */
@@ -172,15 +186,26 @@ export class Reader {
     this.#toolbar.toggle();
   }
 
-  #move(unit: number, forward: boolean, enterAtEnd: boolean) {
+  #move(unit: number, page: number, forward: boolean, enterAtEnd: boolean) {
+    this.page = page;
+    this.#kept = null;
+    this.#aim(unit, forward, enterAtEnd);
+  }
+
+  /** Shows a unit as soon as it is ready. */
+  #aim(unit: number, forward: boolean, enterAtEnd: boolean) {
     this.#sharper?.abort();
     this.#target = unit;
-    this.page = this.#units[unit]![0]!;
-    this.#forward = forward;
     this.#enterAtEnd = enterAtEnd;
-    this.#stay = false;
-    this.#loader.move(unit, forward, this.#units.length);
+    this.#endFailure();
+    this.#look(forward);
     this.#showIfReady();
+  }
+
+  /** Loads the pages from the present one on, in one direction. */
+  #look(forward: boolean) {
+    this.#forward = forward;
+    this.#loader.move(this.#target, forward, this.#units.length);
   }
 
   #unitOf(page: number) {
@@ -202,10 +227,11 @@ export class Reader {
       const view = { w: Math.round(box.inlineSize * r), h: Math.round(box.blockSize * r) };
       if (!view.w || !view.h || (view.w === this.#view.w && view.h === this.#view.h)) return;
       const first = this.#view === NONE;
+      this.#keepPlace();
       this.#view = view;
       this.#draw();
       clearTimeout(timer);
-      timer = window.setTimeout(() => this.#prepareAgain(first), first ? 0 : 150);
+      timer = window.setTimeout(() => { this.#keepPlace(); this.#prepareAgain(first); }, first ? 0 : 150);
     });
     observer.observe(this.element, { box: isExact ? "device-pixel-content-box" : "content-box" });
     this.#ended.signal.addEventListener("abort", () => { observer.disconnect(); clearTimeout(timer); });
@@ -216,36 +242,46 @@ export class Reader {
     this.#sharper?.abort();
     this.#loader.reset();
     this.#shown = -1;
-    if (pairing || this.#queued) return void this.#list().catch((e: Error) => this.#fail(e));
-    this.#move(this.#unitOf(this.page), true, false);
-  }
-
-  /** Loads the list of units. While a solid archive is unpacked, the list arrives in parts. */
-  async #list() {
-    this.#listing.abort();
-    const { signal } = (this.#listing = new AbortController());
-    const { spread, shift } = this.settings;
+    if (!pairing && !this.#queued) return this.#aim(this.#unitOf(this.page), true, false);
+    this.#listing?.abort();
+    this.#listing = null;
     this.#units = [];
     this.#complete = false;
     this.#queued ??= [];
+    this.#endFailure();
+    this.#load();
+  }
+
+  /** Loads what is missing. Does nothing where loading goes on already. */
+  #load() {
+    if (!this.#complete && !this.#listing) void this.#list();
+    if (!this.#queued) this.#look(this.#forward);
+  }
+
+  /** Loads the rest of the list of units. While a solid archive is unpacked, the list arrives in parts. */
+  async #list() {
+    const listing = (this.#listing = new AbortController()), { spread, shift } = this.settings;
     try {
       while (!this.#complete) {
         const have = this.#units.length;
         const l = await get<{ units: number[][]; complete: boolean }>(
-          `/books/${this.book.id}/units?spread=${spread}&shift=${shift}&have=${have}`, signal);
+          `/books/${this.book.id}/units?spread=${spread}&shift=${shift}&have=${have}`, listing.signal);
         this.#units = l.units;
         this.#complete = l.complete;
         const unit = this.#unitOf(this.page);
-        if (!this.#queued) this.#loader.move(this.#target, this.#forward, this.#units.length);
+        if (!this.#queued) this.#look(this.#forward);
         else if (unit >= 0) {
           const actions = this.#queued;
           this.#queued = null;
-          this.#move(unit, true, false);
+          this.#aim(unit, true, false);
           for (const act of actions) act();
-        }
+        } else this.#endFailure();
       }
+      this.#listing = null;
     } catch (e) {
-      if (!signal.aborted) throw e;
+      if (listing.signal.aborted) return;
+      this.#listing = null;
+      if (this.#queued) this.#fail(e as Error);
     }
   }
 
@@ -259,16 +295,17 @@ export class Reader {
     this.#shown = this.#target;
     this.#size = { w: header.w, h: header.h };
     this.#put(r);
-    this.#notice.hidden = true;
-    if (!this.#stay) this.#offset = start(this.#size, this.#view, this.settings.rtl, !this.#enterAtEnd);
-    this.#stay = false;
+    this.#endFailure();
+    this.#offset = this.#kept ? offsetAt(this.#kept, this.#size, this.#view)
+      : start(this.#size, this.#view, this.settings.rtl, !this.#enterAtEnd);
+    this.#kept = null;
     this.#stage.querySelectorAll(".broken").forEach((e) => e.remove());
     this.#stage.append(...header.pages.filter((p) => p.error).map((p) => this.#broken(p)));
     this.#stage.dataset.pages = header.pages.map((p) => p.page).join(" ");
     this.#draw();
     this.#toolbar.update();
     for (const p of this.#parts) p.shown?.(header.pages.map((q) => q.page));
-    this.#loader.move(this.#target, this.#forward, this.#units.length);
+    this.#look(this.#forward);
     if (header.reduced) void this.#sharpen().catch(() => {});
     if (!bench) return;
     bench.onShown(this.#shown, header.pages, this.#canvas);
@@ -308,6 +345,16 @@ export class Reader {
   #scroll(o: Offset) {
     this.#offset = o;
     this.#draw();
+    if (this.#kept) this.#kept = this.#part();
+  }
+
+  #part() {
+    return partOf(this.#offset, this.#size, this.#view, this.settings.rtl);
+  }
+
+  /** For the page on screen, before it is prepared in another way. */
+  #keepPlace() {
+    if (this.#shown === this.#target) this.#kept ??= this.#part();
   }
 
   /** Whole screen pixels keep a page in original size sharp. */
@@ -319,9 +366,20 @@ export class Reader {
     this.#canvas.style.height = `${this.#size.h / r}px`;
   }
 
+  /** Something that the reader waits for could not be loaded. */
   #fail(e: Error) {
-    this.#notice.textContent = e.message;
+    this.#notice.replaceChildren(e.message, el("br"), "Trying again…");
     this.#notice.hidden = false;
+    this.#retry.failed();
+  }
+
+  get #hasFailed() {
+    return !this.#notice.hidden;
+  }
+
+  #endFailure() {
+    this.#notice.hidden = true;
+    this.#retry.reset();
   }
 
   #keyDown(e: KeyboardEvent) {
@@ -335,7 +393,9 @@ export class Reader {
       this.#startHold(e.code, forward);
     };
     const once = (f: () => void) => { if (!e.repeat) f(); };
-    switch (e.key) {
+    // Caps Lock changes letters.
+    const letter = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    switch (letter) {
       case " ": press(!e.shiftKey, () => this.step(!e.shiftKey)); break;
       case "ArrowLeft": press(rtl, () => this.turn(rtl)); break;
       case "ArrowRight": press(!rtl, () => this.turn(!rtl)); break;
@@ -352,7 +412,7 @@ export class Reader {
       case "d": once(() => this.change({ rtl: !rtl })); break;
       case "Escape": once(() => { location.hash = "#/"; }); break;
       default:
-        if (e.repeat || !this.#toolbar.openPanel(e.key)) return;
+        if (e.repeat || !this.#toolbar.openPanel(letter)) return;
     }
     e.preventDefault();
   }
@@ -365,13 +425,21 @@ export class Reader {
       const pace = new Pace(performance.now(), this.settings.pagesPerSecond);
       const frame = () => {
         hold.frame = requestAnimationFrame(frame);
+        if (this.#queued) return;
+        // The press may only have scrolled, and another change may have turned the look-ahead round.
+        if (this.#forward !== forward) this.#look(forward);
         const now = performance.now(), next = this.#target + (forward ? 1 : -1);
-        if (this.#target !== this.#shown || !pace.isDue(now) || !this.#loader.has(next)) return;
+        if (this.#target !== this.#shown || !pace.isDue(now) || !(this.#loader.has(next) || this.#isStuckBefore(next))) return;
         this.turn(forward);
-        pace.shown(now, this.#units[next]!.length);
+        pace.shown(now, this.#units[next]?.length ?? 1);
       };
       frame();
     }, HOLD_MS);
+  }
+
+  /** Loading ended before this unit after a failure. It goes on once the reader waits for the unit. */
+  #isStuckBefore(unit: number) {
+    return unit < this.#units.length ? this.#loader.isStuckBefore(unit) : !this.#complete && !this.#listing;
   }
 
   #release() {
@@ -420,8 +488,11 @@ export function readerScreen(root: HTMLElement, id: number): () => void {
   send<Opened>("POST", `/books/${id}/open`).then((book) => {
     if (left) return;
     document.title = book.title;
-    // `bench/run --spread` asks for spreads in the address.
-    if (new URLSearchParams(location.search).has("spread")) book.settings.view.spread = true;
+    // The options of `bench/run` are in the address.
+    const asked = new URLSearchParams(location.search), { view } = book.settings;
+    if (asked.has("spread")) view.spread = true;
+    if (asked.has("fit")) view.fit = asked.get("fit") as Fit;
+    if (asked.has("enlarge")) view.allow_upscale = true;
     removeEventListener("keydown", escape);
     reader = new Reader(root, book);
   }).catch((e: Error) => {

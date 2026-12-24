@@ -1,10 +1,10 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { devices, type Page } from "@playwright/test";
 import { expect, program, ReaderPage, signIn, startProgram, test as base, watch } from "./app.ts";
-import { drag, library, limitNetwork, logIn, ownAddress, PASSWORD, serve, setPassword, tap, type Served } from "./web.ts";
+import { drag, library, limitNetwork, logIn, ownAddress, PASSWORD, serve, setPassword, tap, throughWire, type Served } from "./web.ts";
 
 const BOOKS = { "海辺の猫 01.zip": "jpeg-grey.zip", "海辺の猫 02.zip": "long.zip", "Railway 01.zip": "wide-page.zip" };
 
@@ -82,6 +82,109 @@ test("a phone logs in, searches, and turns pages by tap and swipe", async ({ web
   await page.getByRole("button", { name: "Library" }).tap();
   await expect(book(page, "海辺の猫 01")).toBeVisible();
   expect(await r.wrongPages()).toEqual([]);
+});
+
+test("the next book starts without the toolbar of the last one", async ({ web, page }) => {
+  await logIn(page, await web());
+  const r = await read(page, "海辺の猫 01"), toolbar = page.locator(".bar.top");
+  await tap(page, 0.5);
+  await expect(toolbar).toBeVisible();
+  await page.getByRole("button", { name: "Library" }).tap();
+  await read(page, "Railway 01");
+  await expect(toolbar).toBeHidden();
+  await tap(page, 0.1);
+  await r.expectPages(1);
+  await tap(page, 0.5);
+  await expect(toolbar).toBeVisible();
+});
+
+for (const [what, address] of [["page", "**/stream?*"], ["list of pages", "**/units?*"]] as const) {
+  test(`a ${what} that cannot be loaded is tried again, and taps meanwhile skip nothing`, async ({ web, page }) => {
+    await logIn(page, await web());
+    await expect(book(page, "海辺の猫 01")).toBeVisible();
+    let tries = 0;
+    await page.route(address, (r) => { tries++; return r.abort(); });
+    await book(page, "海辺の猫 01").tap();
+    const r = new ReaderPage(page), notice = page.locator(".reader .notice");
+    await expect(notice).toBeVisible();
+    const before = tries;
+    // It goes on by itself, and says so.
+    await expect.poll(() => tries).toBeGreaterThan(before + 1);
+    await expect(notice).toContainText("Trying again");
+    for (let i = 0; i < 3; i++) await tap(page, 0.1);
+    await expect(notice).toBeVisible();
+    await page.unroute(address);
+    await r.expectPages(0);
+    await expect(notice).toBeHidden();
+    await tap(page, 0.1);
+    await r.expectPages(1);
+  });
+}
+
+test("a lost connection delays a held key, and no page is skipped", async ({ web, page }) => {
+  const wire = await throughWire(await web());
+  await logIn(page, wire);
+  const r = await read(page, "海辺の猫 02"), notice = page.locator(".reader .notice");
+  await page.keyboard.down("Space");
+  await expect.poll(async () => (await r.drawn())[0]).toBeGreaterThan(20);
+  wire.cut(true);
+  await expect(notice).toBeVisible();
+  const [at] = await r.drawn();
+  expect(at).toBeLessThan(199);
+  await page.waitForTimeout(700);
+  await expect(notice).toBeVisible();
+  wire.cut(false);
+  await r.expectPages(199);
+  await expect(notice).toBeHidden();
+  await page.keyboard.up("Space");
+  expect((await r.turns()).map((t) => t.unit)).toEqual(Array.from({ length: 200 }, (_, i) => i));
+  wire.close();
+});
+
+test("a page ahead that cannot be loaded gives no message until it is reached", async ({ web, page }) => {
+  await logIn(page, await web());
+  const r = await read(page, "海辺の猫 02"), notice = page.locator(".reader .notice"), slider = page.getByLabel("Page", { exact: true });
+  let last = 0;
+  await page.route("**/stream?*", (r) => (Number(new URL(r.request().url()).searchParams.get("unit")) >= last ? r.abort() : r.continue()));
+  // From here on, pages come from new requests.
+  await page.keyboard.press("End");
+  await expect(notice).toBeVisible();
+  await page.keyboard.press("Home");
+  await r.expectPages(0);
+  await expect(notice).toBeHidden();
+  expect(await slider.inputValue()).toBe("1");
+  await page.keyboard.press("End");
+  await expect(notice).toBeVisible();
+  last = Infinity;
+  await r.expectPages(199);
+  await expect(notice).toBeHidden();
+});
+
+test("a login that ends while a book is read leads to the form", async ({ web, page }) => {
+  const s = await web();
+  await logIn(page, s);
+  await read(page, "海辺の猫 02");
+  setPassword(s.data, "battery staple");
+  await page.keyboard.press("End");
+  await expect(page.getByLabel("Password")).toBeVisible();
+  await page.getByLabel("Password").fill("battery staple");
+  await page.getByRole("button", { name: "Log in" }).tap();
+  await expect(page.locator(".stage[data-pages]")).toBeVisible();
+});
+
+test("a phone moves a book to the trash once the settings allow it", async ({ web, page }) => {
+  const s = await web("allow_delete_from_web = true"), books = join(s.data, "books"), trash = join(s.data, "share/Trash");
+  await logIn(page, s);
+  await expect(page.locator(".count")).toHaveText("3 books");
+  await page.getByRole("button", { name: "Menu of Railway 01" }).tap();
+  // Commands of the settings file stay with the desktop.
+  await expect(page.getByRole("menuitem")).toHaveText(["Move to trash…"]);
+  await page.getByRole("menuitem").tap();
+  await page.getByRole("dialog").getByRole("button", { name: "Move to trash" }).tap();
+  await expect(book(page, "Railway 01")).toHaveCount(0);
+  await expect(page.locator(".count")).toHaveText("2 books");
+  expect(readdirSync(books).sort()).toEqual(["海辺の猫 01.zip", "海辺の猫 02.zip"]);
+  expect(readdirSync(join(trash, "files"))).toEqual(["Railway 01.zip"]);
 });
 
 test("short moves, long presses and two fingers do not turn pages", async ({ web, page }) => {

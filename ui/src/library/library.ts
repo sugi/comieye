@@ -91,7 +91,8 @@ class Library {
     });
     list.addEventListener("click", (e) => this.#click(e));
     list.addEventListener("contextmenu", (e) => {
-      const at = this.#indexAt(e) ?? kept.selected?.index;
+      // The menu key means the selected book. It has no button.
+      const at = this.#indexAt(e) ?? (e.button < 0 ? kept.selected?.index : undefined);
       if (menu.length && at !== undefined) { e.preventDefault(); this.#openMenu(at, e.clientX, e.clientY); }
     });
     addEventListener("keydown", (e) => this.#keyDown(e), { signal });

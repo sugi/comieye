@@ -15,6 +15,7 @@ a { color: #9ac3ee }
 
 .reader { position: relative; overflow: hidden; cursor: none }
 .reader.active { cursor: default }
+.reader .notice { width: fit-content; max-width: 80%; background: var(--bar); border-radius: 6px; pointer-events: none }
 .stage { position: absolute; left: 0; top: 0 }
 .stage canvas { display: block; image-rendering: pixelated }
 .broken { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center;

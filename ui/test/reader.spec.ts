@@ -1,4 +1,4 @@
-import { expect, isRunning, ReaderPage, signIn, startProgram, test, testBook } from "./app.ts";
+import { authorize, expect, isRunning, ReaderPage, signIn, startProgram, test, testBook } from "./app.ts";
 import { spawn } from "node:child_process";
 
 test("arrow keys follow the reading direction", async ({ read, page }) => {
@@ -39,6 +39,65 @@ test("a held key shows every page in order, then a jump and going back work", as
   await page.keyboard.up("PageUp");
 });
 
+test("holding Space or Shift+Space turns pages also when the press only scrolled", async ({ read, page }) => {
+  await page.setViewportSize({ width: 600, height: 500 });
+  const r = await read("jpeg-grey.zip", '[view]\nfit = "width"'), y = async () => (await r.box()).y;
+  await r.expectPages(0);
+  for (let i = 0; i < 2; i++) await page.keyboard.press("PageDown");
+  await r.expectPages(2);
+  await page.keyboard.press("Space");
+  await expect.poll(y).toBe(-380);
+  await page.keyboard.down("Shift");
+  await page.keyboard.down("Space");
+  await r.expectPages(0);
+  await page.keyboard.up("Space");
+  await page.keyboard.up("Shift");
+
+  for (let i = 0; i < 3; i++) await page.keyboard.press("PageDown");
+  await r.expectPages(3);
+  await page.keyboard.press("PageUp");
+  await r.expectPages(2);
+  expect(await y()).toBe(0);
+  await page.keyboard.down("Space");
+  await r.expectPages(8);
+  await page.keyboard.up("Space");
+});
+
+test("a held key keeps turning back when the pages are prepared again meanwhile", async ({ read, page }) => {
+  const r = await read("long.zip");
+  await r.expectPages(0);
+  await page.keyboard.press("End");
+  await r.expectPages(199);
+  await page.keyboard.down("PageUp");
+  await expect.poll(async () => (await r.drawn())[0]).toBeLessThan(180);
+  await page.keyboard.press("f");
+  await r.expectPages(0);
+});
+
+test("the key repeat of the system does not turn pages", async ({ read, page }) => {
+  const r = await read("long.zip", "[reading]\npages_per_second = 2");
+  await r.expectPages(0);
+  // Playwright sends every further `down` as a repeat.
+  for (const end = Date.now() + 1200; Date.now() < end;) await page.keyboard.down("Space");
+  await page.keyboard.up("Space");
+  const turns = await r.turns(), last = turns.at(-1)!;
+  // The press, the start of the hold, and two more in each second. One more may be made up for.
+  expect(last.unit).toBeGreaterThan(1);
+  expect(last.unit).toBeLessThanOrEqual(3 + 2 * (last.at - turns[1]!.at) / 1000);
+});
+
+test("pages_per_second sets the pace of a held key", async ({ read, page }) => {
+  const r = await read("jpeg-grey.zip", "[reading]\npages_per_second = 5");
+  await r.expectPages(0);
+  await page.keyboard.down("Space");
+  await r.expectPages(8);
+  await page.keyboard.up("Space");
+  const t = (await r.turns()).map((s) => s.at);
+  // The first turn is the press, and the pace starts at the second. Then come 6 pages of 200 ms, and a busy computer
+  // can only take away what the pace makes up for. At 50 pages per second it would be 120 ms.
+  expect(t.at(-1)! - t[2]!).toBeGreaterThan(850);
+});
+
 test("keys pressed faster than pages load all count", async ({ read, page }) => {
   const r = await read("long.zip");
   await r.expectPages(0);
@@ -64,9 +123,9 @@ test("spreads pair pages, keep the current page and can be shifted", async ({ re
   await page.keyboard.press("s");
   await r.expectPages(4, 3);
   await page.keyboard.press("x");
-  await r.expectPages(3, 2);
+  await r.expectPages(5, 4);
   await page.keyboard.press("d");
-  await r.expectPages(2, 3);
+  await r.expectPages(4, 5);
   await page.keyboard.press("End");
   await r.expectPages(8);
 });
@@ -159,6 +218,74 @@ test("resizing prepares pages again and keeps the current page", async ({ read, 
   await page.setViewportSize({ width: 900, height: 400 });
   await expect.poll(async () => (await r.box()).h).toBe(400);
   await r.expectPages(4, 3);
+});
+
+test("resizing keeps the place on a page larger than the window", async ({ read, page }) => {
+  await page.setViewportSize({ width: 600, height: 500 });
+  const r = await read("jpeg-grey.zip", '[view]\nfit = "width"');
+  await r.expectPages(0);
+  await page.keyboard.press("PageDown");
+  await r.expectPages(1);
+  const y = async () => (await r.box()).y;
+  await page.mouse.move(300, 250);
+  await page.mouse.wheel(0, 95);
+  await expect.poll(y).toBe(-95);
+  // A quarter of the way down, of the 880 - 700 pixels that do not fit now.
+  await page.setViewportSize({ width: 600, height: 700 });
+  await expect.poll(y).toBe(-45);
+  // Several sizes in a row, as when a window grows to full screen. The page is 440 pixels high in the last one.
+  for (const [width, height] of [[450, 700], [300, 880], [300, 300]] as const) await page.setViewportSize({ width, height });
+  await expect.poll(async () => { const b = await r.box(); return [b.h, b.y]; }).toEqual([440, -35]);
+  await page.keyboard.press("Space");
+  await expect.poll(y).toBe(-140);
+  await page.setViewportSize({ width: 600, height: 500 });
+  await expect.poll(y).toBe(-380);
+  await r.expectPages(1);
+  await page.keyboard.press("Space");
+  await r.expectPages(2);
+  expect(await y()).toBe(0);
+});
+
+test("letter keys work with Caps Lock on", async ({ read, page }) => {
+  const r = await read("jpeg-grey.zip");
+  await r.expectPages(0);
+  await page.keyboard.press("PageDown");
+  await r.expectPages(1);
+  // Playwright sends a capital letter without the Shift key.
+  await page.keyboard.press("S");
+  await r.expectPages(2, 1);
+  await page.keyboard.press("D");
+  await r.expectPages(1, 2);
+  await page.keyboard.press("B");
+  await expect(page.getByRole("button", { name: "Brightness" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("closed books do not stay in memory, and leave nothing running", async ({ start, page }) => {
+  const s = await start(testBook("jpeg-grey.zip")), errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  // Without the notes for `ReaderPage`, which would keep the first book.
+  await authorize(page, s);
+  await page.goto(s.url);
+  for (let i = 0; i < 3; i++) {
+    await expect(page.locator(".stage[data-pages]")).toBeVisible();
+    await page.mouse.move(300, 300 + i);
+    await page.keyboard.press("PageDown");
+    await page.keyboard.press("b");
+    await expect(page.locator(".panel:visible")).toHaveCount(1);
+    await page.evaluate(() => {
+      ((globalThis as any).canvases ??= []).push(new WeakRef(document.querySelector("canvas")!));
+      location.hash = "#/";
+    });
+    await expect(page.getByRole("listbox", { name: "Books" })).toBeVisible();
+    if (i < 2) await page.goBack();
+  }
+  await expect.poll(async () => {
+    await page.requestGC();
+    return page.evaluate(() => (globalThis as any).canvases.filter((c: WeakRef<object>) => c.deref()).length);
+  }).toBe(0);
+  // The toolbar would hide by itself after 2 s.
+  await page.waitForTimeout(2500);
+  expect(errors).toEqual([]);
 });
 
 test("a broken page shows an error in its place", async ({ read, page }) => {

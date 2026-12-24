@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { advance, place, start } from "./scroll.ts";
+import { advance, offsetAt, partOf, place, start } from "./scroll.ts";
 import { Pace } from "./hold.ts";
 
 const view = { w: 100, h: 100 };
@@ -23,6 +23,18 @@ test("a page that fits is centred on whole pixels and has nothing to scroll", ()
   const page = { w: 61, h: 100 };
   assert.deepEqual(place({ x: 0, y: 0 }, page, view), { x: 19, y: 0 });
   assert.equal(advance({ x: 0, y: 0 }, page, view, true, true), null);
+});
+
+test("the place on a page stays the same when page and window change their size", () => {
+  const page = { w: 300, h: 500 }, larger = { w: 900, h: 1500 };
+  const moved = (o: { x: number; y: number }, from: typeof view, to: typeof view, rtl = true) => offsetAt(partOf(o, page, from, rtl), larger, to);
+  assert.deepEqual(moved({ x: 50, y: 100 }, view, view), { x: 200, y: 350 });
+  for (const forward of [true, false]) {
+    assert.deepEqual(moved(start(page, view, true, forward), view, { w: 200, h: 100 }), start(larger, { w: 200, h: 100 }, true, forward));
+  }
+  // The whole page was visible, so there is no place to keep.
+  for (const rtl of [true, false]) assert.deepEqual(moved({ x: 0, y: 0 }, { w: 300, h: 500 }, view, rtl), start(larger, view, rtl, true));
+  assert.deepEqual(offsetAt({ x: 0.5, y: 0.5 }, page, { w: 400, h: 600 }), { x: 0, y: 0 });
 });
 
 test("the pace makes up for short delays only", () => {

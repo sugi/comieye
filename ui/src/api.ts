@@ -11,7 +11,7 @@ export interface BookSettings {
     color_pages: boolean; gamma: number; brightness: number; contrast: number; saturation: number; sharpness: number;
   };
   view: { fit: Fit; allow_upscale: boolean; spread: boolean; direction: "rtl" | "ltr"; shift: boolean };
-  reading: { open_at: "resume" | "start"; pages_per_second: number };
+  reading: { open_at: "resume" | "start"; pages_per_second: number; prepared_mb: number };
 }
 /** `own` holds the values set for this book only, by name, such as `view.fit`. */
 export interface Applied { settings: BookSettings; own: Record<string, unknown> }
@@ -36,8 +36,11 @@ export class ApiError extends Error {}
 async function call(path: string, init?: RequestInit): Promise<Response> {
   const r = await fetch(`/api${path}`, init);
   if (r.ok) return r;
-  // The login has ended. The page now shows the form for it.
-  if (r.status === 401) location.reload();
+  // The login has ended. The page now shows the form for it, so nobody needs an answer or tries again.
+  if (r.status === 401) {
+    location.reload();
+    return new Promise(() => {});
+  }
   const message = await r.json().then((b: { error?: string }) => b.error, () => undefined);
   throw new ApiError(message ?? `The request failed (${r.status})`);
 }

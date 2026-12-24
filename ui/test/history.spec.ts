@@ -104,6 +104,43 @@ test("leaving the reader right after a turn stores the position", async ({ start
   await expect.poll(() => position(s), { timeout: 700 }).toBe(5);
 });
 
+test("switching spreads or shifting the pairs twice keeps the same page on screen and stored", async ({ start, signIn, page }) => {
+  const s = await start(testBook("jpeg-grey.zip"));
+  await signIn(s);
+  const r = await show(page, s);
+  await r.expectPages(0);
+  for (let i = 0; i < 4; i++) await page.keyboard.press("PageDown");
+  await r.expectPages(4);
+  await expect.poll(() => position(s)).toBe(4);
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press("s");
+    await r.expectPages(4, 3);
+    await page.keyboard.press("x");
+    await r.expectPages(5, 4);
+    await page.keyboard.press("x");
+    await r.expectPages(4, 3);
+    await page.keyboard.press("s");
+    await r.expectPages(4);
+  }
+  await page.waitForTimeout(1500);
+  expect(position(s)).toBe(4);
+  // Opening the book as spreads does not move the position either.
+  await page.keyboard.press("s");
+  await r.expectPages(4, 3);
+  await page.reload();
+  await r.expectPages(4, 3);
+  await page.waitForTimeout(1500);
+  expect(position(s)).toBe(4);
+  await page.keyboard.press("s");
+  await r.expectPages(4);
+  // A turn is a real move.
+  await page.keyboard.press("s");
+  await r.expectPages(4, 3);
+  await page.keyboard.press("PageDown");
+  await r.expectPages(6, 5);
+  await expect.poll(() => position(s)).toBe(5);
+});
+
 test("history works on a page without a secure context, as on a phone", async ({ start, playwright }) => {
   const s = await start(testBook("jpeg-grey.zip"));
   const browser = await playwright.chromium.launch({ args: ["--host-resolver-rules=MAP comieye.test 127.0.0.1"] });

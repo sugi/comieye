@@ -123,3 +123,7 @@ Most important first. Each entry says what was decided, why, how to undo it and 
 | `{dir}` of a book that is a folder means the folder around it | The same as for a file | `start` in `crates/comieye/src/commands.rs` |
 | PDF pages that are one image give that image without PDFium, read by code of our own | PDFium does one thing at a time and would reach only about 30 pages/s | `image` in `crates/core/src/book/pdf.rs` |
 | Text pages of a PDF count as 150 dots per inch in original size | PDF text has no pixels | `DOTS_PER_INCH` in the same file |
+| History follows a book by its content, also when its old folder is not mounted at the moment | Moving a library to another folder or disk keeps the history. The cost: a copy added while the disk is away takes the history over | `absent` in `crates/core/src/scan/mod.rs` |
+| When a book with history is renamed over another one, it keeps its own history, and the replaced book counts as missing | The content shows which book it is. A file without history that replaces a book counts as an edit | `find` and `store` in `crates/core/src/scan/moves.rs` |
+| Books that failed because of the disk or a missing PDFium are read again at every scan | They would stay unreadable for ever | `try_again` in `crates/core/src/scan/analyze.rs` |
+| No model of another company has reviewed the code | It would have sent the code outside this machine | Two reviewers of the same model read it instead |

@@ -87,11 +87,13 @@ pub enum OpenAt {
 pub struct Reading {
     pub open_at: OpenAt,
     pub pages_per_second: f32,
+    /// Memory for pages that the UI has ready, in MiB: a quarter for JPEGs, the rest for decoded pages.
+    pub prepared_mb: u32,
 }
 
 impl Default for Reading {
     fn default() -> Self {
-        Self { open_at: OpenAt::Resume, pages_per_second: 50.0 }
+        Self { open_at: OpenAt::Resume, pages_per_second: 50.0, prepared_mb: 256 }
     }
 }
 
@@ -241,6 +243,7 @@ impl Settings {
             ("saturation", e.saturation, 0.0, 10.0),
             ("sharpness", e.sharpness, 0.0, 10.0),
             ("pages_per_second", s.reading.pages_per_second, 1.0, 1000.0),
+            ("prepared_mb", s.reading.prepared_mb as f32, 16.0, 16384.0),
         ] {
             if !(from..=to).contains(&value) {
                 return Err(Error::Settings(format!("{name} must be from {from} to {to}")));
@@ -311,6 +314,7 @@ mod tests {
             ("enhance.target_black", json!(255)),
             ("enhance.page_adapt", json!(2)),
             ("library.roots", json!([])),
+            ("reading.prepared_mb", json!(128)),
             ("nothing", json!(1)),
         ] {
             assert!(Settings::default().for_book(&Overrides::from([(key.into(), value)])).is_err(), "{key}");
@@ -328,6 +332,7 @@ mod tests {
             "[library]\nroots = [\"books\"]",
             "[library]\nroots = [\"/a/b\", \"/a\"]",
             "[enhance]\ngamma = 99.0",
+            "[reading]\nprepared_mb = 1",
             "[[commands]]\nname = \"x\"\nrun = []",
             "[web]\naddress = \"192.168.1.20\"",
             "[web]\nhosts = [\"http://comics.example.org\"]",

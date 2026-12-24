@@ -17,6 +17,17 @@ export function start(page: Size, view: Size, rtl: boolean, forward: boolean): O
   return clamp({ x: right ? Infinity : 0, y: forward ? 0 : Infinity }, page, view);
 }
 
+/** How far the window is through the page, from 0 to 1 in each direction. Where the whole page is visible, reading starts. */
+export function partOf(o: Offset, page: Size, view: Size, rtl: boolean): Offset {
+  const part = (v: number, max: number, first: number) => (max > 0 ? v / max : first);
+  return { x: part(o.x, page.w - view.w, rtl ? 1 : 0), y: part(o.y, page.h - view.h, 0) };
+}
+
+/** The place that `partOf` tells, in a page or window of another size. */
+export function offsetAt(part: Offset, page: Size, view: Size): Offset {
+  return clamp({ x: Math.round(part.x * (page.w - view.w)), y: Math.round(part.y * (page.h - view.h)) }, page, view);
+}
+
 /** The next part of the page in reading order, or `null` when the page is finished. */
 export function advance(o: Offset, page: Size, view: Size, rtl: boolean, forward: boolean): Offset | null {
   const dir = forward ? 1 : -1;

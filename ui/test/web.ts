@@ -1,5 +1,6 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { connect, createServer, type AddressInfo, type Socket } from "node:net";
 import { networkInterfaces, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -34,7 +35,9 @@ export function setPassword(data: string, password: string) {
 /** Starts `comieye serve` on a free port and waits until it prints its address. */
 export async function serve(data: string, { host = ownAddress(), idle = 600 } = {}): Promise<Served> {
   const args = ["serve", "--address", `${host}:0`, "--idle-exit-seconds", String(idle)];
-  const child = spawn(program, args, { stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, COMIEYE_DATA: data } });
+  // The trash is in here too, as in `startProgram`.
+  const env = { ...process.env, COMIEYE_DATA: data, XDG_DATA_HOME: join(data, "share") };
+  const child = spawn(program, args, { stdio: ["ignore", "pipe", "inherit"], env });
   const line = await new Promise<string>((ok, ng) => {
     const lines = createInterface({ input: child.stdout! });
     lines.once("line", ok);
@@ -54,6 +57,25 @@ export async function limitNetwork(page: Page, mbit: number) {
   const cdp = await page.context().newCDPSession(page);
   const speed = mbit * 1e6 / 8;
   await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 10, downloadThroughput: speed, uploadThroughput: speed });
+}
+
+/** Another address for the program, with a connection that can be cut. */
+export async function throughWire({ url }: { url: string }) {
+  const { hostname, port } = new URL(url), open = new Set<Socket>();
+  let isCut = false;
+  const server = createServer((from) => {
+    if (isCut) return void from.destroy();
+    const to = connect(Number(port), hostname);
+    from.pipe(to).pipe(from);
+    for (const s of [from, to]) {
+      open.add(s);
+      s.on("error", () => {});
+      s.on("close", () => { open.delete(s); from.destroy(); to.destroy(); });
+    }
+  });
+  await new Promise<void>((ok) => server.listen(0, hostname, ok));
+  const cut = (now: boolean) => { isCut = now; if (now) for (const s of open) s.destroy(); };
+  return { url: url.replace(port, String((server.address() as AddressInfo).port)), cut, close: () => { cut(true); server.close(); } };
 }
 
 type Point = [number, number];
