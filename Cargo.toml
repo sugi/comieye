@@ -12,13 +12,14 @@ publish = false
 [profile.release]
 debug = false
 
-# Keeps target/ small. Backtraces still show files and lines.
+# Keeps target/ small. Backtraces still show files and lines of comieye itself.
 [profile.dev]
 debug = "line-tables-only"
 
 # Image work is unusably slow without optimisation, and the tests do a lot of it.
 [profile.dev.package."*"]
 opt-level = 3
+debug = false
 
 [profile.dev.package.testbooks]
 opt-level = 3

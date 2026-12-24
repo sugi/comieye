@@ -2,6 +2,11 @@
 # All checks except speed. Exits non-zero when one fails.
 set -euo pipefail
 cd "$(dirname "$0")"
+# Cargo never removes the results of older builds.
+if [ -d target/debug ] && [ "$(du -sm target/debug | cut -f1)" -gt "${COMIEYE_MAX_DEBUG_MB:-10000}" ]; then
+  echo "target/debug is over the limit and is built again"
+  cargo clean -q --profile dev
+fi
 [ -d ui/node_modules ] || (cd ui && npm ci --no-fund --no-audit)
 scripts/fetch-pdfium.sh
 (cd ui && npm run --silent build)
