@@ -108,7 +108,7 @@ fn a_page_moves_from_the_book_towards_its_own_levels() {
     let book = [tone(20.0, 200.0)];
     let page = tone(40.0, 240.0);
     for (adapt, black, white) in [(0.0, 20.0, 200.0), (0.3, 26.0, 212.0), (1.0, 40.0, 240.0)] {
-        assert_eq!(page_levels(Some(&book), page, adapt, false), Some(Levels { black, white }));
+        assert_eq!(page_levels(|| Some(&book), page, adapt, false), Some(Levels { black, white }));
     }
 }
 
@@ -117,12 +117,13 @@ fn which_pages_are_left_alone() {
     let book = [tone(20.0, 200.0)];
     let skipped = PageTone { color: false, levels: None };
     let color = PageTone { color: true, ..tone(50.0, 180.0) };
-    assert_eq!(page_levels(Some(&book), skipped, 0.3, false), book[0].levels);
-    assert_eq!(page_levels(Some(&book), color, 0.0, false), None);
-    assert_eq!(page_levels(Some(&book), color, 0.0, true), book[0].levels);
-    assert_eq!(page_levels(Some(&[skipped, color]), book[0], 0.3, false), None);
-    assert_eq!(page_levels(None, book[0], 0.0, false), book[0].levels);
-    assert_eq!(page_levels(None, skipped, 0.3, false), None);
+    let nothing = [skipped, color];
+    assert_eq!(page_levels(|| Some(&book), skipped, 0.3, false), book[0].levels);
+    assert_eq!(page_levels(|| Some(&book), color, 0.0, false), None);
+    assert_eq!(page_levels(|| Some(&book), color, 0.0, true), book[0].levels);
+    assert_eq!(page_levels(|| Some(&nothing), book[0], 0.3, false), None);
+    assert_eq!(page_levels(|| None, book[0], 0.0, false), book[0].levels);
+    assert_eq!(page_levels(|| None, skipped, 0.3, false), None);
 }
 
 /// Pages in memory. Remembers which ones were read.
@@ -187,7 +188,7 @@ fn books_with_different_tones_look_alike_afterwards() {
         let book = Book::open(&path, &OpenOptions::default()).unwrap();
         let samples = sample(book.source(), &Cancel::default()).unwrap();
         let mut px = book.pixels(3, (0, 0), &Cancel::default()).unwrap();
-        let levels = page_levels(Some(&samples), PageTone::measure(&px), 0.3, false).unwrap();
+        let levels = page_levels(|| Some(&samples), PageTone::measure(&px), 0.3, false).unwrap();
         adjust(&mut px, levels, Manual { target: Levels { black: 10.0, white: 245.0 }, ..Manual::default() });
         looks.push(PageTone::measure(&px).levels);
     }
@@ -221,7 +222,7 @@ fn ink_and_paper_get_the_target_values() {
     let from = Levels { black: 50.0, white: 200.0 };
     assert_eq!(adjusted(&[0, 50, 125, 200, 255], 1, from, Manual::default()), [0, 0, 128, 255, 255]);
     let target = Manual { target: Levels { black: 20.0, white: 240.0 }, ..Manual::default() };
-    assert_eq!(adjusted(&[50, 125, 200], 1, from, target), [20, 130, 240]);
+    assert_eq!(adjusted(&[0, 50, 125, 200, 255], 1, from, target), [20, 20, 130, 240, 240]);
 }
 
 #[test]

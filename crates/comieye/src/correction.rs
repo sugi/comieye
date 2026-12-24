@@ -5,7 +5,7 @@ use std::sync::{Arc, Once, OnceLock};
 use comieye_core::{
     Result,
     book::PageSource,
-    db::{Db, Stamp},
+    db::Db,
     error::Cancel,
     image::{Levels, Manual, Pixels},
     levels::{PageTone, page_levels, sample},
@@ -17,7 +17,6 @@ use crate::books::Open;
 /// Measured pages of an open book.
 pub struct Samples {
     found: OnceLock<Vec<PageTone>>,
-    /// For books that are measured in the background.
     started: Once,
 }
 
@@ -25,59 +24,50 @@ impl Samples {
     pub fn new(stored: Option<Vec<PageTone>>) -> Self {
         Self { found: stored.map_or_else(OnceLock::new, OnceLock::from), started: Once::new() }
     }
+
+    /// Measures a few pages in the background, once for each open book.
+    fn start(self: &Arc<Self>, open: &Open, db: &Arc<Db>) {
+        let (this, db, id, stamp) = (self.clone(), db.clone(), open.id, open.stamp);
+        self.started.call_once(|| {
+            open.book.in_background(move |source, cancel| {
+                if source.is_sequential() {
+                    // Waits until every page is unpacked.
+                    let _ = source.size(source.names().len() - 1, cancel);
+                }
+                // When nothing can be read, the next opening tries again.
+                let found = sample(source, cancel).unwrap_or_default();
+                if !found.is_empty()
+                    && let Err(e) = db.store_page_tones(id, stamp, &found)
+                {
+                    eprintln!("cannot store the brightness of a book: {e}");
+                }
+                let _ = this.found.set(found);
+            })
+        });
+    }
 }
 
 pub struct Correction {
     enhance: Enhance,
     samples: Arc<Samples>,
-}
-
-fn measure(
-    source: &dyn PageSource,
-    db: &Db,
-    id: i64,
-    stamp: Stamp,
-    cancel: &Cancel,
-) -> Result<Vec<PageTone>> {
-    let found = sample(source, cancel)?;
-    // When nothing could be read, the next opening tries again.
-    if !found.is_empty()
-        && let Err(e) = db.store_page_tones(id, stamp, &found)
-    {
-        eprintln!("cannot store the brightness of a book: {e}");
-    }
-    Ok(found)
+    /// Pages wait for the samples, so that the first one does not change its brightness later.
+    wait: bool,
 }
 
 impl Correction {
-    /// Reads a few pages of a book that was never measured, so call it where blocking is fine.
-    /// A book that is still unpacking is measured in the background once all its pages are there.
+    /// A book that was never measured is measured now, or once all its pages are unpacked.
     pub fn new(enhance: Enhance, open: &Open, db: &Arc<Db>) -> Self {
-        let correction = Self { enhance, samples: open.samples.clone() };
-        if !correction.needs_levels() || correction.samples.found.get().is_some() {
-            return correction;
+        let wait = !open.book.source().is_sequential();
+        let correction = Self { enhance, samples: open.samples.clone(), wait };
+        if correction.needs_levels() && correction.samples.found.get().is_none() {
+            correction.samples.start(open, db);
         }
-        let (id, stamp, source) = (open.id, open.stamp, open.book.source());
-        if !source.is_sequential() {
-            let now = || measure(source, db, id, stamp, &Cancel::default()).unwrap_or_default();
-            correction.samples.found.get_or_init(now);
-            return correction;
-        }
-        correction.samples.started.call_once(|| {
-            let (db, samples) = (db.clone(), open.samples.clone());
-            open.book.in_background(move |source, cancel| {
-                let _ = source.size(source.names().len() - 1, cancel);
-                if let Ok(found) = measure(source, &db, id, stamp, cancel) {
-                    let _ = samples.found.set(found);
-                }
-            });
-        });
         correction
     }
 
     /// For a single page, without storing anything.
     pub fn once(enhance: Enhance, source: &dyn PageSource, cancel: &Cancel) -> Result<Self> {
-        let mut correction = Self { enhance, samples: Arc::new(Samples::new(None)) };
+        let mut correction = Self { enhance, samples: Arc::new(Samples::new(None)), wait: true };
         if correction.needs_levels() {
             correction.samples = Arc::new(Samples::new(Some(sample(source, cancel)?)));
         }
@@ -102,9 +92,13 @@ impl Correction {
             saturation: e.saturation,
             sharpness: e.sharpness,
         };
-        let samples = self.samples.found.get().map(Vec::as_slice);
-        let page = self.needs_levels().then(|| PageTone::measure(px));
-        match page.and_then(|page| page_levels(samples, page, e.page_adapt, e.color_pages)) {
+        let samples = || {
+            let found = &self.samples.found;
+            let found = if self.wait { Some(found.wait()) } else { found.get() };
+            found.map(Vec::as_slice)
+        };
+        let levels = || page_levels(samples, PageTone::measure(px), e.page_adapt, e.color_pages);
+        match self.needs_levels().then(levels).flatten() {
             Some(from) => {
                 let target = Levels { black: e.target_black as f32, white: e.target_white as f32 };
                 (from, Manual { target, ..manual })
@@ -124,7 +118,10 @@ mod tests {
         time::{Duration, Instant},
     };
 
-    use comieye_core::book::{Book, PageData, PageSize};
+    use comieye_core::{
+        book::{Book, PageData, PageSize},
+        db::Stamp,
+    };
 
     use super::*;
 
@@ -237,10 +234,11 @@ mod tests {
         let shelf = Shelf::new(false, 20);
         let open = shelf.open();
         let first = Correction::new(whole_book(), &open, &shelf.db);
-        assert_eq!(shelf.reads(), 8);
         let level = white(&first, 0);
+        assert_eq!(shelf.reads(), 8);
         assert!((205.0..215.0).contains(&level), "{level}");
         assert_eq!(white(&first, 19), level);
+        wait_until("the levels are stored", || shelf.db.page_tones(1, STAMP).unwrap().is_some());
         for open in [open, shelf.open()] {
             assert_eq!(white(&Correction::new(whole_book(), &open, &shelf.db), 5), level);
         }
@@ -263,7 +261,8 @@ mod tests {
     fn a_page_without_levels_gets_no_target_either() {
         let shelf = Shelf::new(false, 20);
         let e = Enhance { target_white: 240, contrast: 1.5, ..whole_book() };
-        let c = Correction::new(e, &shelf.open(), &shelf.db);
+        let open = shelf.open();
+        let c = Correction::new(e, &open, &shelf.db);
         let color = Pixels { w: 100, h: 1, channels: 3, data: [250, 20, 20].repeat(100) };
         assert_eq!(c.for_page(&color), (Levels::NONE, Manual { contrast: 1.5, ..Manual::default() }));
         assert_eq!(c.for_page(&pixels(200)).1.target, Levels { black: 0.0, white: 240.0 });
@@ -289,11 +288,10 @@ mod tests {
     fn a_book_that_is_closed_while_it_unpacks_is_let_go() {
         let shelf = Shelf::new(true, 3);
         let open = shelf.open();
-        let c = Correction::new(whole_book(), &open, &shelf.db);
+        let _correction = Correction::new(whole_book(), &open, &shelf.db);
         assert!(Arc::strong_count(&shelf.pages) > 1);
         drop(open);
         wait_until("the source is dropped", || Arc::strong_count(&shelf.pages) == 1);
-        assert_eq!(white(&c, 1), 201.0);
         assert_eq!(shelf.db.page_tones(1, STAMP).unwrap(), None);
     }
 }

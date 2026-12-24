@@ -1,0 +1,10 @@
+.adjust { width: 380px }
+.adjust p { margin: 0 0 8px }
+.adjust .row { display: grid; grid-template-columns: 11.5em 1fr 2.6em 4.2em; align-items: center; gap: 8px; min-height: 32px }
+.adjust input { min-width: 0; margin: 0; accent-color: var(--accent) }
+.adjust input[type="checkbox"] { width: 16px; height: 16px }
+.adjust output { text-align: right; font-variant-numeric: tabular-nums }
+.adjust .own label, .adjust .own output { font-weight: bold }
+.adjust .problem { color: #ff9b8f }
+.adjust > button { margin-top: 8px }
+.adjust > button:disabled { opacity: .5; cursor: default }

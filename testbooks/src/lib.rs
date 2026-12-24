@@ -223,6 +223,10 @@ pub fn write_set(dir: &Path) -> Result<()> {
     natural.push(("ch1/notes.txt".into(), b"not a page".to_vec()));
     save("natural-order.zip", &natural, true)?;
 
+    for (name, paper, ink) in [("faded.zip", 205, 85), ("dark-paper.zip", 160, 8)] {
+        save(name, &numbered(9, SMALL.tones(paper, ink), Format::Jpeg, "jpg"), false)?;
+    }
+
     save("wrong-extension.zip", &numbered(3, SMALL, Format::Png, "jpg"), false)?;
 
     let mut broken = numbered(5, SMALL, Format::Jpeg, "jpg");

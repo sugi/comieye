@@ -1,3 +1,4 @@
+import { adjustPanel } from "./adjust-panel.ts";
 import type { Reader, ViewSettings } from "./reader.ts";
 
 export interface Panel {
@@ -19,4 +20,5 @@ export interface ReaderPart {
 
 /** One line per feature. */
 export const parts: ((reader: Reader) => ReaderPart)[] = [
+  adjustPanel,
 ];

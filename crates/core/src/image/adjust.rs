@@ -17,7 +17,7 @@ impl Levels {
 /// What is done after measuring. Every factor leaves the page as it is at 1.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Manual {
-    /// Values that ink and paper get.
+    /// Values that ink and paper get. No pixel is darker or brighter before the other values apply.
     pub target: Levels,
     /// Above 1 is brighter.
     pub gamma: f32,
@@ -56,9 +56,10 @@ pub fn adjust(px: &mut Pixels, levels: Levels, manual: Manual) {
 
 fn table(from: Levels, manual: Manual) -> [u8; 256] {
     let to = manual.target;
-    let scale = (to.white - to.black) / (from.white - from.black).max(1.0);
+    let range = (from.white - from.black).max(1.0);
     std::array::from_fn(|i| {
-        let v = ((to.black + (i as f32 - from.black) * scale) / 255.0).clamp(0.0, 1.0);
+        let v = ((i as f32 - from.black) / range).clamp(0.0, 1.0);
+        let v = (to.black + v * (to.white - to.black)) / 255.0;
         let v = v.powf(1.0 / manual.gamma) * manual.brightness;
         (((v - 0.5) * manual.contrast + 0.5) * 255.0).round() as u8
     })

@@ -118,9 +118,10 @@ pub fn book_levels(samples: &[PageTone], color_pages: bool) -> Option<Levels> {
 }
 
 /// The levels to use for one page, or `None` to leave it as it is.
-/// `samples` is `None` while the book is not measured yet. The page is then on its own.
-pub fn page_levels(
-    samples: Option<&[PageTone]>,
+/// `samples` is asked only when they matter, and gives `None` while the book is not measured.
+/// The page is then on its own.
+pub fn page_levels<'a>(
+    samples: impl FnOnce() -> Option<&'a [PageTone]>,
     page: PageTone,
     page_adapt: f32,
     color_pages: bool,
@@ -128,7 +129,7 @@ pub fn page_levels(
     if page.color && !color_pages {
         return None;
     }
-    let Some(samples) = samples else { return page.levels };
+    let Some(samples) = samples() else { return page.levels };
     let book = book_levels(samples, color_pages)?;
     let Some(own) = page.levels else { return Some(book) };
     let mix = |book: f32, own: f32| book + page_adapt * (own - book);
