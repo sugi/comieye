@@ -70,6 +70,8 @@ Rust 1.95、Node.js 22.18 以降、C コンパイラが必要です。初回の�
 `./package.sh` で `target/packages` にパッケージを作成します。動作には、ビルドした環境と同じかそれ以降の glibc が必要です。
 `contrib/package/build.sh` を使うと、Debian 12 のコンテナ内で作成します。podman が必要です。
 
+リリースするには、`Cargo.toml` のバージョンを変え、`cargo check` で `Cargo.lock` を更新して、両方をコミットします。そのあと同じバージョンのタグ（例：`v0.1.0`）を push すると、GitHub Actions がパッケージを作成して公開します。
+
 仕組みや設計の理由は [Design](docs/design.md) と [Decisions and limits](docs/decisions.md) にあります。
 セキュリティ上の問題は、[SECURITY.md](SECURITY.md) の手順で報告してください。
 

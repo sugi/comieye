@@ -68,6 +68,9 @@ You need Rust 1.95, Node.js 22.18 or later, and a C compiler. The first build do
 `./package.sh` makes the packages in `target/packages`. They need at least the glibc version of the computer that built them.
 `contrib/package/build.sh` makes them in a Debian 12 container instead, and needs podman.
 
+To publish a release, set the version in `Cargo.toml`, run `cargo check` so that `Cargo.lock` follows, commit both, and push a tag
+with the same version, such as `v0.1.0`. GitHub Actions then builds the packages and publishes them.
+
 [Design](docs/design.md) and [Decisions and limits](docs/decisions.md) explain how comieye works and why.
 Please report security problems as described in [SECURITY.md](SECURITY.md).
 
