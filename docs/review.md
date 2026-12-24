@@ -2,14 +2,28 @@
 
 Most important first. Each entry says what was decided, why, how to undo it and how to check it.
 
+## Checklist
+
+Nobody but you can do these. Start with `./trial.sh`, which uses generated books only. The numbers lead to the details below.
+
+- [ ] Look around in `./trial.sh`: library, reader, `b` for brightness, `o` for settings of one book, "History".
+- [ ] Portrait screen: `bench/milestone portrait` (1)
+- [ ] Even lines in the one-pixel pattern (1)
+- [ ] Estimate for the first import, before you import everything (2)
+- [ ] Two real books with different paper and ink look alike (5)
+- [ ] Trash and one command on the real desktop (7)
+- [ ] Phone: run `./trial.sh password`, then `./trial.sh serve --address 0.0.0.0:8424`. Log in, find a book, read it (9)
+- [ ] Another computer in the LAN: open the same address in Chromium, hold Space through a book of 200 pages and stop the time. Limit: 7 s (9)
+- [ ] Read the table of choices (11)
+
 ## 1. The held key on your portrait screen
 
 - **To do:** turn the screen to portrait and run `bench/milestone portrait`. It opens full-screen windows for about two minutes.
   Then run `bench/run hold --electron --runs 1 --book testbooks/out/bench/large.zip` once.
-- **Verified in landscape, by your run of `bench/milestone m1`:** 200 single pages in 3.95 s with a longest wait of 34 ms, and as
-  spreads in 3.92 s with 53 ms. Memory 584 and 913 MB. All limits passed. See [evidence/m1](plans/evidence/m1/README.md).
-- **Close to the limit:** one run with spreads used 978 MB, and the limit is 1000 MB.
-- **Unverified:** portrait on the real screen. Without a window it passed: 3.95 s and 35 ms ([evidence/p3](plans/evidence/p3/README.md)).
+- **Verified in landscape, on your screen:** 200 single pages in 3.95 s with a longest wait of 34 ms, and as spreads in 3.93 s
+  with 52 ms. Memory 651 and 741 MB. All limits passed. See [evidence/m3](plans/evidence/m3/README.md) for the final version,
+  and [evidence/m1](plans/evidence/m1/README.md) for your own run.
+- **Unverified:** portrait on the real screen. Without a window it passed: 3.94 s and 34 ms.
 - **Also to do:** open `testbooks/out/set/pixel-pattern.zip` in original size (`./run.sh testbooks/out/set/pixel-pattern.zip`).
   The lines must be even, without grey bands. A screenshot cannot show this.
 
@@ -22,13 +36,13 @@ Most important first. Each entry says what was decided, why, how to undo it and 
 
 ## 3. Solid 7z books are slower than a held key while they unpack
 
-- **What:** pages of a solid 7z book arrive at about 21 per second, and a held key asks for 50. This lasts about 10 seconds
+- **What:** pages of a solid 7z book arrive at about 25 per second, and a held key asks for 50. This lasts about 8 seconds
   for 200 pages, at each opening. Turning pages one by one is not affected.
 - **Why:** 7z data of this kind can only be unpacked from the start, on one processor core.
 - **Possible change:** keep unpacked books between openings. That costs disk space.
 - **To do:** `./run.sh scan --print-estimate FOLDER` also counts how many of your RAR and 7z books are solid.
 - **Close to the limit:** compressed RAR5 books prepare 51 pages per second, because the UnRAR library can do one thing at a time.
-- Rough numbers from a busy machine: [evidence/p7](plans/evidence/p7/README.md).
+- Numbers: 200 pages with a held key take 7.9 s, and 3.9 s in other RAR and 7z books ([evidence/m3](plans/evidence/m3/README.md)).
 - **Unverified:** archives made by WinRAR or 7-Zip, and complete books in several volumes.
 
 ## 4. The licence of UnRAR
@@ -43,7 +57,7 @@ Most important first. Each entry says what was decided, why, how to undo it and 
   white 255 and black 0. See [tones.png](plans/evidence/p9/tones.png): before in the upper row, after in the lower row.
 - **To do:** open two real books that look different and compare them. Press `b` to change the values for one book.
   The global values are in `[enhance]` of the settings file. Say if pure white and pure black are too strong for you.
-- **Unverified:** real scans, and the time to the first page on a quiet machine.
+- **Unverified:** real scans.
 
 ## 6. The library list
 
@@ -89,7 +103,14 @@ Most important first. Each entry says what was decided, why, how to undo it and 
   with `systemd-socket-activate` (`crates/comieye/tests/systemd.rs`). Pictures and rough times: [evidence/p13](plans/evidence/p13/README.md).
 - **Unverified:** a real phone, Safari, HTTPS through a real proxy, and the systemd units in your own session.
 
-## 10. Choices the design left open
+## 10. Fit width with enlarging uses more than 1 GB
+
+- **What:** at 3840x2160, a page enlarged to the full width has about 85 MB when decoded. A held key through 200 such pages reached
+  1272 MB (one run without a window, highest value of all processes) and took 12.8 s. Before the limit was added, it was 1492 MB and 9.9 s.
+- **Not affected:** the default mode, "fit both". Its numbers are under point 1.
+- **To change:** `prepared_mb` under `[reading]`. The default is 256. With 128, only one page is decoded ahead: 1126 MB, but 23.3 s.
+
+## 11. Choices the design left open
 
 | Choice | Why | How to undo |
 |---|---|---|
@@ -127,3 +148,6 @@ Most important first. Each entry says what was decided, why, how to undo it and 
 | When a book with history is renamed over another one, it keeps its own history, and the replaced book counts as missing | The content shows which book it is. A file without history that replaces a book counts as an edit | `find` and `store` in `crates/core/src/scan/moves.rs` |
 | Books that failed because of the disk or a missing PDFium are read again at every scan | They would stay unreadable for ever | `try_again` in `crates/core/src/scan/analyze.rs` |
 | No model of another company has reviewed the code | It would have sent the code outside this machine | Two reviewers of the same model read it instead |
+| After a failed request the reader tries again after 0.5 s, then waits twice as long each time. A tap tries at once | A forgotten tab does not keep `comieye serve` running | `ui/src/reader/retry.ts` |
+| Changing the window size keeps the place within a tall page. Changing the fit mode starts at its top | The design does not say | `#keepPlace` in `ui/src/reader/reader.ts` |
+| One expected result in a browser test was changed: after `s` and `x` on page 5, the pair must contain page 5 | The old value had fixed the wrong behaviour. The design says that switching modes keeps the page on screen | "spreads pair pages" in `ui/test/reader.spec.ts` |

@@ -11,14 +11,16 @@ Points for the owner: [review.md](review.md).
 | P3 and P4 program, Electron shell, reader with spreads, fit modes and input | merged |
 | M1 speed gate | passed in landscape, run by the owner. Portrait is on the review list |
 | P6 database, scan, settings | merged |
-| P7 RAR and 7z | merged. Speed in `bench/run` not measured yet |
-| P11 history and settings per book | merged. Speed in `bench/run` not measured yet |
-| P9 brightness | merged. Speed in `bench/run` and `bench/open.js --first` not measured yet on a quiet machine |
-| P10 library list, search and thumbnails | merged. Speed of the reader, scan and search not measured yet on a quiet machine |
-| P8 PDF | merged. Speed in `bench/run` not measured yet |
+| P7 RAR and 7z | merged |
+| P11 history and settings per book | merged |
+| P9 brightness | merged |
+| P10 library list, search and thumbnails | merged |
+| P8 PDF | merged |
 | P5 delete the spike | merged |
 | P12 trash and commands | merged |
-| P13 web access | merged. A real phone and speed on a quiet machine are open |
+| P13 web access | merged. A real phone is open |
+| M2 speed check of the merged work | passed in landscape. Done together with M3, because P13 was ready before the screen was |
+| Final review by two agents | done, all findings fixed or on the review list |
+| M3 acceptance | passed, except the rows that need the owner. See [evidence/m3](plans/evidence/m3/README.md) |
 
-Next action: speed of the present `main` against P6 (1494 ms and 16.0 s of processor time for 200 pages), with no agent working.
-A slower merge is fixed or taken back. Then M2 and M3.
+Next action: the owner goes through the checklist at the top of [review.md](review.md). Start with `./trial.sh`.
