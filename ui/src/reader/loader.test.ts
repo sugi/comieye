@@ -172,3 +172,23 @@ test("turns and complete pages are reported for measuring the network", async ()
   await settle();
   assert.deepEqual(s.measured, [...Array<string>(5).fill("page 10"), "turn", "page 10"]);
 });
+
+test("a unit is decoded once while it is shown, and again when it is shown later", async () => {
+  const s = setup();
+  s.loader.move(0, true, s.count);
+  await settle();
+  assert.equal(s.decodes(), 5);
+  s.loader.take(0);
+  s.loader.move(0, true, s.count);
+  await settle();
+  assert.equal(s.decodes(), 5);
+  s.loader.move(1, true, s.count);
+  await settle();
+  assert.equal(s.decodes(), 6);
+  s.loader.take(1);
+  s.loader.move(1, true, s.count);
+  s.loader.move(0, false, s.count);
+  await settle();
+  assert.ok(s.loader.has(0));
+  assert.equal(s.decodes(), 7);
+});

@@ -30,6 +30,8 @@ export class Loader {
   #frames = new Map<number, Frame>();
   #ready = new Map<number, Ready>();
   #decoding = new Set<number>();
+  /** The unit at the reading position once it was handed over. It is not decoded again while the position stays. */
+  #taken = -1;
   #active: Active | null = null;
   #version = 0;
   #at = 0;
@@ -43,6 +45,7 @@ export class Loader {
   /** Sets the unit to show next and the number of units in the list. */
   move(at: number, forward: boolean, count: number) {
     if (at !== this.#at) this.#o.network?.turned();
+    if (at !== this.#taken) this.#taken = -1;
     this.#at = at;
     this.#forward = forward;
     this.#count = count;
@@ -57,6 +60,7 @@ export class Loader {
     for (const r of this.#ready.values()) r.bitmap?.close();
     this.#ready.clear();
     this.#decoding.clear();
+    this.#taken = -1;
   }
 
   /** Starts a new stream for the pages that are not here yet, because `open` asks for something else now. */
@@ -83,6 +87,7 @@ export class Loader {
   take(unit: number): Ready | undefined {
     const r = this.#ready.get(unit);
     this.#ready.delete(unit);
+    if (r) this.#taken = unit;
     return r;
   }
 
@@ -124,7 +129,7 @@ export class Loader {
 
   #decode(unit: number) {
     const f = this.#frames.get(unit);
-    if (!f || this.#ready.has(unit) || this.#decoding.has(unit)) return;
+    if (!f || unit === this.#taken || this.#ready.has(unit) || this.#decoding.has(unit)) return;
     this.#decoding.add(unit);
     const version = this.#version;
     const done = f.image.length ? this.#o.decode(f.image) : Promise.resolve(null);
