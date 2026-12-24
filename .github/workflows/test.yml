@@ -1,0 +1,93 @@
+# The checks of check.sh, on every push to main and every pull request.
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  RUST: "1.95.0"
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [lint, rust, browser]
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST" --profile minimal --component clippy,rustfmt
+          rustup default "$RUST"
+      # Compiled dependencies. The release does not use this cache.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target/debug
+          key: ${{ matrix.part }}-${{ env.RUST }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '**/Cargo.toml') }}
+          restore-keys: ${{ matrix.part }}-${{ env.RUST }}-
+      - name: Prepare
+        run: |
+          (cd ui && npm ci --no-fund --no-audit)
+          scripts/fetch-pdfium.sh
+          (cd ui && npm run --silent build)
+
+      - name: Lint and unit tests of the screens
+        if: matrix.part == 'lint'
+        run: |
+          cargo fmt --all --check
+          npm --prefix ui run types
+          npm --prefix ui run unit
+          node --test bench/proc.test.js
+          cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Build
+        if: matrix.part != 'lint'
+        run: |
+          cargo build --workspace
+          target/debug/testbooks set testbooks/out/set
+      - name: Rust tests
+        if: matrix.part == 'rust'
+        run: cargo test --workspace --no-fail-fast
+      - name: Browser tests
+        if: matrix.part == 'browser'
+        run: |
+          cd ui
+          npx playwright install --with-deps --only-shell chromium
+          npm run browser
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() && matrix.part == 'browser'
+        with:
+          name: browser-failures
+          path: ui/test-results
+          if-no-files-found: ignore
+
+      # Files of comieye itself are built again in every run, because the checkout gives them a new time.
+      - name: Keep only dependencies in the cache
+        if: always()
+        run: |
+          [ ! -d target/debug ] || find target/debug \( -name 'comieye*' -o -name 'libcomieye*' -o -name 'testbooks*' -o -name 'libtestbooks*' \) -prune -exec rm -rf {} +
