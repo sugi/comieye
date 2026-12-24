@@ -94,7 +94,8 @@ test("a change made in an editor is shown, and a mistake there is reported", asy
   await open(page, s);
   await expect(page.getByLabel("Spread", { exact: true })).toBeChecked();
   writeFileSync(join(s.data, "settings.toml"), "[veiw]\n");
-  await page.getByLabel("Enlarge", { exact: true }).check();
+  // Not `check`, which fails when the box is already back as it was.
+  await page.getByLabel("Enlarge", { exact: true }).click();
   await expect(state(page)).toContainText("settings.toml");
   await expect(page.getByLabel("Enlarge", { exact: true })).not.toBeChecked();
   expect(file(s)).toBe("[veiw]\n");
