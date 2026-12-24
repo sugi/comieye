@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { toJapanese } from "./i18n.ts";
-import { answers, texts } from "./ja.ts";
+import { bestOf, LANGUAGES, translate } from "./i18n.ts";
+
+const { answers } = LANGUAGES.ja, toJapanese = (s: string) => translate(s, answers);
 
 test("messages of the program are translated, with their values", () => {
   assert.equal(toJapanese("Wrong password."), "パスワードが違います。");
@@ -12,11 +13,18 @@ test("messages of the program are translated, with their values", () => {
   assert.equal(toJapanese("No space left on device (os error 28)"), "No space left on device (os error 28)");
 });
 
-test("both languages have the same values", () => {
+test("the first language that the screens have is used", () => {
+  const cases = { ja: "ja", "ja-JP": "ja", "de-AT": "de", "fr-CA": "fr", "en-GB": "en", zh: "zh-Hans", "zh-CN": "zh-Hans", "zh-SG": "zh-Hans",
+    "zh-TW": "zh-Hant", "zh-HK": "zh-Hant", "zh-Hant-TW": "zh-Hant", "zh-Hans-HK": "zh-Hans", nl: "en", constructor: "en" };
+  for (const [wanted, language] of Object.entries(cases)) assert.equal(bestOf([wanted]), language, wanted);
+  assert.equal(bestOf(["nl-NL", "fr", "en"]), "fr");
+  assert.equal(bestOf([]), "en");
+});
+
+test("all languages have the same values", () => {
   const values = (s: string) => [...s.matchAll(/\{\w+\}/g)].map((m) => m[0]).sort();
-  for (const [english, japanese] of Object.entries({ ...texts, ...answers })) {
-    // Japanese needs no separate text for one, and may leave the number out.
-    assert.deepEqual(values(japanese).filter((v) => v !== "{n}"), values(english).filter((v) => v !== "{n}"), english);
+  for (const [name, l] of Object.entries(LANGUAGES)) {
+    for (const [english, own] of Object.entries({ ...l.texts, ...l.answers })) assert.deepEqual(values(own), values(english), `${name}: ${english}`);
   }
 });
 

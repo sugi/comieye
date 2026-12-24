@@ -25,18 +25,31 @@ const args = process.argv.slice(1).filter((a) => !a.startsWith("--")).slice(app.
 const child = spawn(program, ["app", ...args], { stdio: ["pipe", "pipe", "inherit"] });
 let quitting = false, origin = "";
 
-async function fail(english, japanese = english, detail = "") {
+const TROUBLE = {
+  ended: {
+    en: "comieye ended unexpectedly.", de: "comieye wurde unerwartet beendet.", fr: "comieye s’est arrêté de façon inattendue.",
+    ja: "comieye が予期せず終了しました。", "zh-CN": "comieye 意外退出。", "zh-TW": "comieye 意外結束。",
+  },
+  noStart: {
+    en: "comieye cannot be started.", de: "comieye lässt sich nicht starten.", fr: "Impossible de lancer comieye.",
+    ja: "comieye を起動できません。", "zh-CN": "无法启动 comieye。", "zh-TW": "無法啟動 comieye。",
+  },
+};
+const own = (texts) => texts[app.getLocale()] ?? texts[app.getLocale().split("-")[0]] ?? texts.en;
+
+/** The message is a text, or one of `TROUBLE`. The language is only known when the app is ready. */
+async function fail(message, detail = "") {
   if (quitting) return;
   quitting = true;
   // Before that, the message would only go to the terminal.
   await app.whenReady();
-  dialog.showErrorBox("comieye", (/^ja\b/i.test(app.getLocale()) ? japanese : english) + detail);
+  dialog.showErrorBox("comieye", (typeof message === "string" ? message : own(message)) + detail);
   app.quit();
 }
 
-child.on("error", (e) => fail(`Cannot start ${program}`, `${program} を起動できません`, `\n${e.message}`));
+child.on("error", (e) => fail(TROUBLE.noStart, `\n${e.message}`));
 // Not on "exit", which can come before the line that says why.
-child.on("close", async () => { if (!(await reported)) fail("comieye ended unexpectedly.", "comieye が予期せず終了しました。"); });
+child.on("close", async () => { if (!(await reported)) fail(TROUBLE.ended); });
 const lines = createInterface({ input: child.stdout });
 const address = new Promise((ok) => lines.once("line", (l) => { origin = new URL(JSON.parse(l).url ?? "none:").origin; ok(JSON.parse(l)); }));
 /** Whether comieye has told its own reason. */

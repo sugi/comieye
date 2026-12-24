@@ -1,6 +1,6 @@
 import { get, type RecentBook, type Totals } from "../api.ts";
 import { el } from "../dom.ts";
-import { locale, t } from "../i18n.ts";
+import { locale, number, t } from "../i18n.ts";
 import { dateTime, duration, monthStarts } from "./format.ts";
 
 interface Recent { books: RecentBook[]; first_session: number | null }
@@ -24,7 +24,7 @@ function monthTable(starts: number[], totals: Totals[]) {
     bar.style.width = `${(100 * t.active_ms) / (longest || 1)}%`;
     const name = new Date(starts[i]!).toLocaleDateString(locale, { year: "numeric", month: "long" });
     return el("tr", {}, el("th", { scope: "row" }, name), el("td", { className: "time" }, duration(t.active_ms), bar),
-      el("td", {}, t.pages_read.toLocaleString()), el("td", {}, t.books_finished.toLocaleString()));
+      el("td", {}, number(t.pages_read)), el("td", {}, number(t.books_finished)));
   });
   const head = [t("Month"), t("Time"), t("Pages"), t("Books finished")].map((h) => el("th", { scope: "col" }, h));
   const read = rows.filter((_, i) => totals[i]!.active_ms || totals[i]!.pages_read);

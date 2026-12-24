@@ -1,14 +1,41 @@
-import { answers, texts } from "./ja.ts";
+import * as de from "./languages/de.ts";
+import * as fr from "./languages/fr.ts";
+import * as ja from "./languages/ja.ts";
+import * as zhHans from "./languages/zh-Hans.ts";
+import * as zhHant from "./languages/zh-Hant.ts";
 
-export type Text = keyof typeof texts;
+export type Text = keyof typeof ja.texts;
+export type Texts = Record<Text, string>;
+export type Answers = Record<keyof typeof ja.answers, string>;
 type Values = Record<string, string | number>;
-export type Language = "en" | "ja";
 
+/** The languages other than English, with the names that their readers use. */
+export const LANGUAGES = {
+  de: { name: "Deutsch", ...de },
+  fr: { name: "Français", ...fr },
+  ja: { name: "日本語", ...ja },
+  "zh-Hans": { name: "简体中文", ...zhHans },
+  "zh-Hant": { name: "繁體中文", ...zhHant },
+} satisfies Record<string, { name: string; texts: Texts; answers: Answers }>;
+export type Language = "en" | keyof typeof LANGUAGES;
+
+const known = (l: string | undefined): l is Language => l === "en" || (l !== undefined && Object.hasOwn(LANGUAGES, l));
+
+/** The first of these languages that the screens have. */
+export function bestOf(wanted: readonly string[]): Language {
+  for (const w of wanted) {
+    const l = w.toLowerCase(), short = l.split("-")[0];
+    if (short === "zh") return /-hant\b/.test(l) || (!/-hans\b/.test(l) && /-(tw|hk|mo)\b/.test(l)) ? "zh-Hant" : "zh-Hans";
+    if (known(short)) return short;
+  }
+  return "en";
+}
+
+const stored = /(?:^|; )comieye-language=([\w-]+)/.exec(globalThis.document?.cookie ?? "")?.[1];
 /** The language chosen for this window. `null` follows the browser or the desktop. A cookie, for the reason given in `order.ts`. */
-export const chosen = (/(?:^|; )comieye-language=(en|ja)(?:;|$)/.exec(globalThis.document?.cookie ?? "")?.[1] ?? null) as Language | null;
+export const chosen: Language | null = known(stored) ? stored : null;
 // Unit tests run without a document, and give the same result on every computer.
-const system = globalThis.document ? navigator.language : "en";
-export const language: Language = chosen ?? (/^ja\b/i.test(system) ? "ja" : "en");
+export const language: Language = chosen ?? (globalThis.document ? bestOf(navigator.languages) : "en");
 /** For dates. Without a choice, they follow the region of the browser. */
 export const locale = chosen ?? undefined;
 
@@ -21,26 +48,30 @@ export function choose(l: Language | null) {
 const fill = (text: string, values: Values) => text.replace(/\{(\w+)\}/g, (all, name: string) => String(values[name] ?? all));
 
 /** A text of the screens. The English one is its name. `{name}` stands for a value. */
-export const t = (text: Text, values: Values = {}) => fill(language === "ja" ? texts[text] : text, values);
+export const t = (text: Text, values: Values = {}) => fill(language === "en" ? text : LANGUAGES[language].texts[text], values);
+
+export const number = (n: number) => n.toLocaleString(language);
+
+const plurals = new Intl.PluralRules(language);
 
 /** A text with the number `{n}`. */
 export const counted = (n: number, one: Text, many: Text, values: Values = {}) =>
-  t(n === 1 ? one : many, { ...values, n: n.toLocaleString("en") });
+  t(n === 1 || plurals.select(n) === "one" ? one : many, { ...values, n: number(n) });
 
-const patterns = Object.entries(answers).map(([english, japanese]) => {
+const patterns = Object.keys(ja.answers).map((english) => {
   const names = [...english.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!);
   const parts = english.split(/\{\w+\}/).map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  return { names, japanese, pattern: new RegExp(`^${parts.join("([^]*?)")}$`) };
+  return { names, english: english as keyof Answers, pattern: new RegExp(`^${parts.join("([^]*?)")}$`) };
 });
 
-export function toJapanese(message: string): string {
-  for (const { names, japanese, pattern } of patterns) {
+export function translate(message: string, answers: Answers): string {
+  for (const { names, english, pattern } of patterns) {
     const found = pattern.exec(message);
     // A message can hold another one as its reason.
-    if (found) return fill(japanese, Object.fromEntries(names.map((n, i) => [n, toJapanese(found[i + 1]!)])));
+    if (found) return fill(answers[english], Object.fromEntries(names.map((n, i) => [n, translate(found[i + 1]!, answers)])));
   }
   return message;
 }
 
 /** A message of the program. One without a translation, such as a detail from the system, stays as it is. */
-export const answer = (message: string) => (language === "ja" ? toJapanese(message) : message);
+export const answer = (message: string) => (language === "en" ? message : translate(message, LANGUAGES[language].answers));

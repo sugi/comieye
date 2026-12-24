@@ -1,6 +1,6 @@
 import { get, send } from "../api.ts";
 import { el } from "../dom.ts";
-import { answer, counted, t, type Text } from "../i18n.ts";
+import { answer, counted, number, t, type Text } from "../i18n.ts";
 import { Folders } from "./folders.ts";
 import { loadMenu, menu } from "./menu.ts";
 import { orderIn, storeOrder } from "./order.ts";
@@ -226,7 +226,7 @@ class Library {
     } else if (thumbs.changes !== before.thumbs.changes && this.#rows.isWaitingForThumbs()) this.#rows.refresh();
     // An earlier request may have failed.
     else this.#rows.load();
-    const progress = (text: Text, j: Job) => t(text, { done: j.done.toLocaleString("en"), total: j.total.toLocaleString("en") });
+    const progress = (text: Text, j: Job) => t(text, { done: number(j.done), total: number(j.total) });
     const problem = jobs.error ?? thumbs.error, error = problem && answer(problem);
     this.#state.textContent = jobs.running ? progress(jobs.total ? "Scanning {done} of {total}" : "Scanning…", jobs)
       : thumbs.running && thumbs.total ? progress("Covers {done} of {total}", thumbs) : error ?? "";

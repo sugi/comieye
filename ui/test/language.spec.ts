@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, signIn, startProgram, test, testBook } from "./app.ts";
+import { LANGUAGES, type Language } from "../src/i18n.ts";
 import { library, serve } from "./web.ts";
 
 test.use({ locale: "ja-JP", actionTimeout: 5000 });
@@ -17,7 +18,7 @@ const latin = (page: Page) => page.evaluate(() => {
   const texts = [document.title, document.body.innerText];
   for (const e of document.querySelectorAll("*")) for (const a of ["title", "aria-label", "placeholder"]) texts.push(e.getAttribute(a) ?? "");
   for (const e of document.querySelectorAll("option")) texts.push(e.textContent);
-  const kept = /\/\S*|settings\.toml|comieye( serve)?|comics\.example\.org|English|Web|MiB|MB|pdf|zip|Ctrl|Alt|Shift|Esc|Enter|Space|Home|End|Page (Up|Down)/g;
+  const kept = /\/\S*|settings\.toml|comieye( serve)?|comics\.example\.org|English|Deutsch|Français|Web|MiB|MB|pdf|zip|Ctrl|Alt|Shift|Esc|Enter|Space|Home|End|Page (Up|Down)/g;
   return [...new Set(texts.flatMap((t) => t.replace(kept, "").match(/[A-Za-z]{2,}[A-Za-z ]*/g) ?? []))];
 });
 
@@ -95,6 +96,38 @@ test("every screen is in Japanese", async ({ page }) => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+for (const [locale, language] of [["de-DE", "de"], ["fr-FR", "fr"], ["zh-CN", "zh-Hans"], ["zh-TW", "zh-Hant"]] as [string, Exclude<Language, "en">][]) {
+  test.describe(language, () => {
+    test.use({ locale, viewport: { width: 390, height: 844 } });
+
+    test("the screens fit on a phone", async ({ start, signIn, page }) => {
+      const { texts } = LANGUAGES[language], s = await start(testBook("jpeg-grey.zip"));
+      const fits = async (name: string) => {
+        await picture(page, `${language}-${name}`);
+        const outside = await page.evaluate(() => [...document.querySelectorAll("button, a, h1, h2, select, label, input")]
+          .filter((e) => e.checkVisibility({ visibilityProperty: true }) && e.getBoundingClientRect().right > innerWidth + 1).map((e) => e.textContent));
+        expect(outside, name).toEqual([]);
+      };
+      await signIn(s);
+      await page.goto(s.url);
+      await page.waitForSelector(".stage[data-pages]");
+      await expect(page.locator("html")).toHaveAttribute("lang", language);
+      for (const text of [texts["Image adjustments"], texts["Book settings"]]) {
+        await page.mouse.move(100, 300);
+        await page.mouse.move(110, 300);
+        await page.getByRole("button", { name: text }).first().click();
+        await page.waitForTimeout(300);
+        await fits(text);
+      }
+      for (const [hash, text] of [["#/", texts["Scan now"]], ["#/history", texts["Reading history"]], ["#/settings", texts["Library folders"]]] as const) {
+        await page.goto(new URL(`/${hash}`, s.url).href);
+        await expect(page.getByText(text, { exact: true }).first()).toBeVisible();
+        await fits(text);
+      }
+    });
+  });
+}
 
 test("the language can be chosen, and returns to the one of the system", async ({ startWith, signIn, page }) => {
   const s = await startWith("");

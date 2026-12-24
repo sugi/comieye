@@ -47,7 +47,7 @@ from the drive. comieye does one rename instead, so it can neither copy, delete 
 | Images are never larger than 16384 pixels on a side, also in original size | Common graphics chips cannot draw more | `MAX_SIDE` in the same file |
 | Shift leaves the first two pages alone, then pairs 3-4, 5-6 | The design says the cover is always alone | `units()` in `crates/core/src/units.rs` |
 | The held key starts after 300 ms, and the 4.4 s limit is counted from then | Including the press, 200 pages took 4.25 s, which also passes | `HOLD_MS` in `ui/src/reader/reader.ts` |
-| The screens are in Japanese or English. Output of commands, reasons for a failed start and details from the system are in English only | The screens are what is used every day | `ui/src/i18n.ts`, `ui/src/ja.ts` |
+| The screens are in English, French, German, Japanese, Simplified and Traditional Chinese. Output of commands, reasons for a failed start and details from the system are in English only | The screens are what is used every day | `ui/src/i18n.ts`, `ui/src/languages` |
 | At most 8 GiB are unpacked from one solid archive. Later pages show an error | Protects the disk from a damaged or hostile file | `MAX_UNPACKED_BYTES` in `crates/core/src/book/archive.rs` |
 | `ComicInfo.xml` deep inside a solid archive (after 32 MiB) is not read | Otherwise a scan would unpack whole books | `MAX_FOR_INFO` in the same file |
 | Later parts of a RAR set are not listed as books | The first part opens the whole book | `open` in `crates/core/src/book/rar.rs` |

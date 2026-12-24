@@ -1,6 +1,6 @@
 import { get, send, type BookSettings } from "../api.ts";
 import { el } from "../dom.ts";
-import { choose as chooseLanguage, chosen, t, type Language } from "../i18n.ts";
+import { choose as chooseLanguage, chosen, LANGUAGES, t, type Language } from "../i18n.ts";
 import { CONTROLS } from "../reader/adjust-panel.ts";
 import { ROWS } from "../reader/book-settings.ts";
 import type { Keys } from "../reader/keys.ts";
@@ -221,7 +221,8 @@ export function settingsScreen(root: HTMLElement): () => void {
     }
   }
 
-  const languages: [Language | "", string][] = [["", t("Same as the system")], ["en", "English"], ["ja", "日本語"]];
+  const languages: [Language | "", string][] = [["", t("Same as the system")], ["en", "English"],
+    ...Object.entries(LANGUAGES).map(([l, { name }]) => [l as Language, name] as [Language, string])];
   const language = el("select", { id: "set-language" }, ...languages.map(([v, text]) => el("option", { value: v }, text)));
   language.value = chosen ?? "";
   language.addEventListener("change", () => {

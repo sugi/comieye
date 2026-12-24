@@ -1,3 +1,4 @@
+import { number } from "../i18n.ts";
 import { get } from "../api.ts";
 import { el } from "../dom.ts";
 import type { Folder } from "./rows.ts";
@@ -49,7 +50,7 @@ export class Folders {
     const q = at ? `?${new URLSearchParams({ root: String(at.root), path: at.path })}` : "";
     const found = await get<Subfolder[]>(`/library/folders${q}`, signal).catch((e) => { if (!signal.aborted) throw e; });
     if (!found) return;
-    this.#entries = found.map((f) => ({ label: f.name, count: f.books.toLocaleString("en"), to: { root: f.root, path: f.path } }));
+    this.#entries = found.map((f) => ({ label: f.name, count: number(f.books), to: { root: f.root, path: f.path } }));
     if (up) this.#entries.unshift({ label: `↑ ${up.label}`, count: "", to: up.to });
     this.element.hidden = !this.#entries.length;
     const before = this.#at, isSame = JSON.stringify(before) === JSON.stringify(at);
