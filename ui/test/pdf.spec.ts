@@ -1,4 +1,6 @@
-import { expect, signIn, test, testBook } from "./app.ts";
+import { spawnSync } from "node:child_process";
+import { copyFileSync } from "node:fs";
+import { expect, program, signIn, test, testBook } from "./app.ts";
 import type { Page } from "@playwright/test";
 
 /** The grey values drawn on screen, and how many screen pixels one row has. */
@@ -86,4 +88,20 @@ test("a broken page shows an error, and a locked book shows the reason", async (
     await page.goto(s.url);
     await expect(page.locator(".notice")).toContainText(reason);
   }
+});
+
+test("the PDFium library is found, or named in the error", async ({}, info) => {
+  const first = (command: string, book: string, library?: string) => {
+    const env = { ...process.env, COMIEYE_PDFIUM: library };
+    const { stdout, stderr } = spawnSync(command, ["page", testBook(book), "1"], { env, maxBuffer: 1 << 26 });
+    return stdout.subarray(0, 2).toString("hex") + stderr;
+  };
+  // In `lib` of the repository, two folders above the program.
+  expect(first(program, "text.pdf")).toBe("ffd8");
+
+  const lone = info.outputPath("comieye");
+  copyFileSync(program, lone);
+  expect(first(lone, "text.pdf")).toContain("PDF books need libpdfium.so");
+  expect(first(lone, "text.pdf", "/none/libpdfium.so")).toContain("PDF books need /none/libpdfium.so");
+  expect(first(lone, "jpeg-grey.zip")).toBe("ffd8");
 });
