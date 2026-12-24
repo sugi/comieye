@@ -1,1 +1,24 @@
-html, body { margin: 0; height: 100%; background: #000; color: #ddd; font: 15px/1.5 system-ui, sans-serif }
+:root { color-scheme: dark; --bar: #1b1b1bf0; --line: #3a3a3a; --text: #ddd; --accent: #4a90d9 }
+html, body, #app { margin: 0; height: 100% }
+body { background: #000; color: var(--text); font: 15px/1.5 system-ui, sans-serif; overflow: hidden }
+button, input, select { font: inherit; color: inherit }
+button { background: #2b2b2b; border: 1px solid var(--line); border-radius: 4px; padding: 2px 10px; cursor: pointer }
+button:hover { background: #383838 }
+button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff }
+.notice { position: absolute; inset: 0; margin: auto; height: fit-content; text-align: center; padding: 1em }
+
+.reader { position: relative; overflow: hidden; cursor: none }
+.reader.active { cursor: default }
+.stage { position: absolute; left: 0; top: 0 }
+.stage canvas { display: block; image-rendering: pixelated }
+.broken { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: #181818; color: #aaa; text-align: center }
+.toolbar { visibility: hidden }
+.active .toolbar { visibility: visible }
+.bar { position: absolute; left: 0; right: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 8px 12px; background: var(--bar) }
+.bar.top { top: 0 }
+.bar.bottom { bottom: 0 }
+.bar .title { flex: 1; min-width: 8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.bar input[type="range"] { flex: 1 }
+.bar output { min-width: 6em; text-align: right; font-variant-numeric: tabular-nums }

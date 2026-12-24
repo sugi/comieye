@@ -276,6 +276,7 @@ dependencies = [
  "imagesize",
  "jpeg-encoder",
  "png",
+ "serde",
  "tempfile",
  "testbooks",
  "thiserror",

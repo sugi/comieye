@@ -242,6 +242,8 @@ pub fn write_set(dir: &Path) -> Result<()> {
     std::mem::swap(&mut a[10].1, &mut b[0].1);
     save("swapped-pages.zip", &swapped, false)?;
 
+    save("long.zip", &numbered(200, Art::new(320, 480), Format::Jpeg, "jpg"), false)?;
+
     fs::write(dir.join("not-a-zip.zip"), b"this is not an archive")?;
 
     let folder = dir.join("folder book");

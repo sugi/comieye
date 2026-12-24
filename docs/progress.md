@@ -8,7 +8,8 @@ Points for the owner: [review.md](review.md).
 | Plan check by an independent agent | done, fixes added to the plan |
 | P1 workspace, checks, test books, benchmark | merged |
 | P2 book reading and image steps | merged |
-| P3 program, Electron shell, single-page reader | in progress, together with P4 |
+| P3 and P4 program, Electron shell, reader with spreads, fit modes and input | merged |
+| M1 speed gate | next |
 | P5 to P13 | not started |
 
-Next action: finish P3 on branch `p3-reader`.
+Next action: M1 in Electron, then P5 and P6.

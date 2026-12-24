@@ -1,0 +1,103 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { test as base, expect, type Page } from "@playwright/test";
+
+export { expect };
+
+const repository = join(import.meta.dirname, "../..");
+export const program = join(repository, "target/debug/comieye");
+export const testBook = (name: string) => join(repository, "testbooks/out/set", name);
+
+export interface Address { url: string; token: string }
+export interface Started extends Address { process: ChildProcess; data: string }
+
+export async function startProgram(args: string[], data: string): Promise<Started> {
+  const process_ = spawn(program, ["app", ...args], { stdio: ["pipe", "pipe", "inherit"], env: { ...process.env, COMIEYE_DATA: data } });
+  const line = await new Promise<string>((ok, ng) => {
+    const lines = createInterface({ input: process_.stdout! });
+    lines.once("line", ok);
+    lines.once("close", () => ng(new Error("comieye ended early")));
+  });
+  return { ...(JSON.parse(line) as Address), process: process_, data };
+}
+
+/** Drives the reader and knows which page numbers are drawn on screen. */
+export class ReaderPage {
+  page: Page;
+
+  constructor(page: Page) {
+    this.page = page;
+  }
+
+  /** Page numbers read from the pixels on screen, from left to right. Pages start at 0. */
+  async drawn(): Promise<(number | null)[]> {
+    return this.page.evaluate(() => {
+      const b = (globalThis as any).comieyeBench;
+      const last = b.shown.at(-1);
+      return last[3].map((p: any) => (p.error ? null : b.readCode(document.querySelector("canvas"), p)));
+    });
+  }
+
+  async expectPages(...pages: (number | null)[]) {
+    await expect.poll(() => this.drawn().catch(() => "nothing yet")).toEqual(pages);
+  }
+
+  /** Size and place of the image in screen pixels. */
+  async box() {
+    return this.page.evaluate(() => {
+      const r = document.querySelector("canvas")!.getBoundingClientRect(), d = devicePixelRatio;
+      const v = (n: number) => Math.round(n * d * 10) / 10;
+      return { x: v(r.x), y: v(r.y), w: v(r.width), h: v(r.height) };
+    });
+  }
+
+  async wrongPages() {
+    return this.page.evaluate(() => (globalThis as any).comieyeBench.wrong);
+  }
+}
+
+/** Makes the page act as the desktop window. */
+export async function signIn(page: Page, { url, token }: Address) {
+  await page.context().addCookies([{ name: "comieye", value: token, url: new URL(url).origin, httpOnly: true }]);
+  await page.addInitScript({ path: join(repository, "bench/page.js") });
+  await page.addInitScript(() => { (globalThis as any).comieyeBench.check = true; });
+}
+
+interface Fixtures {
+  start: (...args: string[]) => Promise<Started>;
+  signIn: (to: Address) => Promise<void>;
+  read: (book: string) => Promise<ReaderPage>;
+}
+
+export const test = base.extend<Fixtures>({
+  start: async ({}, use) => {
+    const running: Started[] = [];
+    await use(async (...args) => {
+      const s = await startProgram(args, mkdtempSync(join(tmpdir(), "comieye-test-")));
+      running.push(s);
+      return s;
+    });
+    for (const s of running) {
+      s.process.kill("SIGKILL");
+      rmSync(s.data, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  },
+  signIn: async ({ page }, use) => {
+    await use((to) => signIn(page, to));
+  },
+  read: async ({ page, start, signIn }, use) => {
+    const readers: ReaderPage[] = [];
+    await use(async (book) => {
+      const s = await start(testBook(book));
+      await signIn(s);
+      await page.goto(s.url);
+      const r = new ReaderPage(page);
+      readers.push(r);
+      return r;
+    });
+    for (const r of readers) expect(await r.wrongPages().catch(() => [])).toEqual([]);
+  },
+});
