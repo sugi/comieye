@@ -30,3 +30,7 @@ test("durations are given in minutes and hours", () => {
   assert.deepEqual([0, 0.9 * minute, minute, 59.9 * minute, 60 * minute, 125 * minute].map(duration),
     ["under 1 min", "under 1 min", "1 min", "59 min", "1 h 0 min", "2 h 5 min"]);
 });
+
+test("a time that is no date does not go on forever", () => {
+  assert.equal(monthStarts(-Number.MAX_SAFE_INTEGER, Date.now()).length, 1);
+});

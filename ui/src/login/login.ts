@@ -1,5 +1,7 @@
 const form = document.querySelector("form")!, password = document.querySelector<HTMLInputElement>("#password")!;
-const button = document.querySelector("button")!, message = document.querySelector("p")!;
+// Browsers count HTTPS and this computer itself as secure.
+document.querySelector<HTMLElement>("#plain")!.hidden = isSecureContext;
+const button = document.querySelector("button")!, message = document.querySelector("[role=alert]")!;
 
 form.addEventListener("submit", async (e) => {
   e.preventDefault();

@@ -12,7 +12,7 @@ interface Options<T> {
   viewed?(first: number, end: number): void;
 }
 
-/** First item of the first row in view, and how much of that row is scrolled out. */
+/** An item of the first row in view, and how much of that row is scrolled out. */
 export interface Position { index: number; hidden: number }
 export const TOP: Position = { index: 0, hidden: 0 };
 
@@ -28,6 +28,8 @@ export class Virtual<T extends object> {
   #count = 0;
   #shown = new Map<T | number, HTMLElement>();
   #size = "";
+  /** The item that `set` was asked for, and where that led. It need not be the first of its row. */
+  #asked = { index: 0, top: 0 };
   #observer = new ResizeObserver(() => this.#resize());
 
   constructor(options: Options<T>) {
@@ -48,14 +50,18 @@ export class Virtual<T extends object> {
   }
 
   get position(): Position {
-    const top = this.element.scrollTop, row = Math.floor(top / this.#height);
-    return { index: row * this.columns, hidden: top - row * this.#height };
+    const top = this.element.scrollTop, row = Math.floor(top / this.#height), { index } = this.#asked;
+    // Otherwise the rows would drift when items are added before them in parts that do not fill a row.
+    const isSame = top === this.#asked.top && Math.floor(index / this.columns) === row;
+    return { index: isSame ? index : row * this.columns, hidden: top - row * this.#height };
   }
 
   set(count: number, { index, hidden }: Position = this.position) {
     this.#count = count;
     this.#space.style.height = `${Math.ceil(count / this.columns) * this.#height}px`;
-    this.element.scrollTop = Math.floor(Math.max(index, 0) / this.columns) * this.#height + hidden;
+    index = Math.max(index, 0);
+    this.element.scrollTop = Math.floor(index / this.columns) * this.#height + hidden;
+    this.#asked = { index, top: this.element.scrollTop };
     this.render();
   }
 

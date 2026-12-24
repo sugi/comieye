@@ -11,6 +11,7 @@ export const count = (n: number, one: string, many = `${one}s`) => `${n.toLocale
 /** The start of each month from the one with `first` to the one after `now`, in local time. */
 export function monthStarts(first: number, now: number): number[] {
   const d = new Date(first), starts: number[] = [];
-  for (let i = 0; !(starts.at(-1)! > now); i++) starts.push(+new Date(d.getFullYear(), d.getMonth() + i, 1));
+  // Ends at once for a time that is no date.
+  for (let i = 0; i === 0 || starts.at(-1)! <= now; i++) starts.push(+new Date(d.getFullYear(), d.getMonth() + i, 1));
   return starts;
 }

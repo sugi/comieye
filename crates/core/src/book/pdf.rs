@@ -139,14 +139,14 @@ impl PdfBook {
     }
 
     /// The image that is the whole page.
-    fn image(&self, page: usize) -> Option<(&Objects, PageImage)> {
+    fn image(&self, page: usize, cancel: &Cancel) -> Option<(&Objects, PageImage)> {
         let (objects, entries) = self.entries(page)?;
-        Some((objects, images::page_image(objects, &entries)?))
+        Some((objects, images::page_image(objects, &entries, cancel)?))
     }
 
     /// `None` when only PDFium can show the page as it should be.
-    fn embedded(&self, page: usize) -> Result<Option<PageData>> {
-        let Some((objects, image)) = self.image(page) else { return Ok(None) };
+    fn embedded(&self, page: usize, cancel: &Cancel) -> Result<Option<PageData>> {
+        let Some((objects, image)) = self.image(page, cancel) else { return Ok(None) };
         let PageImage { w, h, kind, stream } = image;
         match kind {
             Kind::Special => Ok(None),
@@ -198,7 +198,7 @@ impl PageSource for PdfBook {
         if page >= self.names.len() {
             return Err(Error::NoSuchPage);
         }
-        match self.embedded(page)? {
+        match self.embedded(page, cancel)? {
             Some(data) => Ok(data),
             None => self.draw(page, target, cancel).map(PageData::Pixels),
         }
@@ -208,7 +208,7 @@ impl PageSource for PdfBook {
         if page >= self.names.len() {
             return Err(Error::NoSuchPage);
         }
-        if let Some((_, PageImage { w, h, .. })) = self.image(page) {
+        if let Some((_, PageImage { w, h, .. })) = self.image(page, cancel) {
             return Ok(PageSize::Pixels { w, h });
         }
         cancel.check()?;

@@ -204,7 +204,7 @@ mod tests {
         assert_eq!(p.ask("POST", "/books/1/commands/2").0, 404);
         assert_eq!(p.ask("POST", "/books/2/commands/0").0, 404);
 
-        let contents = r#"{"folder":false,"link":false,"books":0}"#;
+        let contents = r#"{"folder":false,"link":false,"books":0,"files":1}"#;
         assert_eq!(p.ask("GET", "/books/1/trash"), (200, contents.into()));
         assert_eq!(p.ask("POST", "/books/1/trash").0, 204);
         assert!(!p.path("book.zip").exists());

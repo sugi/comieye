@@ -59,6 +59,16 @@ fn later_volumes(path: &Path, first: &Volume) -> Result<Vec<Volume>> {
     }
 }
 
+/// The other files of a book in several volumes. Also finds those after a missing one.
+pub fn other_volumes(first: &Path) -> Vec<PathBuf> {
+    let Ok(volume) = open_volume(first) else { return vec![] };
+    if !volume.is_volume() {
+        return vec![];
+    }
+    let names = (1..MAX_VOLUMES).map_while(|n| volume.volume_path(first, n));
+    names.filter(|p| p != first && p.symlink_metadata().is_ok()).collect()
+}
+
 pub fn open(path: &Path, options: &OpenOptions) -> Result<Arc<dyn PageSource>> {
     let first = open_volume(path)?;
     let goes_on = first.member_refs().next().is_some_and(|m| m.is_split_before());

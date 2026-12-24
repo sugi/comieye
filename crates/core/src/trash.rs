@@ -1,6 +1,6 @@
 //! Moves books to the system trash, as the FreeDesktop trash specification 1.0 describes.
 //!
-//! The only thing ever done to a book is one rename that replaces nothing. The `trash` crate is not used:
+//! The only thing ever done to a file of a book is a rename that replaces nothing. The `trash` crate is not used:
 //! when a rename fails it copies the book to another drive and deletes the original, even page by page.
 
 use std::{
@@ -18,7 +18,7 @@ use rustix::{
 use serde::Serialize;
 
 use crate::{
-    Error, Result,
+    Error, Result, book,
     db::{BookRow, Db, now},
     scan,
     search::LISTED,
@@ -33,6 +33,8 @@ pub struct Contents {
     pub link: bool,
     /// Other books of the library inside the folder.
     pub books: usize,
+    /// More than one for an archive in several volumes.
+    pub files: usize,
 }
 
 /// Starts the path of everything inside a folder.
@@ -50,7 +52,12 @@ pub fn contents(db: &Db, id: i64) -> Result<Contents> {
     let row = listed(db, id)?;
     let sql = format!("SELECT count(*) FROM books WHERE {LISTED} AND instr(path, ?1) = 1");
     let books: i64 = db.with(|c| Ok(c.query_row(&sql, [inside(&row.path)], |r| r.get(0))?))?;
-    Ok(Contents { folder: row.path.is_dir(), link: row.path.is_symlink(), books: books as usize })
+    Ok(Contents {
+        folder: row.path.is_dir(),
+        link: row.path.is_symlink(),
+        books: books as usize,
+        files: 1 + book::other_files(&row.path).len(),
+    })
 }
 
 /// Moves a book to the trash and marks it as missing. Its history stays. `home` is the trash of the desktop.
@@ -79,7 +86,9 @@ pub fn move_book(db: &Db, id: i64, home: &Path) -> Result<Vec<i64>> {
             r.get::<_, String>(0)
         })?)
     })?;
-    Trash::find(&path, home).and_then(|t| t.take(&path, &date)).map_err(refused)?;
+    let mut files = vec![path.clone()];
+    files.extend(book::other_files(&path));
+    Trash::find(&path, home).and_then(|t| t.take_all(&files, &date)).map_err(refused)?;
     db.write(|c| {
         // A scan can have noticed it already.
         let sql = "UPDATE books SET missing_since = ifnull(missing_since, ?3)
@@ -128,34 +137,61 @@ impl Trash {
         Ok(Self { dir: of_drive(top)?, top: Some(top.into()) })
     }
 
+    /// Moves all files or none.
+    fn take_all(&self, files: &[PathBuf], date: &str) -> io::Result<()> {
+        let mut taken = Vec::new();
+        for f in files {
+            match self.take(f, date) {
+                Ok(t) => taken.push((f, t)),
+                Err(e) => {
+                    for (from, t) in taken.iter().rev() {
+                        renameat_with(CWD, &t.file, CWD, *from, RenameFlags::NOREPLACE)?;
+                        fs::remove_file(&t.receipt)?;
+                    }
+                    return Err(e);
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// The receipt is written first, because creating it reserves the name.
-    fn take(&self, book: &Path, date: &str) -> io::Result<()> {
+    fn take(&self, book: &Path, date: &str) -> io::Result<Taken> {
         let path =
             self.top.as_ref().map_or(Ok(book), |top| book.strip_prefix(top)).map_err(io::Error::other)?;
         let name = book.file_name().and_then(|n| n.to_str()).ok_or(ErrorKind::InvalidFilename)?;
         let (files, info) = (self.dir.join("files"), self.dir.join("info"));
         for d in [&files, &info] {
-            DirBuilder::new().recursive(true).mode(0o700).create(d)?;
+            match self.top {
+                // Somebody else can have prepared the drive, with links that lead away from it.
+                Some(_) => drop(own_folder(d.clone())?),
+                None => DirBuilder::new().recursive(true).mode(0o700).create(d)?,
+            }
         }
-        let receipt = format!("[Trash Info]\nPath={}\nDeletionDate={date}\n", encode(path));
+        let text = format!("[Trash Info]\nPath={}\nDeletionDate={date}\n", encode(path));
         for n in 1.. {
             let name = name_in_trash(name, n);
-            let info = info.join(format!("{name}.trashinfo"));
-            let mut file = match File::create_new(&info) {
+            let (receipt, place) = (info.join(format!("{name}.trashinfo")), files.join(name));
+            let mut file = match File::create_new(&receipt) {
                 Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
                 r => r?,
             };
             let moved = file
-                .write_all(receipt.as_bytes())
-                .and_then(|()| Ok(renameat_with(CWD, book, CWD, files.join(name), RenameFlags::NOREPLACE)?));
-            let Err(e) = moved else { return Ok(()) };
-            fs::remove_file(&info)?;
+                .write_all(text.as_bytes())
+                .and_then(|()| Ok(renameat_with(CWD, book, CWD, &place, RenameFlags::NOREPLACE)?));
+            let Err(e) = moved else { return Ok(Taken { file: place, receipt }) };
+            fs::remove_file(&receipt)?;
             if e.kind() != ErrorKind::AlreadyExists {
                 return Err(e);
             }
         }
         unreachable!("the names do not end")
     }
+}
+
+struct Taken {
+    file: PathBuf,
+    receipt: PathBuf,
 }
 
 fn mount(path: &Path) -> io::Result<u64> {
@@ -239,6 +275,36 @@ mod tests {
     }
 
     #[test]
+    fn a_prepared_drive_cannot_lead_the_trash_elsewhere() {
+        for link in ["files", "info"] {
+            let (drive, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+            let book = drive.path().join("book.zip");
+            fs::write(&book, "book").unwrap();
+            let dir = of_drive(drive.path()).unwrap();
+            symlink(home.path(), dir.join(link)).unwrap();
+            let trash = Trash { dir, top: Some(drive.path().into()) };
+            assert!(trash.take_all(std::slice::from_ref(&book), "2026-01-01T00:00:00").is_err());
+            assert!(book.exists());
+            assert_eq!(fs::read_dir(home.path()).unwrap().count(), 0, "{link}");
+        }
+    }
+
+    #[test]
+    fn a_book_in_several_files_moves_as_a_whole_or_not_at_all() {
+        let (here, home) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let files = ["1", "2", "3"].map(|n| here.path().join(n));
+        for f in &files[..2] {
+            fs::write(f, "part").unwrap();
+        }
+        let trash = Trash { dir: home.path().into(), top: None };
+        assert!(trash.take_all(&files, "2026-01-01T00:00:00").is_err());
+        assert!(files[0].exists() && files[1].exists());
+        for d in ["files", "info"] {
+            assert_eq!(fs::read_dir(home.path().join(d)).unwrap().count(), 0);
+        }
+    }
+
+    #[test]
     fn a_book_is_never_copied_to_another_drive() {
         let (here, shm) = (tempfile::tempdir().unwrap(), Path::new("/dev/shm"));
         if !shm.is_dir() || mount(shm).unwrap() == mount(here.path()).unwrap() {
@@ -251,7 +317,7 @@ mod tests {
         fs::write(here.path().join("book.zip"), "book").unwrap();
         let trash = Trash { dir: there.path().into(), top: None };
         for book in [here.path().join("book.zip"), folder.clone()] {
-            let e = trash.take(&book, "2026-01-01T00:00:00").unwrap_err();
+            let e = trash.take_all(&[book], "2026-01-01T00:00:00").unwrap_err();
             assert_eq!(e.kind(), ErrorKind::CrossesDevices);
         }
         assert_eq!(fs::read(folder.join("1.jpg")).unwrap(), b"page");

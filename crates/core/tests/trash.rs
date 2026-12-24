@@ -297,8 +297,8 @@ fn the_books_inside_a_folder_go_with_it() {
     fs::write(lib.root().join("series/notes.txt"), "notes").unwrap();
     lib.scan();
     let contents_of = |n| trash::contents(&lib.db, lib.id(n)).unwrap();
-    assert_eq!(contents_of("series"), Contents { folder: true, link: false, books: 2 });
-    assert_eq!(contents_of("series/1.zip"), Contents { folder: false, link: false, books: 0 });
+    assert_eq!(contents_of("series"), Contents { folder: true, link: false, books: 2, files: 1 });
+    assert_eq!(contents_of("series/1.zip"), Contents { folder: false, link: false, books: 0, files: 1 });
     let mut gone = lib.discard("series").unwrap();
     gone.sort();
     let mut want = ["series", "series/1.zip", "series/extra/2.zip"].map(|n| lib.id(n));
@@ -309,6 +309,34 @@ fn the_books_inside_a_folder_go_with_it() {
     assert_eq!(found.len(), 1);
     restore(&lib.trash(), &found[0]);
     assert_eq!(lib.scan().returned, 3);
+}
+
+#[test]
+fn all_volumes_of_a_rar_book_go_and_come_back() {
+    let lib = Lib::new();
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testbooks/files/old-volumes");
+    for f in fs::read_dir(from).unwrap().map(Result::unwrap) {
+        fs::copy(f.path(), lib.root().join(f.file_name())).unwrap();
+    }
+    let pages = numbered(6, Art::new(60, 88), Format::Jpeg, "jpg");
+    let size: usize = pages.iter().map(|(_, b)| b.len()).sum();
+    let parts = testbooks::rar::volumes(&pages, false, size / 4);
+    for (i, part) in parts.iter().enumerate() {
+        fs::write(lib.root().join(format!("本.part{}.rar", i + 1)), part).unwrap();
+    }
+    lib.zip("old-volumes.zip");
+    lib.scan();
+    let before = tree(&lib.root());
+    for (name, files) in [("old-volumes.rar", 4), ("本.part1.rar", parts.len())] {
+        assert_eq!(trash::contents(&lib.db, lib.id(name)).unwrap().files, files);
+        lib.discard(name).unwrap();
+    }
+    assert_eq!(tree(&lib.root()).len(), 1, "only the ZIP book is left");
+    let found = contents(&lib.trash(), Path::new("/"));
+    assert_eq!(found.len(), 4 + parts.len());
+    found.iter().for_each(|f| restore(&lib.trash(), f));
+    assert_eq!(tree(&lib.root()), before);
+    assert_eq!(lib.scan().returned, 2);
 }
 
 #[test]

@@ -175,6 +175,19 @@ fn samples_are_read_with_any_row_filter() {
 }
 
 #[test]
+fn a_page_that_names_many_objects_again_and_again_is_read_once() {
+    let start = std::time::Instant::now();
+    let padding = "0 ".repeat(1 << 20);
+    let resources = format!("/ExtGState << /G << /SA true /LW [{padding}] >> >>");
+    let content = "/G gs ".repeat(100_000) + "{}";
+    let case = Case { page: "", resources: &resources, content: &content };
+    let (size, _) = one_page(case, |pdf| flat(pdf, 100, ""));
+    assert!(!matches!(size, PageSize::Scalable { .. }), "{size:?}");
+    // Reading the parameters for each operator would take hours.
+    assert!(start.elapsed().as_secs() < 60);
+}
+
+#[test]
 fn a_page_with_more_than_the_image_is_drawn() {
     let red = "1 0 0 rg 0 0 144 100 re f";
     let state = |entries: &str| format!("/ExtGState << /G << {entries} >> >>");

@@ -145,6 +145,25 @@ test("books found by a scan appear without moving the rows in view", async ({ pa
   await expect.poll(async () => (await titles(page))[0]).toBe("a 1");
 });
 
+test("rows in view stay when books are added before them a few at a time", async ({ page, dir, open }) => {
+  const root = join(dir, "books");
+  setRoots(dir, root);
+  for (let i = 10; i < 90; i++) put(root, `book ${i}.zip`);
+  await open();
+  await expect(count(page)).toHaveText("80 books");
+  await list(page).evaluate((e) => { e.scrollTop = 1500; });
+  await settled(page);
+  const before = await view(page);
+  for (const [from, to] of [[1, 4], [5, 8], [9, 12]] as const) {
+    for (let i = from; i <= to; i++) put(root, `a ${i}.zip`);
+    await page.getByRole("button", { name: "Scan now" }).click();
+    await expect(count(page)).toHaveText(`${80 + to} books`);
+    await settled(page);
+  }
+  const after = await view(page);
+  expect([after.titles, after.top]).toEqual([before.titles, before.top]);
+});
+
 test("folders, sort orders and keys", async ({ page, dir, open }) => {
   fill(dir, "/nowhere", 400);
   await open();

@@ -131,6 +131,20 @@ test("the question tells which other books go, and a refusal is shown", async ({
   expect(existsSync(join(dir, "share/Trash/files"))).toBe(false);
 });
 
+test("a RAR book in several volumes goes as a whole", async ({ page, dir, open }) => {
+  const names = ["rar", "r00", "r01", "r02"].map((e) => `old-volumes.${e}`), volumes = join(import.meta.dirname, "../../testbooks/files/old-volumes");
+  mkdirSync(join(dir, "books"), { recursive: true });
+  for (const n of names) copyFileSync(join(volumes, n), join(dir, "books", n));
+  await open();
+  await expect(titles(page)).toHaveCount(1);
+  await choose(page, "old-volumes", "Move to trash…");
+  await expect(dialog(page)).toContainText("All 4 files of this book are moved.");
+  await dialog(page).getByRole("button", { name: "Move to trash" }).click();
+  await expect(titles(page)).toHaveCount(0);
+  expect(readdirSync(join(dir, "books"))).toEqual([]);
+  expect(readdirSync(join(dir, "share/Trash/files")).sort()).toEqual([...names].sort());
+});
+
 test("the unpacked files of a book go when it is moved to the trash", async ({ page, dir, open }) => {
   put(dir, "solid.7z", "solid.7z");
   put(dir, "other.7z", "long-solid.7z");

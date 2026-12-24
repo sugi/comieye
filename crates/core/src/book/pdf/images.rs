@@ -1,9 +1,14 @@
 //! Finds pages that show one image and nothing else.
 
+use std::collections::HashMap;
+
 use super::objects::{Dict, Lexer, Object, Objects, Stream};
+use crate::error::Cancel;
 
 const MAX_CONTENT: u64 = 4 << 20;
 const MAX_STATES: usize = 256;
+/// How many images and sets of parameters are read for one page. Each can be large, and a page can name them often.
+const MAX_LOOKUPS: usize = 64;
 /// How far the image may be off the edge of the page, as a part of the page.
 const EDGE: f64 = 0.005;
 /// How much the shape of a pixel may differ from a square.
@@ -104,7 +109,7 @@ enum Path {
 }
 
 /// `None` when the page shows anything else, or cannot be understood for sure.
-pub fn page_image(objects: &Objects, page: &Dict) -> Option<PageImage> {
+pub fn page_image(objects: &Objects, page: &Dict, cancel: &Cancel) -> Option<PageImage> {
     let turned = match objects.entry(page, "Rotate")? {
         Object::Null => 0.0,
         o => o.number()?,
@@ -115,7 +120,7 @@ pub fn page_image(objects: &Objects, page: &Dict) -> Option<PageImage> {
     let bounds = bounds(objects, page)?;
     let resources = objects.dict(page, "Resources")?;
     let content = content(objects, page)?;
-    let image = last_image(objects, &content, &resources, &bounds)?;
+    let image = last_image(objects, &content, &resources, &bounds, cancel)?;
     let (w, h) = bounds.size();
     let stretch = (image.w as f64 / image.h as f64) / (w / h) - 1.0;
     (stretch.abs() <= STRETCH).then_some(image)
@@ -178,13 +183,25 @@ fn content(objects: &Objects, page: &Dict) -> Option<Vec<u8>> {
 
 /// Follows the drawing operators. What is drawn before an image that fills the page does not matter, because it is
 /// covered. Anything drawn after it does.
-fn last_image(objects: &Objects, content: &[u8], resources: &Dict, page: &Rect) -> Option<PageImage> {
+fn last_image(
+    objects: &Objects,
+    content: &[u8],
+    resources: &Dict,
+    page: &Rect,
+    cancel: &Cancel,
+) -> Option<PageImage> {
     let mut l = Lexer::new(content);
     let mut state = State { matrix: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], text_mode: 0.0, plain: true };
     let mut saved: Vec<State> = Vec::new();
     let (mut path, mut clip) = (Path::Empty, false);
     let mut found: Option<PageImage> = None;
     let mut operands: Vec<Object> = Vec::new();
+    let mut harmless: HashMap<String, bool> = HashMap::new();
+    let mut lookups = 0;
+    let mut look_up = || {
+        lookups += 1;
+        (lookups <= MAX_LOOKUPS && !cancel.is_cancelled()).then_some(())
+    };
     while !l.at_end() {
         let word = match l.next()? {
             Object::Word(w) => w,
@@ -199,7 +216,14 @@ fn last_image(objects: &Objects, content: &[u8], resources: &Dict, page: &Rect) 
             "q" => saved.push(state.clone()),
             "Q" => state = saved.pop()?,
             "cm" => state.transform(numbers()?.try_into().ok()?),
-            "gs" => state.plain &= changes_nothing(objects, resources, operands.first()?.name()?)?,
+            "gs" => {
+                let name = operands.first()?.name()?;
+                if !harmless.contains_key(name) {
+                    look_up()?;
+                    harmless.insert(name.into(), changes_nothing(objects, resources, name)?);
+                }
+                state.plain &= harmless[name];
+            }
 
             "re" => {
                 let [x, y, w, h] = numbers()?[..] else { return None };
@@ -218,6 +242,7 @@ fn last_image(objects: &Objects, content: &[u8], resources: &Dict, page: &Rect) 
             "sh" if found.is_some() => return None,
 
             "Do" => {
+                look_up()?;
                 let images = objects.dict(resources, "XObject")?;
                 let stream = objects.stream(images.get(operands.first()?.name()?)?)?;
                 let image = match objects.entry(&stream.dict, "Subtype")?.name()? {

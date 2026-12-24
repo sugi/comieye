@@ -200,3 +200,24 @@ fn history_is_stored_while_a_scan_writes() {
     assert!(longest < Duration::from_secs(5), "{longest:?}");
     assert_eq!(sessions(&db, 1)[0].2, stored as u32);
 }
+
+#[test]
+fn impossible_times_do_not_break_the_statistics() {
+    let (_dir, db) = library(1);
+    let extreme = |started_at, active_ms| Report { started_at, ..report(1, 0, 1, active_ms) };
+    for (session, (started, active)) in
+        [(START, i64::MAX), (START, i64::MAX), (START, i64::MIN), (i64::MIN, 1)].into_iter().enumerate()
+    {
+        db.record(1, session as i64, &extreme(started, active)).unwrap();
+    }
+    assert_eq!(db.first_session().unwrap(), Some(0));
+    // Stored by an earlier version.
+    let sql = "INSERT INTO sessions (id, book_id, started_at, updated_at, active_ms, pages_read, finished)
+               VALUES (?1, 1, ?2, 0, ?3, 1, 0)";
+    for (id, started, active) in [(10, START, i64::MAX), (11, START, i64::MAX), (12, i64::MIN, 0)] {
+        db.write(|c| Ok(c.execute(sql, params![id, started, active])?)).unwrap();
+    }
+    assert_eq!(db.first_session().unwrap(), Some(0));
+    let year = 366 * 24 * 60 * 60 * 1000;
+    assert_eq!(db.totals(&[START, START + 1]).unwrap()[0].active_ms, 4 * year);
+}

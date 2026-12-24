@@ -93,7 +93,7 @@ const SECTIONS: { title: string; text?: string; rows: Row[] }[] = [
     title: "Web access", text: "For \u201ccomieye serve\u201d. Changes apply when it starts the next time.", rows: [
       {
         key: "web.address", label: "Address and port", kind: field("text", (i) => i.value.trim() || undefined),
-        hint: "127.0.0.1:8424 is only for this computer. 0.0.0.0:8424 lets other devices connect, and needs a password",
+        hint: "127.0.0.1:8424 is only for this computer. 0.0.0.0:8424 lets other devices connect, and needs a password. The connection is not encrypted",
       },
       {
         key: "web.hosts", label: "Names of this computer", hint: "Such as comics.example.org. Separate several with commas",

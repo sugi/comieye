@@ -122,6 +122,12 @@ pub fn kind(path: &Path) -> Result<Kind> {
     }
 }
 
+/// The files that belong to a book besides `path` itself.
+pub fn other_files(path: &Path) -> Vec<PathBuf> {
+    let find = || Ok(if kind(path)? == Kind::Rar { rar::other_volumes(path) } else { vec![] });
+    archive::guarded(find).unwrap_or_default()
+}
+
 pub fn open_source(path: &Path, options: &OpenOptions) -> Result<Arc<dyn PageSource>> {
     archive::guarded(|| -> Result<Arc<dyn PageSource>> {
         match kind(path)? {

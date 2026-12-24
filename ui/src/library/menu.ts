@@ -9,7 +9,7 @@ export interface MenuItem {
 }
 
 interface Actions { trash: boolean; open_with: boolean; commands: string[] }
-interface Contents { folder: boolean; link: boolean; books: number }
+interface Contents { folder: boolean; link: boolean; books: number; files: number }
 
 /** What this window may do. While it is empty, books have no menu button and no right-click menu. */
 export let menu: MenuItem[] = [];
@@ -22,10 +22,11 @@ export async function loadMenu(signal: AbortSignal) {
 }
 
 async function moveToTrash({ id, name }: Book) {
-  const { folder, link, books } = await get<Contents>(`/books/${id}/trash`);
+  const { folder, link, books, files } = await get<Contents>(`/books/${id}/trash`);
   const others = books === 1 ? "another book" : `${books.toLocaleString("en")} other books`;
   const what = link ? `This is a link. Only the link is moved, and what it leads to stays. ${books ? `The library also loses ${others} found through it. ` : ""}`
-    : folder ? `The whole folder is moved${books ? `, with ${others} inside it` : ""}. ` : "";
+    : folder ? `The whole folder is moved${books ? `, with ${others} inside it` : ""}. `
+    : files > 1 ? `All ${files} files of this book are moved. ` : "";
   if (await message(`Move “${name}” to the trash?`, `${what}The reading history is kept.`, "Move to trash", "Cancel")) {
     await send("POST", `/books/${id}/trash`);
   }

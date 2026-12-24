@@ -126,7 +126,8 @@ test("a lost connection delays a held key, and no page is skipped", async ({ web
   await logIn(page, wire);
   const r = await read(page, "海辺の猫 02"), notice = page.locator(".reader .notice");
   await page.keyboard.down("Space");
-  await expect.poll(async () => (await r.drawn())[0]).toBeGreaterThan(20);
+  // Not with `expect.poll`. It waits longer each time, and on a busy computer the book could be at its end by then.
+  await page.waitForFunction(() => (globalThis as any).comieyeBench.shown.at(-1)[0] > 20);
   wire.cut(true);
   await expect(notice).toBeVisible();
   const [at] = await r.drawn();
@@ -424,4 +425,13 @@ test("other devices need a password", async () => {
   expect(await new Promise((ok) => child.once("close", ok))).toBe(1);
   expect(text).toContain("comieye password");
   rmSync(data, { recursive: true });
+});
+
+test("the login form tells when the connection is not encrypted", async ({ web, page }) => {
+  const notice = page.getByText("This connection is not encrypted.");
+  await page.goto((await web()).url);
+  await expect(notice).toBeVisible();
+  await page.goto((await web(undefined, "127.0.0.1")).url);
+  await expect(page.getByLabel("Password")).toBeVisible();
+  await expect(notice).toBeHidden();
 });

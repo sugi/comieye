@@ -68,6 +68,10 @@ pub fn run(args: Args) -> Result<()> {
     if !shown.ip().is_loopback() && std::io::stdout().is_terminal() {
         println!("{}", qr_code(&url)?);
     }
+    if !address.ip().to_canonical().is_loopback() {
+        eprintln!("The connection is not encrypted. Others in the same network could read the password.");
+        eprintln!("Use it only in a network that you trust, or behind an HTTPS proxy.");
+    }
     tokio::runtime::Runtime::new()?.block_on(async {
         listener.set_nonblocking(true)?;
         state.start_scans();
