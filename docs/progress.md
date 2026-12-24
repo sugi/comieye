@@ -7,7 +7,8 @@ Points for the owner: [review.md](review.md).
 |---|---|
 | Plan check by an independent agent | done, fixes added to the plan |
 | P1 workspace, checks, test books, benchmark | merged |
-| P2 book reading and image steps | in progress |
-| P3 to P13 | not started |
+| P2 book reading and image steps | merged |
+| P3 program, Electron shell, single-page reader | in progress, together with P4 |
+| P5 to P13 | not started |
 
-Next action: finish P2 on branch `p2-core`.
+Next action: finish P3 on branch `p3-reader`.

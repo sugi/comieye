@@ -13,3 +13,9 @@ debug = false
 # Image work is unusably slow without optimisation, and the tests do a lot of it.
 [profile.dev.package."*"]
 opt-level = 3
+
+[profile.dev.package.testbooks]
+opt-level = 3
+
+[profile.dev.package.comieye-core]
+opt-level = 2

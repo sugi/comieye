@@ -252,12 +252,11 @@ pub fn write_set(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-/// 200 pages, one in 25 in colour, as in the first speed tests.
-pub fn write_bench(path: &Path, w: usize, h: usize) -> Result<()> {
+/// One page in 25 is in colour, as in the first speed tests.
+pub fn write_bench(path: &Path, count: usize, w: usize, h: usize, f: Format, ext: &str) -> Result<()> {
     let art = Art::new(w, h);
-    let entries = pages(200, |p| {
-        (format!("{p:04}.jpg"), page(p, if p % 25 == 0 { art.color() } else { art }, Format::Jpeg))
-    });
+    let entries =
+        pages(count, |p| (format!("{p:04}.{ext}"), page(p, if p % 25 == 0 { art.color() } else { art }, f)));
     fs::write(path, zip(&entries, false))?;
     Ok(())
 }
