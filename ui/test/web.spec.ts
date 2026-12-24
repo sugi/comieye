@@ -304,11 +304,11 @@ test("a tab that nobody uses stops asking, and goes on when somebody comes back"
 test("the program does not end while a scan runs", async ({ keep }) => {
   const data = library(BOOKS), started = Date.now();
   // The scan waits for this lock, as it does for a scan of another comieye.
-  const lock = spawn("flock", [join(data, "scan.lock"), "sleep", "4"], { stdio: "ignore" });
+  const lock = spawn("flock", [join(data, "scan.lock"), "sleep", "6"], { stdio: "ignore" });
   await new Promise((ok) => setTimeout(ok, 200));
-  const s = keep(await serve(data, { idle: 1 }));
+  const s = keep(await serve(data, { idle: 3 }));
   await expect.poll(() => s.process.exitCode, { timeout: 20_000 }).toBe(0);
-  expect(Date.now() - started).toBeGreaterThan(5000);
+  expect(Date.now() - started).toBeGreaterThan(6000);
   lock.kill();
 });
 

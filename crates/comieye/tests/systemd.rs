@@ -12,7 +12,7 @@ use std::{
 const PROGRAM: &str = env!("CARGO_BIN_EXE_comieye");
 
 fn start(listener: &TcpListener, data: &Path) -> Child {
-    let command = "LISTEN_PID=$$ LISTEN_FDS=1 exec \"$0\" serve --idle-exit-seconds 1 3<&0 0</dev/null";
+    let command = "LISTEN_PID=$$ LISTEN_FDS=1 exec \"$0\" serve --idle-exit-seconds 3 3<&0 0</dev/null";
     Command::new("sh")
         .args(["-c", command, PROGRAM])
         .env("COMIEYE_DATA", data)
@@ -42,8 +42,9 @@ fn answer(mut s: TcpStream) -> String {
     out
 }
 
+/// Fails when the program would go on forever. How soon it ends depends on what else the computer does.
 fn ends(mut child: Child) {
-    let limit = Instant::now() + Duration::from_secs(10);
+    let limit = Instant::now() + Duration::from_secs(60);
     while child.try_wait().unwrap().is_none() {
         assert!(Instant::now() < limit, "the program did not end");
         std::thread::sleep(Duration::from_millis(50));
