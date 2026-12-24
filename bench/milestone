@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/1000}
-out=docs/plans/evidence/$1/electron.jsonl
+out=bench/out/$1/electron.jsonl
 mkdir -p "$(dirname "$out")"
 for round in 1 2 3 4 5; do
   bench/run hold --electron --runs 1 --label "$1 round $round" --out "$out" | head -1

@@ -1,11 +1,23 @@
 const { app, BrowserWindow, dialog, ipcMain, session } = require("electron");
-const { spawn } = require("node:child_process");
+const { spawn, spawnSync } = require("node:child_process");
 const { readFileSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { createInterface } = require("node:readline");
+const { fileURLToPath } = require("node:url");
 
-const program = process.env.COMIEYE_BIN ?? join(__dirname, "../target/release/comieye");
-const args = process.argv.slice(1).filter((a) => !a.startsWith("--")).slice(app.isPackaged ? 0 : 1);
+const program = process.env.COMIEYE_BIN
+  ?? (app.isPackaged ? join(process.resourcesPath, "comieye/comieye") : join(__dirname, "../target/release/comieye"));
+
+// An installed comieye has one command for the window and everything else.
+if (app.isPackaged && ["help", "page", "password", "scan", "serve"].includes(process.argv[1])) {
+  const { status, error } = spawnSync(program, process.argv.slice(1), { stdio: "inherit" });
+  if (error) console.error(`Cannot start ${program}: ${error.message}`);
+  process.exit(status ?? 1);
+}
+
+const args = process.argv.slice(1).filter((a) => !a.startsWith("--")).slice(app.isPackaged ? 0 : 1)
+  // File managers name files this way.
+  .map((a) => (a.startsWith("file://") ? fileURLToPath(a) : a));
 
 // The program ends when this pipe closes, which happens even if this process is killed.
 const child = spawn(program, ["app", ...args], { stdio: ["pipe", "pipe", "inherit"] });

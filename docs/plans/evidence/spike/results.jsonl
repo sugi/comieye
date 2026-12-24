@@ -1,2 +1,0 @@
-{"app":"gpui","mode":"max","view":"3840x2160","renderer":"Intel(R) UHD Graphics 770 (ADL-S GT1) sw=false","pages":123,"first_ms":64.0,"total_ms":2164.8,"pages_per_s":56.4,"gap_p50":16.8,"gap_p95":21.7,"gap_max":34.3,"frame_p50":16.8,"cpu_s":5.1,"mem_mb":309.7}
-{"app":"tauri","cpu_s":32.0,"first_ms":814.0,"frame_p50":73.0,"gap_max":460.0,"gap_p50":77.0,"gap_p95":311.0,"mem_mb":919.7,"mode":"raw-max","pages":123,"pages_per_s":11.1,"renderer":"webgl2 Apple GPU","total_ms":10966.0,"view":"6982x3928"}
