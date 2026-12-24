@@ -18,7 +18,7 @@ const latin = (page: Page) => page.evaluate(() => {
   const texts = [document.title, document.body.innerText];
   for (const e of document.querySelectorAll("*")) for (const a of ["title", "aria-label", "placeholder"]) texts.push(e.getAttribute(a) ?? "");
   for (const e of document.querySelectorAll("option")) texts.push(e.textContent);
-  const kept = /\/\S*|settings\.toml|comieye( serve)?|comics\.example\.org|English|Deutsch|Français|Web|MiB|MB|pdf|zip|Ctrl|Alt|Shift|Esc|Enter|Space|Home|End|Page (Up|Down)/g;
+  const kept = /\/\S*|settings\.toml|comieye( serve)?|comics\.example\.org|English|Deutsch|Español|Français|Web|MiB|MB|pdf|zip|Ctrl|Alt|Shift|Esc|Enter|Space|Home|End|Page (Up|Down)/g;
   return [...new Set(texts.flatMap((t) => t.replace(kept, "").match(/[A-Za-z]{2,}[A-Za-z ]*/g) ?? []))];
 });
 
@@ -97,7 +97,7 @@ test("every screen is in Japanese", async ({ page }) => {
   }
 });
 
-for (const [locale, language] of [["de-DE", "de"], ["fr-FR", "fr"], ["zh-CN", "zh-Hans"], ["zh-TW", "zh-Hant"]] as [string, Exclude<Language, "en">][]) {
+for (const [locale, language] of [["de-DE", "de"], ["es-MX", "es"], ["fr-FR", "fr"], ["ko-KR", "ko"], ["zh-CN", "zh-Hans"], ["zh-TW", "zh-Hant"]] as [string, Exclude<Language, "en">][]) {
   test.describe(language, () => {
     test.use({ locale, viewport: { width: 390, height: 844 } });
 

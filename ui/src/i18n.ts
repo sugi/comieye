@@ -1,6 +1,8 @@
 import * as de from "./languages/de.ts";
+import * as es from "./languages/es.ts";
 import * as fr from "./languages/fr.ts";
 import * as ja from "./languages/ja.ts";
+import * as ko from "./languages/ko.ts";
 import * as zhHans from "./languages/zh-Hans.ts";
 import * as zhHant from "./languages/zh-Hant.ts";
 
@@ -12,8 +14,10 @@ type Values = Record<string, string | number>;
 /** The languages other than English, with the names that their readers use. */
 export const LANGUAGES = {
   de: { name: "Deutsch", ...de },
+  es: { name: "Español", ...es },
   fr: { name: "Français", ...fr },
   ja: { name: "日本語", ...ja },
+  ko: { name: "한국어", ...ko },
   "zh-Hans": { name: "简体中文", ...zhHans },
   "zh-Hant": { name: "繁體中文", ...zhHant },
 } satisfies Record<string, { name: string; texts: Texts; answers: Answers }>;

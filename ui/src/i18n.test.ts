@@ -14,7 +14,7 @@ test("messages of the program are translated, with their values", () => {
 });
 
 test("the first language that the screens have is used", () => {
-  const cases = { ja: "ja", "ja-JP": "ja", "de-AT": "de", "fr-CA": "fr", "en-GB": "en", zh: "zh-Hans", "zh-CN": "zh-Hans", "zh-SG": "zh-Hans",
+  const cases = { ja: "ja", "ja-JP": "ja", "de-AT": "de", "fr-CA": "fr", "es-419": "es", "ko-KR": "ko", "en-GB": "en", zh: "zh-Hans", "zh-CN": "zh-Hans", "zh-SG": "zh-Hans",
     "zh-TW": "zh-Hant", "zh-HK": "zh-Hant", "zh-Hant-TW": "zh-Hant", "zh-Hans-HK": "zh-Hans", nl: "en", constructor: "en" };
   for (const [wanted, language] of Object.entries(cases)) assert.equal(bestOf([wanted]), language, wanted);
   assert.equal(bestOf(["nl-NL", "fr", "en"]), "fr");

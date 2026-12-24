@@ -27,12 +27,16 @@ let quitting = false, origin = "";
 
 const TROUBLE = {
   ended: {
-    en: "comieye ended unexpectedly.", de: "comieye wurde unerwartet beendet.", fr: "comieye s’est arrêté de façon inattendue.",
-    ja: "comieye が予期せず終了しました。", "zh-CN": "comieye 意外退出。", "zh-TW": "comieye 意外結束。",
+    en: "comieye ended unexpectedly.", de: "comieye wurde unerwartet beendet.", es: "comieye se ha cerrado inesperadamente.",
+    fr: "comieye s’est arrêté de façon inattendue.",
+    ja: "comieye が予期せず終了しました。", ko: "comieye가 예기치 않게 종료되었습니다.",
+    "zh-CN": "comieye 意外退出。", "zh-TW": "comieye 意外結束。",
   },
   noStart: {
-    en: "comieye cannot be started.", de: "comieye lässt sich nicht starten.", fr: "Impossible de lancer comieye.",
-    ja: "comieye を起動できません。", "zh-CN": "无法启动 comieye。", "zh-TW": "無法啟動 comieye。",
+    en: "comieye cannot be started.", de: "comieye lässt sich nicht starten.", es: "No se puede iniciar comieye.",
+    fr: "Impossible de lancer comieye.",
+    ja: "comieye を起動できません。", ko: "comieye를 시작할 수 없습니다.",
+    "zh-CN": "无法启动 comieye。", "zh-TW": "無法啟動 comieye。",
   },
 };
 const own = (texts) => texts[app.getLocale()] ?? texts[app.getLocale().split("-")[0]] ?? texts.en;
