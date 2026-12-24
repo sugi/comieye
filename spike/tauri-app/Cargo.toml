@@ -1,0 +1,13 @@
+[package]
+name = "tauri-app"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+bench-core = { path = "../bench-core" }
+serde_json = "1"
+tauri = { version = "2", features = [] }

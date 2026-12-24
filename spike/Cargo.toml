@@ -1,0 +1,6 @@
+[workspace]
+members = ["bench-core", "gpui-app", "tauri-app", "web-app"]
+resolver = "2"
+
+[profile.release]
+debug = false

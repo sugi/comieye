@@ -1,0 +1,8 @@
+/bin/
+data/
+*.log
+target/
+node_modules/
+*.zip
+*.cbz
+gen/

@@ -1,0 +1,10 @@
+[package]
+name = "web-app"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+bench-core = { path = "../bench-core" }
+serde_json = "1"
+tiny_http = "0.12"
