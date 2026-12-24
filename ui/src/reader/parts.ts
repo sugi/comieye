@@ -1,3 +1,4 @@
+import { adjustPanel } from "./adjust-panel.ts";
 import { BookSettingsPart } from "./book-settings.ts";
 import type { Reader, ViewSettings } from "./reader.ts";
 import { SessionPart } from "./session.ts";
@@ -23,4 +24,5 @@ export interface ReaderPart {
 export const parts: ((reader: Reader) => ReaderPart)[] = [
   (reader) => new SessionPart(reader),
   (reader) => new BookSettingsPart(reader),
+  adjustPanel,
 ];

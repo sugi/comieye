@@ -34,7 +34,15 @@ Most important first. Each entry says what was decided, why, how to undo it and 
   but not to build a RAR packer, so it is not a free-software licence.
 - **To decide:** only if you want to publish comieye. The crate `rars` (Apache-2.0) could replace it. It is not tested as a reader here.
 
-## 5. Choices the design left open
+## 5. Brightness on your real scans
+
+- **What:** all limits were set with generated pages. Four copies of the same pages with different paper and ink all end at
+  white 255 and black 0. See [tones.png](plans/evidence/p9/tones.png): before in the upper row, after in the lower row.
+- **To do:** open two real books that look different and compare them. Press `b` to change the values for one book.
+  The global values are in `[enhance]` of the settings file. Say if pure white and pure black are too strong for you.
+- **Unverified:** real scans, and the time to the first page on a quiet machine.
+
+## 6. Choices the design left open
 
 | Choice | Why | How to undo |
 |---|---|---|
@@ -56,3 +64,6 @@ Most important first. Each entry says what was decided, why, how to undo it and 
 | A finished book that was left on its last page opens at its first page | Resuming at the end helps nobody | `resume_page` in the same file |
 | A session counts in the month it started | One session is not split | `totals` in the same file |
 | Closing the desktop window hides it at once and ends the program half a second later | Closing right after a turn lost the position in 3 of 124 runs, and in 0 of 124 now | `electron/main.js` |
+| Yellowed paper counts as grey. It gets brighter but stays yellowish | Only clearly coloured pages are treated as colour pages. `saturation = 0` removes the tint | `COLOURED` in `crates/core/src/levels.rs` |
+| Pages with little contrast use the levels of the book | Blank and black pages say nothing about paper and ink | `MIN_CONTRAST` in the same file |
+| `comieye page` uses the global brightness values | It does not open the database | `crates/comieye/src/page.rs` |

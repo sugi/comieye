@@ -2,9 +2,10 @@
 use std::time::{Duration, Instant};
 
 use comieye_core::{
-    book::{Book, OpenOptions, PageData},
+    book::{Book, OpenOptions},
     error::Cancel,
-    image::{Fit, Levels, Manual, View, adjust, decode, encode, layout, resize},
+    image::{Fit, Levels, Manual, View, adjust, encode, layout, resize},
+    levels::PageTone,
 };
 
 fn main() -> anyhow::Result<()> {
@@ -29,14 +30,12 @@ fn main() -> anyhow::Result<()> {
                                 };
                                 let data = book.source().read(p, (at.w, at.h), cancel).unwrap();
                                 lap(0);
-                                let px = match data {
-                                    PageData::Encoded(b) => decode(&b).unwrap(),
-                                    PageData::Pixels(p) => p,
-                                };
+                                let px = data.into_pixels().unwrap();
                                 lap(1);
                                 let mut px = resize(px, at.w, at.h).unwrap();
                                 lap(2);
-                                adjust(&mut px, Levels::FIXED, Manual::default());
+                                let levels = PageTone::measure(&px).levels.unwrap_or(Levels::NONE);
+                                adjust(&mut px, levels, Manual::default());
                                 lap(3);
                                 std::hint::black_box(encode(&px, 90).unwrap());
                                 lap(4);

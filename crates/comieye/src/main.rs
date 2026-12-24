@@ -25,7 +25,7 @@ struct Args {
 enum Command {
     /// Used by the desktop window. Prints its address and ends when standard input closes.
     App { book: Option<PathBuf> },
-    /// Write one page as it would be shown, as a JPEG on standard output.
+    /// Write one page as it would be shown with the global settings, as a JPEG on standard output.
     Page(page::Args),
     /// Look for new, changed and missing books in the library folders.
     Scan(scan::Args),

@@ -49,6 +49,15 @@ pub enum PageData {
     Pixels(Pixels),
 }
 
+impl PageData {
+    pub fn into_pixels(self) -> Result<Pixels> {
+        match self {
+            Self::Pixels(p) => Ok(p),
+            Self::Encoded(bytes) => image::decode(&bytes),
+        }
+    }
+}
+
 /// One kind of container. Calls may come from several threads at once.
 pub trait PageSource: Send + Sync {
     /// Page names in reading order.
@@ -203,6 +212,12 @@ impl Book {
         &*self.source
     }
 
+    /// Runs work that outlasts a request in a thread of its own. Closing the book cancels it.
+    pub fn in_background(&self, work: impl FnOnce(&dyn PageSource, &Cancel) + Send + 'static) {
+        let (source, closed) = (self.source.clone(), self.closed.clone());
+        std::thread::spawn(move || work(&*source, &closed));
+    }
+
     /// Sizes of the first pages, up to the first one that is not known yet.
     pub fn known_sizes(&self) -> Vec<PageSize> {
         self.sizes.known.lock().unwrap().iter().map_while(|s| *s).collect()
@@ -225,13 +240,9 @@ impl Book {
 
     pub fn pixels(&self, page: usize, target: (u32, u32), cancel: &Cancel) -> Result<Pixels> {
         cancel.check()?;
-        match self.source.read(page, target, cancel)? {
-            PageData::Pixels(p) => Ok(p),
-            PageData::Encoded(bytes) => {
-                cancel.check()?;
-                image::decode(&bytes)
-            }
-        }
+        let data = self.source.read(page, target, cancel)?;
+        cancel.check()?;
+        data.into_pixels()
     }
 }
 

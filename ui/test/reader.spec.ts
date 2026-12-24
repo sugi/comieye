@@ -30,7 +30,7 @@ test("a held key shows every page in order, then a jump and going back work", as
   const order = await page.evaluate(() => (globalThis as any).comieyeBench.shown.map((s: number[]) => s[0]));
   expect(order).toEqual(Array.from({ length: 200 }, (_, i) => i));
 
-  const slider = page.getByLabel("Page");
+  const slider = page.getByLabel("Page", { exact: true });
   await page.mouse.move(300, 300);
   await slider.fill("150");
   await r.expectPages(149);

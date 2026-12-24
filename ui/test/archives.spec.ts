@@ -23,7 +23,7 @@ for (const [book, pages] of [["plain.rar", 10], ["solid.rar", 10], ["packed-soli
     await page.keyboard.up("Space");
     expect((await shownPages(page)).flat()).toEqual(Array.from({ length: pages }, (_, i) => i));
     await page.mouse.move(300, 300);
-    await page.getByLabel("Page").fill("3");
+    await page.getByLabel("Page", { exact: true }).fill("3");
     await r.expectPages(2);
     await page.keyboard.press("End");
     await r.expectPages(pages - 1);

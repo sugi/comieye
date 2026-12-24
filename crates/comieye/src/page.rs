@@ -4,11 +4,12 @@ use anyhow::{Context, Result};
 use comieye_core::{
     book::Book,
     error::Cancel,
-    image::{Fit, Levels, Manual, RenderSpec, View, render_unit},
+    image::{Fit, Pixels, RenderSpec, View, render_unit},
     places::Places,
+    settings::Settings,
 };
 
-use crate::scan;
+use crate::{correction::Correction, scan};
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -38,8 +39,10 @@ pub fn run(args: Args) -> Result<()> {
     anyhow::ensure!(index < book.len(), "the book has {} pages", book.len());
     let sizes = book.wait_for_sizes(page, &Cancel::default())?;
     let spec = RenderSpec { view: View { w, h, fit, allow_upscale: upscale }, rtl: true, quality: 90 };
-    let fixed = |_, _: &_| (Levels::FIXED, Manual::default());
-    let r = render_unit(&book, &[index], &sizes, &spec, &fixed, &Cancel::default())?;
+    let enhance = Settings::load(&Places::from_env().settings)?.enhance;
+    let correction = Correction::once(enhance, book.source(), &Cancel::default())?;
+    let correct = |_, px: &Pixels| correction.for_page(px);
+    let r = render_unit(&book, &[index], &sizes, &spec, &correct, &Cancel::default())?;
     if let Some(e) = &r.pages[0].1 {
         anyhow::bail!("page {page}: {e}");
     }

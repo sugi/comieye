@@ -1,4 +1,5 @@
 @import "./history/history.css";
+@import "./reader/adjust-panel.css";
 
 :root { color-scheme: dark; --bar: #1b1b1bf0; --line: #3a3a3a; --text: #ddd; --accent: #4a90d9 }
 html, body, #app { margin: 0; height: 100% }

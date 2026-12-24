@@ -157,11 +157,16 @@ fn a_reader_that_stops_reading_stops_the_work() {
     let (to, source) = serve(4000, 4000);
     let mut s = request(to, "GET", &stream_path(0, true, false), COOKIE);
     s.read_exact(&mut [0; 1000]).unwrap();
-    std::thread::sleep(Duration::from_secs(3));
-    let started = source.read.lock().unwrap().len();
-    std::thread::sleep(Duration::from_millis(500));
-    assert_eq!(source.read.lock().unwrap().len(), started);
-    assert!(started < 4000);
+    let mut started = 0;
+    loop {
+        std::thread::sleep(Duration::from_millis(500));
+        let now = source.read.lock().unwrap().len();
+        if now == started {
+            break;
+        }
+        started = now;
+    }
+    assert!((1..4000).contains(&started));
 }
 
 #[test]

@@ -47,6 +47,8 @@ export class Reader {
   #target = 0;
   #forward = true;
   #enterAtEnd = false;
+  /** The unit is prepared again and stays where it was scrolled to. */
+  #stay = false;
 
   #view: Size = NONE;
   #size: Size = NONE;
@@ -111,6 +113,7 @@ export class Reader {
   /** Prepares the pages again after something changed that the server applies, such as brightness. */
   refresh() {
     this.#prepareAgain(false);
+    this.#stay = true;
   }
 
   nextFit() {
@@ -145,6 +148,7 @@ export class Reader {
     this.page = this.#units[unit]![0]!;
     this.#forward = forward;
     this.#enterAtEnd = enterAtEnd;
+    this.#stay = false;
     this.#loader.move(unit, forward, this.#units.length);
     this.#showIfReady();
   }
@@ -226,7 +230,8 @@ export class Reader {
     }
     this.#context.transferFromImageBitmap(bitmap);
     this.#notice.hidden = true;
-    this.#offset = start(this.#size, this.#view, this.settings.rtl, !this.#enterAtEnd);
+    if (!this.#stay) this.#offset = start(this.#size, this.#view, this.settings.rtl, !this.#enterAtEnd);
+    this.#stay = false;
     this.#stage.querySelectorAll(".broken").forEach((e) => e.remove());
     this.#stage.append(...header.pages.filter((p) => p.error).map((p) => this.#broken(p)));
     this.#stage.dataset.pages = header.pages.map((p) => p.page).join(" ");

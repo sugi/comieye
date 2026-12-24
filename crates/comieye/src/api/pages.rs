@@ -144,7 +144,7 @@ fn prepare(
     let sizes = book.wait_for_sizes(last, cancel)?;
     let view = View { w: q.w.clamp(1, 16384), h: q.h.clamp(1, 16384), fit: q.fit, allow_upscale: q.upscale };
     let spec = RenderSpec { view, rtl: q.rtl, quality: 90 };
-    let correct = |page, px: &Pixels| correction.for_page(page, px);
+    let correct = |_, px: &Pixels| correction.for_page(px);
     render_unit(book, pages, &sizes, &spec, &correct, cancel).map(|r| Some(frame(unit, r)))
 }
 
@@ -185,8 +185,9 @@ async fn pages(
     Query(q): Query<StreamQuery>,
 ) -> ApiResult<Response> {
     let (book, correction) = blocking(move || {
-        let book = s.books.get(&s.db, id)?;
-        Ok((book, Correction::new(s.settings_for(id)?.enhance)))
+        let open = s.books.open(&s.db, id)?;
+        let correction = Correction::new(s.settings_for(id)?.enhance, &open, &s.db);
+        Ok((open.book, correction))
     })
     .await?;
     let body = Body::from_stream(prepared(book, q, correction));

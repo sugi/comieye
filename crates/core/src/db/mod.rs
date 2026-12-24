@@ -6,10 +6,10 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::Mutex,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use rusqlite::{Connection, TransactionBehavior};
+use rusqlite::{Connection, ErrorCode, TransactionBehavior};
 
 pub use books::{BookRow, Stamp};
 
@@ -26,6 +26,9 @@ const THUMBS: &[&str] = &["CREATE TABLE thumbs (
     -- NULL when the first page cannot be shown.
     image BLOB
 );"];
+
+/// How long to wait for another program.
+const BUSY: Duration = Duration::from_secs(10);
 
 pub struct Db {
     path: PathBuf,
@@ -45,7 +48,7 @@ impl Db {
         fs::create_dir_all(data)?;
         let db = Self { path: data.join(name), idle: Mutex::default() };
         let mut c = db.connect()?;
-        c.pragma_update(None, "journal_mode", "wal")?;
+        use_wal(&c)?;
         upgrade(&mut c, &db.path, versions, keep_copy)?;
         db.idle.lock().unwrap().push(c);
         Ok(db)
@@ -53,7 +56,7 @@ impl Db {
 
     fn connect(&self) -> Result<Connection> {
         let c = Connection::open(&self.path)?;
-        c.busy_timeout(Duration::from_secs(10))?;
+        c.busy_timeout(BUSY)?;
         c.pragma_update(None, "foreign_keys", true)?;
         c.pragma_update(None, "synchronous", "normal")?;
         Ok(c)
@@ -76,6 +79,19 @@ impl Db {
             t.commit()?;
             Ok(r)
         })
+    }
+}
+
+/// Only the first program that opens a new file changes something here. SQLite does not wait for the others then.
+fn use_wal(c: &Connection) -> Result<()> {
+    let start = Instant::now();
+    loop {
+        match c.pragma_update(None, "journal_mode", "wal") {
+            Err(e) if e.sqlite_error_code() == Some(ErrorCode::DatabaseBusy) && start.elapsed() < BUSY => {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            r => return Ok(r?),
+        }
     }
 }
 
@@ -130,6 +146,17 @@ mod tests {
             .map(|e| e.path())
             .filter(|p| p.to_string_lossy().contains(".v1."))
             .collect()
+    }
+
+    #[test]
+    fn several_programs_can_make_the_database_at_once() {
+        for _ in 0..20 {
+            let dir = tempfile::tempdir().unwrap();
+            std::thread::scope(|s| {
+                let threads: Vec<_> = (0..8).map(|_| s.spawn(|| Db::library(dir.path()).map(drop))).collect();
+                threads.into_iter().for_each(|t| t.join().unwrap().unwrap());
+            });
+        }
     }
 
     #[test]
