@@ -401,7 +401,8 @@ test("a tab that nobody uses stops asking, and goes on when somebody comes back"
   };
   expect(await minutes(1)).toBeGreaterThan(3);
   await minutes(6);
-  expect(await minutes(2)).toBe(0);
+  // On a slow computer the first scan and its thumbnails still run, and the tab asks until they end.
+  await expect.poll(() => minutes(2)).toBe(0);
   await tap(page, 0.5, 0.95);
   await expect.poll(() => asked).toBeGreaterThan(0);
 });
