@@ -482,8 +482,13 @@ impl Objects {
         Some(Stream { dict, start })
     }
 
-    /// Undoes Flate compression, up to `limit` bytes, and at most one other filter remains.
+    /// Undoes Flate compression, and at most one other filter remains.
     pub fn unpack(&self, s: &Stream, limit: u64) -> Option<Data> {
+        self.unpack_start(s, limit).filter(|d| d.bytes.len() as u64 <= limit)
+    }
+
+    /// The same, but data that is longer than `limit` is cut off after one byte more.
+    pub fn unpack_start(&self, s: &Stream, limit: u64) -> Option<Data> {
         let length = self.entry(&s.dict, "Length")?.number()? as u64;
         if length > MAX_PAGE_BYTES || s.dict.contains_key("F") {
             return None;
@@ -520,7 +525,7 @@ impl Objects {
             let unpacked = flate2::read::ZlibDecoder::new(&bytes[..]);
             unpacked.take(limit + 1).read_to_end(&mut out).ok()?;
             if out.len() as u64 > limit {
-                return None;
+                return Some(Data { bytes: out, filter: None });
             }
             bytes = self.undo_predictor(out, &parms)?;
         }

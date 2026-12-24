@@ -476,7 +476,15 @@ fn files_made_to_do_harm() {
     for content in ["/X Do".to_string(), " ".repeat(5 << 20) + "/X Do"] {
         pdf.page(Page { w: 9.0, h: 9.0, entries: "", resources: &resources, content: &content });
     }
-    let entries = format!("/Contents {bomb} 0 R");
-    pdf.page(Page { w: 9.0, h: 9.0, entries: &entries, resources: "", content: "" });
-    assert_eq!(read_all(&pdf.finish()), 3);
+    let padded = [&vec![b' '; 101 << 20][..], b"/X Do"].concat();
+    let padded = pdf.stream("/Filter /FlateDecode", zlib(&padded));
+    for (content, resources) in [(padded, &resources[..]), (bomb, "")] {
+        let entries = format!("/Contents {content} 0 R");
+        pdf.page(Page { w: 9.0, h: 9.0, entries: &entries, resources, content: "" });
+    }
+    let book = open(&pdf.finish()).unwrap();
+    for n in 0..3 {
+        assert!(matches!(book.pixels(n, (9, 9), &NOW()), Err(Error::TooLarge(_))), "page {n}");
+    }
+    assert!(book.pixels(3, (9, 9), &NOW()).is_ok());
 }

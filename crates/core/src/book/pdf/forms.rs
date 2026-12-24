@@ -68,7 +68,7 @@ impl Forms<'_> {
             return Some(0);
         }
         let own = self.objects.dict(&stream.dict, "Resources").filter(|r| !r.is_empty());
-        let Some(content) = self.objects.unpack(&stream, MAX_CONTENT) else { return Some(FORM) };
+        let Some(content) = self.objects.unpack_start(&stream, MAX_CONTENT) else { return Some(FORM) };
         Some(FORM + self.size(&content.bytes, own.as_ref().unwrap_or(resources), depth)?)
     }
 }
