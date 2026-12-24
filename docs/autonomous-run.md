@@ -23,7 +23,7 @@ These replace the waiting points in the plan.
 | M0b, third change on the portrait screen | Run it if the screen is in portrait. Otherwise put it on the review list and start P3 with that change, because it was the fastest version in headless runs |
 | M1 and M2, portrait | Landscape decides whether work continues. Portrait is measured when the screen happens to be in portrait, and otherwise in M3 |
 | M1 stop rule | Skip further reader display work, and continue as described above |
-| P5, delete `spike/` | First move `spike/t.zip` to `local/`, which git ignores. It is the owner's book |
+| P5, delete `spike/` | Look for files git does not track first. If a book of the owner is among them, move it to `local/`, which git ignores |
 | P6, estimate on 100 real books | Provide the command and put it on the review list. Continue meanwhile |
 | P12, desktop trash | Use a temporary home folder. The real trash goes on the review list |
 | M3, rows for the owner | Collect them into one checklist |
@@ -34,7 +34,7 @@ Never turn the owner's screen or change its settings.
 
 - Push, publish, or send anything outside this machine.
 - Change, move or delete real books. Trash is tested only on generated books in a temporary folder with its own trash.
-- Import the owner's real library. Use generated books, and `t.zip` read-only.
+- Import the owner's real library. Use generated books only.
 - Weaken a limit or remove a test so that a check passes.
 
 ## Checking screens
