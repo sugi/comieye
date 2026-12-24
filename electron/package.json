@@ -1,8 +1,75 @@
 {
-  "name": "comieye-electron",
+  "name": "comieye",
+  "version": "0.0.0",
+  "description": "Comic reader and library",
   "private": true,
   "main": "main.js",
+  "desktopName": "comieye.desktop",
   "devDependencies": {
-    "electron": "^45.8.2"
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "org.comieye.comieye",
+    "productName": "comieye",
+    "directories": {
+      "output": "../target/packages",
+      "buildResources": "."
+    },
+    "files": [
+      "main.js",
+      "preload.js"
+    ],
+    "npmRebuild": false,
+    "extraResources": [
+      {
+        "from": "../target/release/comieye",
+        "to": "comieye/comieye"
+      },
+      {
+        "from": "../target/release/comieye-pdf",
+        "to": "comieye/comieye-pdf"
+      },
+      {
+        "from": "../lib/libpdfium.so",
+        "to": "comieye/libpdfium.so"
+      },
+      {
+        "from": "../target/licences",
+        "to": "licences"
+      }
+    ],
+    "toolsets": {
+      "appimage": "1.0.3"
+    },
+    "linux": {
+      "executableName": "comieye",
+      "icon": "icon.png",
+      "category": "Graphics",
+      "synopsis": "Comic reader and library",
+      "mimeTypes": [
+        "application/vnd.comicbook+zip",
+        "application/vnd.comicbook-rar",
+        "application/x-cbz",
+        "application/x-cbr",
+        "application/x-cb7"
+      ],
+      "syncDesktopName": true
+    },
+    "deb": {
+      "depends": [
+        "libasound2 | libasound2t64",
+        "libatspi2.0-0 | libatspi2.0-0t64",
+        "libgbm1",
+        "libgtk-3-0 | libgtk-3-0t64",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils"
+      ],
+      "recommends": [
+        "xdg-desktop-portal"
+      ]
+    }
   }
 }
