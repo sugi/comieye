@@ -16,6 +16,7 @@ futures-util = "0.3.34"
 getrandom = "0.4.4"
 libc = "0.2.192"
 notify = "9.0.1"
+qrcode = { version = "0.15.0", default-features = false }
 rpassword = "7.5.5"
 rust-embed = "8.14.0"
 serde = { version = "1.0.230", features = ["derive"] }
@@ -24,6 +25,7 @@ tokio = { version = "1.55.0", features = ["rt-multi-thread", "net", "io-util", "
 zbus = { version = "6.8.0", default-features = false, features = ["proxy", "tokio"] }
 
 [dev-dependencies]
+rqrr = { version = "0.11.0", default-features = false }
 tempfile = "3.27.0"
 testbooks = { path = "../../testbooks" }
 zbus = { version = "6.8.0", default-features = false, features = ["proxy", "tokio", "service", "p2p"] }

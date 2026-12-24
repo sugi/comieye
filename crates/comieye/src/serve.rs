@@ -1,13 +1,14 @@
 //! `comieye serve`: the library and the reader for web browsers.
 
 use std::{
+    io::IsTerminal,
     net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, UdpSocket},
     os::fd::{FromRawFd, OwnedFd},
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, anyhow, ensure};
 use axum::{
     Router,
     body::{Body, HttpBody},
@@ -18,6 +19,7 @@ use axum::{
 };
 use comieye_core::{db::Db, places::Places, settings::Settings};
 use futures_util::{StreamExt, stream};
+use qrcode::{EcLevel, QrCode, render::unicode::Dense1x2};
 use tokio::signal::unix::{SignalKind, signal};
 
 use crate::{
@@ -60,7 +62,12 @@ pub fn run(args: Args) -> Result<()> {
     let idle_exit = args.idle_exit_seconds.unwrap_or(settings.web.idle_exit_minutes as u64 * 60);
     let address = listener.local_addr().context("the socket must be a TCP socket")?;
     let state = state(places, settings, address.ip())?;
-    println!("comieye is at http://{}/", SocketAddr::new(shown(address.ip()), address.port()));
+    let shown = SocketAddr::new(shown(address.ip()), address.port());
+    let url = format!("http://{shown}/");
+    println!("comieye is at {url}");
+    if !shown.ip().is_loopback() && std::io::stdout().is_terminal() {
+        println!("{}", qr_code(&url)?);
+    }
     tokio::runtime::Runtime::new()?.block_on(async {
         listener.set_nonblocking(true)?;
         state.start_scans();
@@ -111,6 +118,13 @@ fn shown(ip: IpAddr) -> IpAddr {
         s.local_addr()
     });
     outside.map_or(Ipv4Addr::LOCALHOST.into(), |a| a.ip())
+}
+
+/// Sets black and white itself, because many cameras cannot read a light code on a dark terminal.
+fn qr_code(url: &str) -> Result<String> {
+    let code = QrCode::with_error_correction_level(url, EcLevel::L).map_err(|e| anyhow!("{e}"))?;
+    let text = code.render().dark_color(Dense1x2::Dark).light_color(Dense1x2::Light).build();
+    Ok(text.lines().map(|l| format!("\x1b[38;5;16;48;5;231m{l}\x1b[0m\n")).collect())
 }
 
 async fn told_to_end() {
