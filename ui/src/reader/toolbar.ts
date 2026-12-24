@@ -22,6 +22,7 @@ export class Toolbar {
   #fit: HTMLButtonElement;
   #flags: [HTMLButtonElement, () => boolean][];
   #timer = 0;
+  #pinned = false;
   #panels = new Map<string, HTMLButtonElement>();
 
   constructor(reader: Reader) {
@@ -72,7 +73,15 @@ export class Toolbar {
     return this.#panels.has(key);
   }
 
+  /** For touch screens, where no mouse keeps it on screen. */
+  toggle() {
+    this.#pinned = !this.#pinned;
+    clearTimeout(this.#timer);
+    this.element.parentElement!.classList.toggle("active", this.#pinned);
+  }
+
   #wake() {
+    if (this.#pinned) return;
     this.element.parentElement!.classList.add("active");
     clearTimeout(this.#timer);
     this.#timer = window.setTimeout(() => {

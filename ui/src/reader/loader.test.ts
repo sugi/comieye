@@ -15,10 +15,16 @@ function frame(unit: number, bytes: number) {
 
 /** A server that sends units on request and remembers what it was asked for. */
 function setup({ count = 100, bytes = 10, keep = 1000, idle = 1000 } = {}) {
+  const measured: string[] = [];
+  const network = {
+    turned: () => { measured.push("turn"); },
+    received: () => {},
+    finished: (size: number) => { measured.push(`page ${size}`); },
+  };
   const opened: string[] = [], sent: number[] = [], closed: number[] = [], errors: string[] = [];
   let decoded = 0;
   const loader = new Loader({
-    ahead: 4, keep, idle,
+    ahead: 4, keep, idle, network,
     changed: (e) => { if (e) errors.push(e.message); },
     decode: async () => { decoded++; return { close() {} } as ImageBitmap; },
     open: async (unit, forward, signal) => {
@@ -37,7 +43,7 @@ function setup({ count = 100, bytes = 10, keep = 1000, idle = 1000 } = {}) {
       }, { highWaterMark: 0 });
     },
   });
-  return { loader, opened, sent, closed, errors, decodes: () => decoded, count };
+  return { loader, opened, sent, closed, errors, decodes: () => decoded, count, measured };
 }
 
 test("reads only the look-ahead window and goes on when the position moves", async () => {
@@ -138,4 +144,31 @@ test("a reset drops results of the old settings", async () => {
   await settle();
   assert.ok(s.loader.has(0));
   assert.equal(s.decodes(), 10);
+});
+
+test("a restart asks again for the pages that are missing, and keeps the others", async () => {
+  const s = setup();
+  s.loader.move(0, true, s.count);
+  await settle();
+  assert.ok(s.loader.isComplete);
+  s.loader.restart();
+  await settle();
+  assert.deepEqual([s.opened, s.closed], [["0+"], [0]]);
+  s.loader.move(2, true, s.count);
+  s.loader.restart();
+  assert.ok(!s.loader.isComplete);
+  await settle();
+  assert.deepEqual(s.opened, ["0+", "5+", "5+"]);
+  assert.ok(s.loader.isComplete && s.loader.has(2) && s.loader.has(6));
+  assert.deepEqual(s.errors, []);
+});
+
+test("turns and complete pages are reported for measuring the network", async () => {
+  const s = setup();
+  s.loader.move(0, true, s.count);
+  await settle();
+  s.loader.move(0, true, s.count);
+  s.loader.move(1, true, s.count);
+  await settle();
+  assert.deepEqual(s.measured, [...Array<string>(5).fill("page 10"), "turn", "page 10"]);
 });

@@ -7,7 +7,7 @@ import { Rows, type Book, type Folder, type Sort } from "./rows.ts";
 import { details, shape, tile } from "./tile.ts";
 import { TOP, Virtual } from "./virtual.ts";
 
-interface About { settings: string; roots: { id: number; name: string }[] }
+interface About { settings: string; login: boolean; roots: { id: number; name: string }[] }
 interface Job { running: boolean; done: number; total: number; changes: number; error: string | null }
 interface Jobs extends Job { thumbs: Job }
 
@@ -18,16 +18,20 @@ const SORTS: [string, Sort, boolean][] = [
   ["Size, largest first", "size", true], ["Size, smallest first", "size", false],
 ];
 const POLL_MS = { busy: 1000, idle: 3000 };
+/** Nothing is asked for when nobody has been here for this long. Otherwise a forgotten tab starts `comieye serve` again and again. */
+const UNATTENDED_MS = 5 * 60_000;
 
 /** Stays while a book is read, so that the reader leads back to the same place. */
 const kept = { rows: new Rows(), position: TOP, folders: TOP, selected: null as { index: number; id: number | undefined } | null };
 
 class Library {
   #rows = kept.rows;
-  #about: About = { settings: "", roots: [] };
+  #about: About = { settings: "", login: false, roots: [] };
   #jobs: Jobs | null = null;
   #ended = new AbortController();
   #timer = 0;
+  #usedAt = Date.now();
+  #paused = false;
 
   #root: HTMLElement;
   /** Only shown where the folders have no room beside the books. */
@@ -38,6 +42,7 @@ class Library {
   #count = el("output", { className: "count" });
   #state = el("output", { className: "state" });
   #scan = el("button", { type: "button" }, "Scan now");
+  #logOut = el("button", { type: "button", hidden: true }, "Log out");
   #notice = el("div", { className: "notice", hidden: true });
   #list: Virtual<Book>;
   #folders = new Folders((to) => this.#open(to));
@@ -64,7 +69,7 @@ class Library {
     this.#toggle.addEventListener("click", () => root.classList.toggle("folders-open"));
     root.classList.add("library");
     root.append(el("header", {}, this.#toggle, this.#crumbs, this.#search, this.#sort, this.#count, this.#state, this.#scan,
-      el("a", { className: "button", href: "#/history" }, "History")), this.#folders.element, el("section", {}, list, this.#notice));
+      el("a", { className: "button", href: "#/history" }, "History"), this.#logOut), this.#folders.element, el("section", {}, list, this.#notice));
 
     const { query } = this.#rows, { signal } = this.#ended;
     this.#search.value = query.search;
@@ -81,13 +86,19 @@ class Library {
     this.#scan.addEventListener("click", () => {
       send<Jobs>("POST", "/scan").then((j) => this.#follow(j), (e: Error) => this.#fail(e));
     });
+    this.#logOut.addEventListener("click", () => {
+      send("POST", "/logout").then(() => location.reload(), (e: Error) => this.#fail(e));
+    });
     list.addEventListener("click", (e) => this.#click(e));
     list.addEventListener("contextmenu", (e) => {
       const at = this.#indexAt(e) ?? kept.selected?.index;
       if (menu.length && at !== undefined) { e.preventDefault(); this.#openMenu(at, e.clientX, e.clientY); }
     });
     addEventListener("keydown", (e) => this.#keyDown(e), { signal });
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) this.#poll(); }, { signal });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) this.#used(true); }, { signal });
+    for (const type of ["pointerdown", "pointermove", "wheel", "keydown"]) {
+      addEventListener(type, () => this.#used(this.#paused), { signal, capture: true, passive: true });
+    }
 
     this.#rows.changed = (moved, isNew) => this.#changed(moved, isNew);
     this.#rows.failed = (e) => this.#fail(e);
@@ -151,6 +162,7 @@ class Library {
   #loadFolders() {
     get<About>("/library", this.#ended.signal).then((about) => {
       this.#about = about;
+      this.#logOut.hidden = !about.login;
       this.#showCount();
       const { folder } = this.#rows.query, parts = folder?.path.split("/").filter(Boolean) ?? [];
       const way: { label: string; to: Folder | null }[] = [{ label: "Library", to: null }];
@@ -171,8 +183,14 @@ class Library {
 
   // Scans and thumbnails
 
+  #used(poll: boolean) {
+    this.#usedAt = Date.now();
+    if (poll) this.#poll();
+  }
+
   #poll() {
     clearTimeout(this.#timer);
+    this.#paused = false;
     if (document.hidden) return;
     get<Jobs>("/scan", this.#ended.signal).then((j) => this.#follow(j), (e: Error) => {
       if (this.#ended.signal.aborted) return;
@@ -199,7 +217,9 @@ class Library {
     this.#scan.disabled = jobs.running;
     this.#showCount();
     clearTimeout(this.#timer);
-    this.#timer = window.setTimeout(() => this.#poll(), jobs.running || thumbs.running ? POLL_MS.busy : POLL_MS.idle);
+    const busy = jobs.running || thumbs.running;
+    this.#paused = !busy && Date.now() - this.#usedAt > UNATTENDED_MS;
+    if (!this.#paused) this.#timer = window.setTimeout(() => this.#poll(), busy ? POLL_MS.busy : POLL_MS.idle);
   }
 
   #fail(e: Error) {

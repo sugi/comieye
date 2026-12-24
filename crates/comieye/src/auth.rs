@@ -110,6 +110,10 @@ impl Auth {
         Self { db: Arc::new(db), hosts, only_local, throttle: Arc::default() }
     }
 
+    pub fn has_password(&self) -> comieye_core::Result<bool> {
+        has_password(&self.db)
+    }
+
     /// Refuses names that somebody else can point at this computer, and other websites.
     pub fn check_address(&self, headers: &HeaderMap, changes_something: bool) -> Result<(), &'static str> {
         let host = host(headers).ok_or("The request does not name its host.")?;

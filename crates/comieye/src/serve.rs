@@ -176,6 +176,10 @@ impl Web {
         auth::router(self.auth.clone())
     }
 
+    pub fn needs_login(&self) -> comieye_core::Result<bool> {
+        self.auth.has_password()
+    }
+
     pub async fn identify(&self, mut req: Request, next: Next) -> Response {
         let reads = matches!(*req.method(), Method::GET | Method::HEAD);
         if let Err(why) = self.auth.check_address(req.headers(), !reads) {

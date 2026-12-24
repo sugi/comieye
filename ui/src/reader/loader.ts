@@ -1,5 +1,6 @@
 import type { Header } from "../api.ts";
 import { FrameReader, type Frame } from "./frames.ts";
+import type { Network } from "./network.ts";
 
 export interface Ready { header: Header; bitmap: ImageBitmap | null }
 
@@ -14,6 +15,8 @@ export interface LoaderOptions {
   keep: number;
   /** An unread stream is closed after this time, in ms. */
   idle: number;
+  /** Not given when the server is on this computer. */
+  network?: Pick<Network, "turned" | "received" | "finished">;
 }
 
 interface Active { ctl: AbortController; forward: boolean; next: number; wake: () => void }
@@ -39,6 +42,7 @@ export class Loader {
 
   /** Sets the unit to show next and the number of units in the list. */
   move(at: number, forward: boolean, count: number) {
+    if (at !== this.#at) this.#o.network?.turned();
     this.#at = at;
     this.#forward = forward;
     this.#count = count;
@@ -53,6 +57,22 @@ export class Loader {
     for (const r of this.#ready.values()) r.bitmap?.close();
     this.#ready.clear();
     this.#decoding.clear();
+  }
+
+  /** Starts a new stream for the pages that are not here yet, because `open` asks for something else now. */
+  restart() {
+    this.#stop();
+    this.#update();
+  }
+
+  /** Whether nothing is being waited for. */
+  get isComplete() {
+    return this.#window().every((u) => this.#frames.has(u) || this.#ready.has(u));
+  }
+
+  /** Replaces a page for the next time it is shown. */
+  keep(frame: Frame) {
+    this.#frames.set(frame.header.unit, frame);
   }
 
   has(unit: number) {
@@ -141,7 +161,8 @@ export class Loader {
   }
 
   async #run(a: Active) {
-    const frames = new FrameReader(await this.#o.open(a.next, a.forward, a.ctl.signal));
+    const { network } = this.#o;
+    const frames = new FrameReader(await this.#o.open(a.next, a.forward, a.ctl.signal), network && ((...part) => network.received(...part)));
     while (this.#active === a) {
       const needed = this.#window().some((u) => !this.#frames.has(u) && !this.#ready.has(u) && this.#isComing(a, u));
       if (!needed) {
@@ -157,6 +178,7 @@ export class Loader {
       if (!f) return void (this.#active = null);
       a.next += a.forward ? 1 : -1;
       this.#frames.set(f.header.unit, f);
+      network?.finished(f.image.length);
       this.#update();
     }
   }

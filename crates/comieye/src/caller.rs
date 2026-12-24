@@ -29,6 +29,15 @@ pub enum Access {
     Web(Arc<Web>),
 }
 
+impl Access {
+    pub fn needs_login(&self) -> comieye_core::Result<bool> {
+        match self {
+            Self::Desktop(_) => Ok(false),
+            Self::Web(web) => web.needs_login(),
+        }
+    }
+}
+
 /// 256 random bits in hexadecimal.
 pub fn new_token() -> String {
     let mut b = [0u8; 32];
