@@ -488,3 +488,29 @@ fn files_made_to_do_harm() {
     }
     assert!(book.pixels(3, (9, 9), &NOW()).is_ok());
 }
+
+/// Each form draws the next one twice. No reader but PDFium understands the encrypted and the damaged file.
+#[test]
+fn forms_that_multiply_do_not_use_up_the_memory() {
+    let book = || {
+        let mut pdf = Pdf::default();
+        let form = "/Type /XObject /Subtype /Form /BBox [0 0 9 9]";
+        let mut inner = pdf.stream(form, b"0 0 9 9 re f".to_vec());
+        for _ in 0..30 {
+            let resources = format!("/Resources << /XObject << /X {inner} 0 R >> >>");
+            inner = pdf.stream(&format!("{form} {resources}"), b"/X Do /X Do".to_vec());
+        }
+        let resources = format!("/XObject << /X {inner} 0 R >>");
+        pdf.page(Page { w: 9.0, h: 9.0, entries: "", resources: &resources, content: "/X Do" });
+        pdf.text_page(1, 288.0, 422.4);
+        pdf
+    };
+    let mut damaged = book().finish();
+    let start = damaged.windows(9).rposition(|w| w == b"startxref").unwrap();
+    damaged.truncate(start);
+    for bytes in [book().finish(), book().finish_encrypted(""), damaged] {
+        let book = open(&bytes).unwrap();
+        assert!(matches!(book.pixels(0, (9, 9), &NOW()), Err(Error::TooLarge(_))));
+        assert_eq!(page_number(&shown(&book, 1, 600, 880)), Some(1));
+    }
+}

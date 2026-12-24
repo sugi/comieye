@@ -114,7 +114,7 @@ pub fn page_image(objects: &Objects, page: &Dict) -> Option<PageImage> {
     }
     let bounds = bounds(objects, page)?;
     let resources = objects.dict(page, "Resources")?;
-    let content = content(objects, page, MAX_CONTENT).filter(|c| c.len() as u64 <= MAX_CONTENT)?;
+    let content = content(objects, page)?;
     let image = last_image(objects, &content, &resources, &bounds)?;
     let (w, h) = bounds.size();
     let stretch = (image.w as f64 / image.h as f64) / (w / h) - 1.0;
@@ -155,22 +155,22 @@ fn bounds(objects: &Objects, page: &Dict) -> Option<Rect> {
     (w > 0.0 && h > 0.0).then_some(shown)
 }
 
-/// The drawing operators. The result is longer than `limit` when that is not all of them.
-pub fn content(objects: &Objects, page: &Dict, limit: u64) -> Option<Vec<u8>> {
+/// The drawing operators.
+fn content(objects: &Objects, page: &Dict) -> Option<Vec<u8>> {
     let parts = match objects.entry(page, "Contents")? {
         Object::Array(a) => a,
         _ => vec![page.get("Contents")?.clone()],
     };
     let mut content = Vec::new();
     for p in &parts {
-        let data = objects.unpack_start(&objects.stream(p)?, limit)?;
+        let data = objects.unpack(&objects.stream(p)?, MAX_CONTENT)?;
         if data.filter.is_some() {
             return None;
         }
         content.extend(data.bytes);
         content.push(b'\n');
-        if content.len() as u64 > limit {
-            break;
+        if content.len() as u64 > MAX_CONTENT {
+            return None;
         }
     }
     Some(content)

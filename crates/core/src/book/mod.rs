@@ -19,6 +19,7 @@ use std::{
 };
 
 pub use names::{is_page_name, natural_cmp};
+pub use pdf::drawer;
 pub use temp::{remove_leftovers, remove_own};
 
 use crate::{

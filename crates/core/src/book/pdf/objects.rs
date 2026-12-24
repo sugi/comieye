@@ -99,11 +99,6 @@ impl<'a> Lexer<'a> {
         &rest[..n]
     }
 
-    /// Gets past something that `next` cannot read.
-    pub fn skip_byte(&mut self) {
-        self.at = (self.at + 1).min(self.data.len());
-    }
-
     pub fn at_end(&mut self) -> bool {
         self.skip_space();
         self.rest().is_empty()
@@ -484,11 +479,6 @@ impl Objects {
 
     /// Undoes Flate compression, and at most one other filter remains.
     pub fn unpack(&self, s: &Stream, limit: u64) -> Option<Data> {
-        self.unpack_start(s, limit).filter(|d| d.bytes.len() as u64 <= limit)
-    }
-
-    /// The same, but data that is longer than `limit` is cut off after one byte more.
-    pub fn unpack_start(&self, s: &Stream, limit: u64) -> Option<Data> {
         let length = self.entry(&s.dict, "Length")?.number()? as u64;
         if length > MAX_PAGE_BYTES || s.dict.contains_key("F") {
             return None;
@@ -519,17 +509,18 @@ impl Objects {
             let name = filter.name()?;
             if name != "FlateDecode" {
                 let last = filters.next().is_none();
-                return last.then(|| Data { bytes, filter: Some((name.to_string(), parms)) });
+                let fits = bytes.len() as u64 <= limit;
+                return (last && fits).then(|| Data { bytes, filter: Some((name.to_string(), parms)) });
             }
             let mut out = Vec::new();
             let unpacked = flate2::read::ZlibDecoder::new(&bytes[..]);
             unpacked.take(limit + 1).read_to_end(&mut out).ok()?;
             if out.len() as u64 > limit {
-                return Some(Data { bytes: out, filter: None });
+                return None;
             }
             bytes = self.undo_predictor(out, &parms)?;
         }
-        Some(Data { bytes, filter: None })
+        (bytes.len() as u64 <= limit).then_some(Data { bytes, filter: None })
     }
 
     fn undo_predictor(&self, data: Vec<u8>, parms: &Dict) -> Option<Vec<u8>> {
