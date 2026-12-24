@@ -2,7 +2,10 @@
 
 [日本語](README.ja.md)
 
-A fast comic reader and library for the Linux desktop and for web browsers. It reads ZIP, RAR, 7z, PDF and folders of images.
+**A blazing fast comic reader for one: you.**
+
+Hold Space and fly through 200 pages in about 4 seconds. No accounts, no server to look after, just you and your books,
+on the Linux desktop and in web browsers. It reads ZIP, RAR, 7z, PDF and folders of images.
 
 - **Turns pages as fast as you hold the key.** The next pages are prepared ahead, at about 50 pages per second.
 - **Made for large libraries.** New, changed and moved books are found by a scan. Search finds every word you type, anywhere in the name.
