@@ -406,6 +406,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "blake3",
+ "crc32fast",
  "fast_image_resize",
  "flate2",
  "imagesize",

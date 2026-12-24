@@ -115,7 +115,7 @@ impl<A: Archive> PageSource for ArchiveBook<A> {
 
     fn comic_info(&self) -> Option<Vec<u8>> {
         let entry = self.info?;
-        guarded(|| self.archive.read(entry, &Cancel::default(), |r, size| read_limited(r, size))).ok()
+        guarded(|| self.archive.read(entry, &Cancel::default(), |r, _| read_info(r))).ok()
     }
 
     fn is_sequential(&self) -> bool {

@@ -126,6 +126,20 @@ fn a_page_that_claims_a_huge_size_is_refused() {
 }
 
 #[test]
+fn a_page_with_an_extremely_long_side_is_refused() {
+    let png = |w: u32, h: u32| {
+        let ihdr = [&b"IHDR"[..], &w.to_be_bytes(), &h.to_be_bytes(), &[8, 0, 0, 0, 0]].concat();
+        let crc = crc32fast::hash(&ihdr).to_be_bytes();
+        [&b"\x89PNG\r\n\x1a\n\0\0\0\x0d"[..], &ihdr, &crc].concat()
+    };
+    for (w, h) in [(1, 100_000_000), (100_000_000, 1)] {
+        assert!(matches!(decode(&png(w, h)), Err(Error::TooLarge(_))), "{w}x{h}");
+    }
+    // A long strip is a page. This one only lacks its pixels.
+    assert!(matches!(decode(&png(800, 120_000)), Err(Error::Broken(_))));
+}
+
+#[test]
 fn an_archive_that_unpacks_to_a_huge_file_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("bomb.zip");

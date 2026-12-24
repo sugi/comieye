@@ -45,8 +45,9 @@ on the machine open as well.
 - 12,000 randomly damaged files caused no crash (`DAMAGE_ROUNDS=6000` with the test `damaged_files_do_not_crash`).
 - Files of a few KB whose forms draw each other made PDFium use more and more memory, 72 GB before the test was
   stopped. comieye now counts what the forms of a page add up to and refuses the page above 100 MB.
-- This check cannot see everything PDFium does. PDFium runs inside the server, so a file made on purpose could still
-  use up the memory or stop the server. Only a process of its own for PDFium would rule that out.
+- This check could not see everything PDFium does, and it was skipped for encrypted and damaged files. Later on the same day
+  it was replaced: PDFium now draws in a process of its own with a limit on memory and time. See
+  [review.md](../../../review.md), point 8.
 
 ## Screenshots
 

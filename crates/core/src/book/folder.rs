@@ -45,6 +45,11 @@ impl PageSource for FolderBook {
     }
 
     fn comic_info(&self) -> Option<Vec<u8>> {
-        read_limited(File::open(self.path.join("ComicInfo.xml")).ok()?, 0).ok()
+        let path = self.path.join("ComicInfo.xml");
+        // Reading a pipe would wait for ever.
+        if !path.is_file() {
+            return None;
+        }
+        read_info(File::open(path).ok()?).ok()
     }
 }

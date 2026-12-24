@@ -151,3 +151,15 @@ pub fn rar_with_encrypted_names() -> Vec<u8> {
     out.extend([0; 64]);
     out
 }
+
+/// Every file claims to go on from a volume before this one, but there is only one volume.
+pub fn continued_files(count: usize) -> Vec<u8> {
+    let header = |body: &[u8]| {
+        let sized = [&numbers(&[body.len() as u64]), body].concat();
+        [&crc32fast::hash(&sized).to_le_bytes()[..], &sized].concat()
+    };
+    let name = b"1.png";
+    let file = [&numbers(&[2, 8, 0, 0, 0o100644, 0, 1, name.len() as u64]), &name[..]].concat();
+    let (main, end) = (header(&numbers(&[1, 0, 0])), header(&numbers(&[5, 0, 0])));
+    [SIGNATURE, &main, &header(&file).repeat(count), &end].concat()
+}

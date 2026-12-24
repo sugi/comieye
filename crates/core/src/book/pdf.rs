@@ -1,30 +1,26 @@
-//! PDF books. A page that is one image over the whole page gives that image. PDFium draws the others.
+//! PDF books. A page that is one image over the whole page gives that image. PDFium draws the others, in a process
+//! of its own.
 
-mod forms;
+pub mod drawer;
 mod images;
 mod objects;
 
 use std::{
-    io::{self, Cursor, Seek, SeekFrom},
+    io::{self, Cursor},
     path::PathBuf,
-    sync::{
-        Mutex, MutexGuard, OnceLock, PoisonError,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::{Mutex, MutexGuard, OnceLock, PoisonError},
 };
 
 use pdfium_render::prelude::*;
 use zune_jpeg::zune_core::options::DecoderOptions;
 
 use super::*;
-use crate::image::{MAX_PIXELS, Pixels, is_coloured, without_unused_colour};
+use crate::image::{MAX_PIXELS, Pixels, check_size, is_coloured, without_unused_colour};
 use images::{Kind, PageImage};
 use objects::Objects;
 
 /// Sets the "original size" of pages that have no pixels of their own.
 const DOTS_PER_INCH: f32 = 150.0;
-/// A document that has read more bytes than this is opened again.
-const MAX_HELD: u64 = 64 << 20;
 const LIBRARY_VARIABLE: &str = "COMIEYE_PDFIUM";
 
 /// PDFium allows one call at a time in the whole process, and drawing a page takes several.
@@ -56,15 +52,20 @@ fn library() -> Result<PathBuf> {
         return Ok(path.into());
     }
     let name = Pdfium::pdfium_platform_library_name();
-    let program = std::env::current_exe()?;
-    let folder = program.parent().unwrap_or(Path::new("."));
-    let places = [".", "../lib", "../../lib"].map(|f| folder.join(f).join(&name));
-    places.into_iter().find(|p| p.exists()).ok_or_else(|| {
+    beside_program(&[".", "../lib", "../../lib"], &name).ok_or_else(|| {
         let name = name.display();
         Error::Incomplete(format!(
             "PDF books need {name}, which is not installed. Set {LIBRARY_VARIABLE} to its path"
         ))
     })
+}
+
+fn beside_program(folders: &[&str], name: impl AsRef<Path>) -> Option<PathBuf> {
+    let program = std::env::current_exe().ok()?;
+    folders
+        .iter()
+        .map(|f| program.parent().unwrap_or(Path::new(".")).join(f).join(&name))
+        .find(|p| p.exists())
 }
 
 fn error(e: PdfiumError) -> Error {
@@ -78,64 +79,27 @@ fn error(e: PdfiumError) -> Error {
     }
 }
 
-/// The file as PDFium reads it.
-struct Counted {
-    file: File,
-    bytes: Arc<AtomicU64>,
-}
-
-impl Read for Counted {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let n = self.file.read(buf)?;
-        self.bytes.fetch_add(n as u64, Ordering::Relaxed);
-        Ok(n)
-    }
-}
-
-impl Seek for Counted {
-    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
-        self.file.seek(to)
-    }
-}
-
 /// A document that is only touched while PDFium is locked, also when it is closed.
 struct Document {
     file: File,
-    open: Mutex<Option<Opened>>,
+    open: Mutex<Option<PdfDocument<'static>>>,
 }
 
-struct Opened {
-    document: PdfDocument<'static>,
-    /// Read since it was opened. PDFium keeps all of it in memory.
-    bytes: Arc<AtomicU64>,
-}
-
-impl Opened {
-    fn new(pdfium: &'static Pdfium, file: &File) -> Result<Self> {
-        let bytes = Arc::new(AtomicU64::new(0));
-        let reader = Counted { file: file.try_clone()?, bytes: bytes.clone() };
-        let document = pdfium.load_pdf_from_reader(reader, None).map_err(error)?;
-        bytes.store(0, Ordering::Relaxed);
-        Ok(Self { document, bytes })
-    }
+fn load(pdfium: &'static Pdfium, file: &File) -> Result<PdfDocument<'static>> {
+    pdfium.load_pdf_from_reader(file.try_clone()?, None).map_err(error)
 }
 
 impl Document {
     fn open(file: File) -> Result<Self> {
         let (pdfium, _lock) = pdfium()?;
-        let open = Mutex::new(Some(Opened::new(pdfium, &file)?));
+        let open = Mutex::new(Some(load(pdfium, &file)?));
         Ok(Self { file, open })
     }
 
     fn with<T>(&self, f: impl FnOnce(&PdfPages<'static>) -> Result<T>) -> Result<T> {
-        let (pdfium, _lock) = pdfium()?;
-        let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
-        if open.as_ref().is_none_or(|o| o.bytes.load(Ordering::Relaxed) > MAX_HELD) {
-            // Two at once would need twice the memory.
-            *open = None;
-            *open = Some(Opened::new(pdfium, &self.file)?);
-        }
-        f(open.as_ref().expect("opened above").document.pages())
+        let _lock = lock();
+        let open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        f(open.as_ref().expect("only closed when dropped").pages())
     }
 }
 
@@ -197,10 +161,8 @@ impl PdfBook {
                 Ok(is_plain_jpeg(&data.bytes, w, h, channels).then_some(PageData::Encoded(data.bytes)))
             }
             Kind::Samples(channels) => {
+                check_size(w, h)?;
                 let pixels = w as u64 * h as u64;
-                if pixels > MAX_PIXELS {
-                    return Err(Error::TooLarge("page"));
-                }
                 let size = pixels * channels as u64;
                 // Predictors add a byte to each row, and some files have a few bytes too many at the end.
                 let Some(data) = objects.unpack(&stream, size + h as u64 + (64 << 10)) else {
@@ -217,20 +179,8 @@ impl PdfBook {
     }
 
     fn draw(&self, page: usize, target: (u32, u32), cancel: &Cancel) -> Result<Pixels> {
-        if self.entries(page).is_some_and(|(objects, page)| !forms::are_drawable(objects, &page)) {
-            return Err(Error::TooLarge("page"));
-        }
         let (w, h) = within_limits(target);
-        // Zeros need little memory until PDFium draws over them, and many pages can be waiting for that.
-        let mut bgrx = vec![0; w as usize * h as usize * 4];
-        self.document.with(|pages| {
-            cancel.check()?;
-            let page = pages.get(page as PdfPageIndex).map_err(error)?;
-            let (w, h) = (w as i32, h as i32);
-            let mut bitmap = PdfBitmap::from_bytes(w, h, PdfBitmapFormat::BGRx, &mut bgrx).map_err(error)?;
-            let config = PdfRenderConfig::new().set_fixed_size(w, h).set_reverse_byte_order(false);
-            page.render_into_bitmap_with_config(&mut bitmap, &config).map_err(error)
-        })?;
+        let bgrx = drawer::draw(&self.document.file, page, (w, h), cancel)?;
         if bgrx.chunks_exact(4).any(|p| is_coloured([p[2], p[1], p[0]])) {
             let data = bgrx.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]).collect();
             return Ok(Pixels { w, h, channels: 3, data });

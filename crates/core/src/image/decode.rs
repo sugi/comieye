@@ -6,6 +6,18 @@ use super::Pixels;
 use crate::{Error, Result};
 
 pub const MAX_PIXELS: u64 = 100_000_000;
+/// Resizing needs memory for each row and column, however few pixels they have.
+const MAX_SIDE: u32 = 1 << 20;
+
+pub(crate) fn check_size(w: u32, h: u32) -> Result<()> {
+    if w == 0 || h == 0 {
+        return Err(Error::Broken("the image is empty".into()));
+    }
+    if w as u64 * h as u64 > MAX_PIXELS || w.max(h) > MAX_SIDE {
+        return Err(Error::TooLarge("page"));
+    }
+    Ok(())
+}
 
 /// Width and height from the start of an image file.
 pub fn size(head: &[u8]) -> Result<(u32, u32)> {
@@ -16,12 +28,10 @@ pub fn size(head: &[u8]) -> Result<(u32, u32)> {
     Ok((s.width.try_into().map_err(Error::broken)?, s.height.try_into().map_err(Error::broken)?))
 }
 
-/// The type is decided by content. The pixel count is checked before memory is set aside for the pixels.
+/// The type is decided by content. The size is checked before memory is set aside for the pixels.
 pub fn decode(bytes: &[u8]) -> Result<Pixels> {
-    if let Ok((w, h)) = size(bytes)
-        && w as u64 * h as u64 > MAX_PIXELS
-    {
-        return Err(Error::TooLarge("page"));
+    if let Ok((w, h)) = size(bytes) {
+        check_size(w, h)?;
     }
     let px = match bytes {
         [0xff, 0xd8, ..] => jpeg(bytes),
@@ -42,9 +52,7 @@ fn jpeg(bytes: &[u8]) -> Result<Pixels> {
     d.decode_headers().map_err(|e| Error::Broken(format!("{e:?}")))?;
     let (w, h) = d.dimensions().map_or((w, h), |(w, h)| (w as u32, h as u32));
     // A damaged file can name two sizes, and the check above has seen only one of them.
-    if w as u64 * h as u64 > MAX_PIXELS {
-        return Err(Error::TooLarge("page"));
-    }
+    check_size(w, h)?;
     let grey = d.input_colorspace() == Some(ColorSpace::Luma);
     d.set_options(limits.jpeg_set_out_colorspace(if grey { ColorSpace::Luma } else { ColorSpace::RGB }));
     let data = d.decode().map_err(|e| Error::Broken(format!("{e:?}")))?;
@@ -55,6 +63,7 @@ fn png(bytes: &[u8]) -> Result<Pixels> {
     let mut d = png::Decoder::new(Cursor::new(bytes));
     d.set_transformations(png::Transformations::normalize_to_color8());
     let mut r = d.read_info().map_err(Error::broken)?;
+    check_size(r.info().width, r.info().height)?;
     let mut data = vec![0; r.output_buffer_size().ok_or(Error::TooLarge("page"))?];
     let i = r.next_frame(&mut data).map_err(Error::broken)?;
     data.truncate(i.buffer_size());
@@ -62,7 +71,10 @@ fn png(bytes: &[u8]) -> Result<Pixels> {
 }
 
 fn webp(bytes: &[u8]) -> Result<Pixels> {
-    let image = webp::Decoder::new(bytes).decode().ok_or(Error::Broken("damaged WebP image".into()))?;
+    let damaged = || Error::Broken("damaged WebP image".into());
+    let found = webp::BitstreamFeatures::new(bytes).ok_or_else(damaged)?;
+    check_size(found.width(), found.height())?;
+    let image = webp::Decoder::new(bytes).decode().ok_or_else(damaged)?;
     let samples = if image.is_alpha() { 4 } else { 3 };
     Ok(without_alpha(image.width(), image.height(), samples, image.to_vec()))
 }
@@ -110,5 +122,31 @@ mod tests {
         file.extend([0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0, 0, 0xff, 0xd9]);
         let e = decode(&file).err().unwrap();
         assert!(matches!(e, Error::TooLarge(_)), "{e}");
+    }
+
+    /// Without the header of its chunk, the parser that reads only the size does not know the image.
+    #[test]
+    fn a_huge_webp_without_a_chunk_header_is_refused() {
+        // The sides are 16383 pixels each, stored as 14 bits less one.
+        let file = [&b"RIFF\x20\0\0\0WEBP\x2f"[..], &0x0fff_bffeu32.to_le_bytes(), &[0; 16]].concat();
+        assert!(size(&file).is_err());
+        let e = decode(&file).err().unwrap();
+        assert!(matches!(e, Error::TooLarge(_)), "{e}");
+    }
+
+    /// The marker inside the second start of image hides the first frame from the parser that reads only the size.
+    #[test]
+    fn a_jpeg_without_a_height_is_refused_before_memory_is_set_aside() {
+        let frame = |w: u16, h: u16| {
+            let ([a, b], [c, d]) = (h.to_be_bytes(), w.to_be_bytes());
+            [0xff, 0xc0, 0, 17, 8, a, b, c, d, 3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0]
+        };
+        let scan = [0xff, 0xda, 0, 12, 3, 1, 0, 2, 0, 3, 0, 0, 63, 0];
+        // Narrow enough to be harmless when it is not refused.
+        let hidden = [&[0xff, 0xd8, 0xff, 0xd8, 0, 2], &frame(16, 0)[..], &scan].concat();
+        let file = [&hidden[..], &[0xff, 0xd9, 0, 2], &frame(16, 16), &[0xff, 0xd9]].concat();
+        assert_eq!(size(&file).unwrap(), (16, 16));
+        let e = decode(&file).err().unwrap();
+        assert_eq!(e.to_string(), "cannot read this: the image is empty");
     }
 }

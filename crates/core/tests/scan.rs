@@ -474,6 +474,38 @@ fn a_book_that_could_not_be_read_for_a_moment_is_read_again() {
 }
 
 #[test]
+fn a_huge_comic_info_is_left_out_and_the_scan_goes_on() {
+    both(|l| {
+        // Six times this many bytes are left after the text is brought into its compared form.
+        let long = "\u{fdfa}".repeat(2 << 20);
+        let info = |title: &str| {
+            ("ComicInfo.xml".into(), format!("<ComicInfo><Title>{title}</Title></ComicInfo>").into_bytes())
+        };
+        for (name, title) in [("long", &long[..]), ("short", "Title")] {
+            let mut entries = pages(1, 100);
+            entries.push(info(title));
+            l.write(name, &entries);
+        }
+        assert_eq!(l.scan().added, 2);
+        let title = |name: &str| -> String {
+            let path = l.path(name);
+            let sql = "SELECT title FROM books WHERE path = ?1";
+            l.db.with(|c| Ok(c.query_row(sql, [path.to_str()], |r| r.get(0))?)).unwrap()
+        };
+        assert_eq!((title("long").len(), &title("short")[..]), (0, "Title"));
+    });
+}
+
+#[test]
+fn a_pipe_in_the_place_of_a_comic_info_is_not_read() {
+    let l = Lib::new(Kind::Folder);
+    l.write("a", &pages(1, 100));
+    let pipe = l.path("a").join("ComicInfo.xml");
+    assert!(std::process::Command::new("mkfifo").arg(pipe).status().unwrap().success());
+    assert_eq!(l.scan().added, 1);
+}
+
+#[test]
 fn pipes_and_links_to_nowhere_are_left_out() {
     let l = Lib::new(Kind::Folder);
     l.write("a", &pages(3, 200));
