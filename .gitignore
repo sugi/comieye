@@ -1,0 +1,8 @@
+/target/
+node_modules/
+/ui/dist/
+/ui/test-results/
+/testbooks/out/
+/bench/out/
+/local/
+*.log
