@@ -2,6 +2,7 @@
 Description=comieye for web browsers
 
 [Service]
-# The full path of the program. %h is your home folder.
+# The full path of the program. %h is your home folder. With the Debian package it is
+# /opt/comieye/resources/comieye/comieye.
 ExecStart=%h/comieye/target/release/comieye serve
 NoNewPrivileges=yes
