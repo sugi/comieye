@@ -29,4 +29,6 @@
 - The browser test "books found by a scan appear without moving the rows in view" failed once in full runs of `check.sh` on 2026-12-24.
   The list was one row off. Probable cause, not confirmed: when new books arrive in parts that do not fill a row, the place is
   rounded down each time (`set` in `ui/src/library/virtual.ts`)
+- The browser test "a lost connection delays a held key, and no page is skipped" failed once in 3 full runs on 2026-12-24, and passed
+  in 16 runs of its own. The cause is not known
 - The 7 findings of low severity from the security scan of 2026-12-24
