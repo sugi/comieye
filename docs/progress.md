@@ -6,7 +6,8 @@ Points for the owner: [review.md](review.md).
 | Step | State |
 |---|---|
 | Plan check by an independent agent | done, fixes added to the plan |
-| P1 workspace, checks, test books, benchmark | in progress, branch `p1-workspace` |
-| P2 to P13 | not started |
+| P1 workspace, checks, test books, benchmark | merged |
+| P2 book reading and image steps | in progress |
+| P3 to P13 | not started |
 
-Next action: finish P1.
+Next action: finish P2 on branch `p2-core`.

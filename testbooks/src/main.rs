@@ -15,7 +15,9 @@ fn main() -> anyhow::Result<()> {
             Ok(())
         }
         _ => {
-            eprintln!("usage: testbooks set DIR     one small book for every case\n       testbooks bench DIR   200-page books for speed checks");
+            eprintln!(
+                "usage: testbooks set DIR     one small book for every case\n       testbooks bench DIR   200-page books for speed checks"
+            );
             std::process::exit(2);
         }
     }

@@ -70,7 +70,8 @@ fn random(seed: usize) -> impl FnMut() -> usize {
 fn draw(page: usize, a: Art) -> Vec<u8> {
     let Art { w, h, paper, ink, .. } = a;
     let mut rnd = random(page);
-    let mut g: Vec<u8> = (0..w * h).map(|_| paper.saturating_add((rnd() % 9) as u8).saturating_sub(4)).collect();
+    let mut g: Vec<u8> =
+        (0..w * h).map(|_| paper.saturating_add((rnd() % 9) as u8).saturating_sub(4)).collect();
     let (cols, rows, gap, line) = (2, 3, w / 30, (w / 600).max(1));
     for r in 0..rows {
         for c in 0..cols {
@@ -130,7 +131,8 @@ pub fn encode(px: &[u8], w: usize, h: usize, channels: usize, f: Format) -> Vec<
             let rgb = if channels == 1 { px.iter().flat_map(|&v| [v; 3]).collect() } else { px.to_vec() };
             let e = webp::Encoder::from_rgb(&rgb, w as u32, h as u32);
             let quality = 85.0;
-            out = if matches!(f, Format::WebpLossless) { e.encode_lossless() } else { e.encode(quality) }.to_vec();
+            out = if matches!(f, Format::WebpLossless) { e.encode_lossless() } else { e.encode(quality) }
+                .to_vec();
         }
     }
     out
@@ -191,8 +193,9 @@ pub fn huge_png(w: u32, h: u32) -> Vec<u8> {
 
 /// Alternating black and white columns in the upper half and rows in the lower half, one pixel each.
 pub fn pixel_pattern(w: usize, h: usize) -> Vec<u8> {
-    let px: Vec<u8> =
-        (0..w * h).map(|i| if (if i / w < h / 2 { i % w } else { i / w }) % 2 == 0 { 0 } else { 255 }).collect();
+    let px: Vec<u8> = (0..w * h)
+        .map(|i| if (if i / w < h / 2 { i % w } else { i / w }) % 2 == 0 { 0 } else { 255 })
+        .collect();
     encode(&px, w, h, 1, Format::Png)
 }
 
@@ -209,8 +212,9 @@ pub fn write_set(dir: &Path) -> Result<()> {
     save("webp-lossless.zip", &numbered(6, SMALL.color(), Format::WebpLossless, "webp"), false)?;
     save("webp-lossy.zip", &numbered(6, SMALL, Format::WebpLossy, "webp"), false)?;
 
-    let wide =
-        pages(10, |p| (format!("{:03}.jpg", p + 1), page(p, if p == 4 { WIDE } else { SMALL }, Format::Jpeg)));
+    let wide = pages(10, |p| {
+        (format!("{:03}.jpg", p + 1), page(p, if p == 4 { WIDE } else { SMALL }, Format::Jpeg))
+    });
     save("wide-page.zip", &wide, false)?;
 
     let mut natural = pages(12, |p| (format!("ch1/{}.jpg", p + 1), page(p, SMALL, Format::Jpeg)));
@@ -232,6 +236,11 @@ pub fn write_set(dir: &Path) -> Result<()> {
     let mut pattern = numbered(2, SMALL, Format::Png, "png");
     pattern.push(("003.png".into(), pixel_pattern(1000, 1400)));
     save("pixel-pattern.zip", &pattern, false)?;
+
+    let mut swapped = numbered(30, SMALL, Format::Jpeg, "jpg");
+    let (a, b) = swapped.split_at_mut(11);
+    std::mem::swap(&mut a[10].1, &mut b[0].1);
+    save("swapped-pages.zip", &swapped, false)?;
 
     fs::write(dir.join("not-a-zip.zip"), b"this is not an archive")?;
 
