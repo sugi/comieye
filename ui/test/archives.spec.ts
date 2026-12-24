@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
@@ -133,5 +133,50 @@ test("what a killed program leaves is removed at the next start, but not the boo
   } finally {
     next.process.kill("SIGKILL");
     running.process.kill("SIGKILL");
+  }
+});
+
+test("RAR, 7z and PDF books are found, read and opened again where they were left", async ({ page }, info) => {
+  const dir = info.outputDir, books = ["solid.rar", "solid.7z", "image.pdf"];
+  mkdirSync(join(dir, "books"), { recursive: true });
+  for (const name of books) copyFileSync(testBook(name), join(dir, "books", `Kaibe ${name}`));
+  writeFileSync(join(dir, "settings.toml"), `[library]\nroots = [${JSON.stringify(join(dir, "books"))}]\n`);
+  let s = await startProgram([], dir);
+  try {
+    await signIn(page, s);
+    await page.goto(s.url);
+    const search = page.getByRole("searchbox"), titles = page.locator(".tile .title");
+    const open = async (name: string) => {
+      await search.fill(`kaibe ${name.split(".")[1]}`);
+      await expect(titles).toHaveCount(1);
+      await titles.first().click();
+      return new ReaderPage(page);
+    };
+    await expect(titles).toHaveCount(books.length);
+    for (const name of books) {
+      const r = await open(name);
+      await r.expectPages(0);
+      // A page counts as read after one second.
+      await page.waitForTimeout(1200);
+      await page.keyboard.press("PageDown");
+      await r.expectPages(1);
+      await page.keyboard.press("PageDown");
+      await r.expectPages(2);
+      await page.keyboard.press("Escape");
+      await expect(search).toBeVisible();
+    }
+    s.process.kill("SIGKILL");
+    s = await startProgram([], dir);
+    await signIn(page, s);
+    await page.goto(s.url);
+    for (const name of books) {
+      await (await open(name)).expectPages(2);
+      await page.keyboard.press("Escape");
+      await expect(search).toBeVisible();
+    }
+    await page.goto(new URL("/#/history", s.url).href);
+    for (const name of books) await expect(page.getByText(`Kaibe ${name.split(".")[0]}`).first()).toBeVisible();
+  } finally {
+    s.process.kill("SIGKILL");
   }
 });
