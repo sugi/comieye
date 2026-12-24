@@ -3,9 +3,13 @@ use axum::{
     extract::{Path, State},
     routing::post,
 };
+use comieye_core::settings::OpenAt;
 use serde::Serialize;
 
-use super::settings::{Applied, applied};
+use super::{
+    history::NewSession,
+    settings::{Applied, applied},
+};
 use crate::{
     books::row,
     error::{ApiResult, blocking},
@@ -23,6 +27,7 @@ struct Opened {
     pages: usize,
     /// Page to show first.
     start: usize,
+    session: NewSession,
     #[serde(flatten)]
     settings: Applied,
 }
@@ -31,7 +36,12 @@ async fn open(State(s): State<Shared>, Path(id): Path<i64>) -> ApiResult<Json<Op
     blocking(move || {
         let title = row(&s.db, id)?.display_title();
         let book = s.books.get(&s.db, id)?;
-        Ok(Json(Opened { id, title, pages: book.len(), start: 0, settings: applied(&s, id)? }))
+        let (pages, settings) = (book.len(), applied(&s, id)?);
+        let start = match settings.settings.reading.open_at {
+            OpenAt::Resume => s.db.resume_page(id, pages)?,
+            OpenAt::Start => 0,
+        };
+        Ok(Json(Opened { id, title, pages, start, session: NewSession::new(), settings }))
     })
     .await
 }

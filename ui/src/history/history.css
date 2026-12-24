@@ -1,0 +1,31 @@
+.quiet { color: #a0a0a0 }
+.error { color: #ff9d8a }
+
+.history { height: 100%; box-sizing: border-box; overflow: auto; padding: 12px 16px 32px }
+.history header { display: flex; align-items: baseline; gap: 20px }
+.history a, .book-settings a { color: #8fbdf0 }
+.history h1 { font-size: 20px; margin: 0 }
+.history h2, .book-settings h2 { font-size: 16px; margin: 20px 0 6px }
+.history .columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 48px; max-width: 1400px }
+@media (min-width: 1100px) { .history .columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) } }
+.recent { list-style: none; margin: 0; padding: 0 }
+.recent a { display: block; padding: 8px 4px; border-bottom: 1px solid var(--line); text-decoration: none; color: inherit }
+.recent a:hover, .recent a:focus-visible { background: #1b1b1b }
+.recent .name { display: block; overflow-wrap: anywhere }
+.months { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums }
+.months th, .months td { padding: 8px 4px; border-bottom: 1px solid var(--line); text-align: right; vertical-align: top; font-weight: normal }
+.months thead th { color: #a0a0a0; vertical-align: bottom }
+.months th:first-child, .months td.time, .months th:nth-child(2) { text-align: left }
+.months td.time { width: 45% }
+.month-bar { height: 8px; min-width: 2px; margin-top: 4px; background: var(--accent); border-radius: 0 4px 4px 0 }
+
+.book-settings { width: 440px }
+.values { border-collapse: collapse; width: 100% }
+.values th { text-align: left; font-weight: normal; padding: 3px 0 }
+.values td { padding: 3px 0 3px 8px }
+.values td:last-child { width: 6em; white-space: nowrap }
+.values button { padding: 2px 6px }
+.values select { width: 100%; min-width: 8.8em; background: #2b2b2b; border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px }
+.sessions p { margin: 0 }
+.sessions ul { list-style: none; margin: 6px 0; padding: 0 }
+.sessions li { display: flex; flex-wrap: wrap; gap: 0 12px; padding: 4px 0; border-bottom: 1px solid var(--line) }

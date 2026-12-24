@@ -1,0 +1,17 @@
+Checks on 2026-12-24, in the container, while other builds were running. Speed was not measured here.
+
+Closing the desktop window right after a turn (close-window.mjs, Electron without a display):
+  before the change in electron/main.js   position lost in 3 of 124 runs, program ended after 20 to 73 ms
+  after it                                position lost in 0 of 124 runs, program ended after 520 to 590 ms
+  Cause, from a log in the page and the server: the server got the report and was ended before it stored it.
+
+Reports while a scan adds 8000 books (cargo test -p comieye-core --test history -- --nocapture):
+  166 reports during the scan, the slowest took 58 ms
+
+Queries of the history screen with 100,000 books and 50,000 sessions (sqlite3 with .timer):
+  recently read books 76 ms, totals over all sessions 16 ms
+
+Tests changed on purpose to see them fail (npx playwright test history):
+  setting changes sent at once instead of in turn, no report when the page is hidden, a value put back is stored
+  again, no limit while turning without a pause, a report for every turned page: each one makes a test fail.
+  Without `keepalive` the tests still pass, because the local server answers before the page is gone.

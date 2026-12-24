@@ -95,6 +95,11 @@ export class Reader {
     this.#root.classList.remove("reader");
   }
 
+  /** A key is held down to turn pages. */
+  get holding() {
+    return this.#hold !== null;
+  }
+
   /** Changes how pages are shown and keeps the current page on screen. */
   change(settings: Partial<ViewSettings>) {
     Object.assign(this.settings, settings);

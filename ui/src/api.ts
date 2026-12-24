@@ -14,7 +14,15 @@ export interface BookSettings {
 }
 /** `own` holds the values set for this book only, by name, such as `view.fit`. */
 export interface Applied { settings: BookSettings; own: Record<string, unknown> }
-export interface Opened extends Applied { id: number; title: string; pages: number; start: number }
+export interface Session { id: number; started_at: number }
+export interface Opened extends Applied { id: number; title: string; pages: number; start: number; session: Session }
+
+export interface Totals { active_ms: number; pages_read: number; books_finished: number }
+export interface BookHistory {
+  finished: number;
+  sessions: { started_at: number; active_ms: number; pages_read: number; finished: boolean }[];
+}
+export interface RecentBook { id: number; title: string; page: number; pages: number; read_at: number; finished: number }
 
 /** Sets a value for one book. `undefined` goes back to the global value. */
 export function setForBook(id: number, key: string, value: unknown): Promise<Applied> {
@@ -36,7 +44,8 @@ export async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
 }
 
 export async function send<T>(method: "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> {
-  const init: RequestInit = { method };
+  // What was changed last is also stored when the page closes at once.
+  const init: RequestInit = { method, keepalive: true };
   if (body !== undefined) {
     init.body = JSON.stringify(body);
     init.headers = { "content-type": "application/json" };

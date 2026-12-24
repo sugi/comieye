@@ -49,3 +49,10 @@ Most important first. Each entry says what was decided, why, how to undo it and 
 | At most 8 GiB are unpacked from one solid archive. Later pages show an error | Protects the disk from a damaged or hostile file | `MAX_UNPACKED_BYTES` in `crates/core/src/book/archive.rs` |
 | `ComicInfo.xml` deep inside a solid archive (after 32 MiB) is not read | Otherwise a scan would unpack whole books | `MAX_FOR_INFO` in the same file |
 | Later parts of a RAR set are not listed as books | The first part opens the whole book | `Subsequent` in `crates/core/src/book/rar.rs` |
+| Active reading time stops 3 minutes after the last input | Otherwise a book left open counts for hours | `IDLE_MS` in `ui/src/reader/tally.ts` |
+| A page turned after 30 minutes without input starts a new session | A book left open overnight would count on the wrong day | `BREAK_MS` in `ui/src/reader/session.ts` |
+| A page counts once per session. Pages passed with a held key do not count | The numbers mean pages read | `ui/src/reader/tally.ts` |
+| Sessions with no page read and under 10 seconds are not kept, only the position | They would fill the history | `SHORTEST_MS` in `crates/core/src/history.rs` |
+| A finished book that was left on its last page opens at its first page | Resuming at the end helps nobody | `resume_page` in the same file |
+| A session counts in the month it started | One session is not split | `totals` in the same file |
+| Closing the desktop window hides it at once and ends the program half a second later | Closing right after a turn lost the position in 3 of 124 runs, and in 0 of 124 now | `electron/main.js` |
