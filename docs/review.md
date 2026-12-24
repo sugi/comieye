@@ -28,8 +28,8 @@ Nobody but you can do these. Start with `./trial.sh`, which uses generated books
 
 - **Measured by the owner** with `scan --print-estimate` on a real library.
   100,000 books would take 0.7 and 7.6 minutes. This assumes 4 books at a time with no loss.
-- **Open:** Some of the RAR and 7z books there cannot be read. Run the same command again: it now
-  names each of them with the reason. After an import, the library lists them with their error too.
+- **Checked by the owner:** Some of the RAR and 7z books there cannot be read, almost all because the files themselves are bad.
+  The same command names each of them with the reason, and after an import the library lists them with their error.
 - **Also to do:** a scan with a cold file cache. As root, run `sync; echo 3 > /proc/sys/vm/drop_caches`, then time `./run.sh scan`.
 
 ## 3. Solid 7z books are slower than a held key while they unpack
