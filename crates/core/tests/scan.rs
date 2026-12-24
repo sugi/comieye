@@ -328,3 +328,159 @@ fn a_book_opened_by_path_joins_the_library_with_its_settings() {
     l.scan();
     assert_eq!(l.scan(), Summary { unchanged: 1, ..Default::default() });
 }
+
+/// Gives a book something that must not get lost.
+fn mark(l: &Lib, id: i64, value: &str) {
+    l.db.set_override(id, "view.fit", Some(&json!(value))).unwrap();
+}
+
+fn marked(l: &Lib, name: &str) -> Option<String> {
+    let own = l.db.overrides(l.id(name)).unwrap();
+    own.get("view.fit").map(|v| v.as_str().unwrap().to_string())
+}
+
+#[test]
+fn a_library_that_moves_to_another_folder_keeps_its_history() {
+    both(|l| {
+        l.write("old/a", &pages(3, 200));
+        l.write("old/b", &pages(2, 210));
+        let [old, new] = ["old", "new"].map(|d| l.root().join(d));
+        l.scan_roots(std::slice::from_ref(&old));
+        let ids = [l.id("old/a"), l.id("old/b")];
+        fs::rename(&old, &new).unwrap();
+        // With only the new folder in the settings, or with both.
+        let roots = if l.kind == Kind::Zip { vec![new] } else { vec![old, new] };
+        assert_eq!(l.scan_roots(&roots).moved, 2);
+        assert_eq!([l.id("new/a"), l.id("new/b")], ids);
+    });
+}
+
+#[test]
+fn emptying_one_library_folder_into_another_keeps_history() {
+    both(|l| {
+        l.write("inbox/a", &pages(3, 200));
+        fs::create_dir(l.root().join("library")).unwrap();
+        let roots = ["inbox", "library"].map(|d| l.root().join(d));
+        l.scan_roots(&roots);
+        let id = l.id("inbox/a");
+        l.rename("inbox/a", "library/a");
+        assert_eq!(l.scan_roots(&roots).moved, 1);
+        assert_eq!((l.id("library/a"), l.row("inbox/a")), (id, None));
+    });
+}
+
+#[test]
+fn a_renamed_book_that_is_opened_before_the_next_scan_keeps_its_history() {
+    both(|l| {
+        l.write("a", &pages(3, 200));
+        l.write("other", &pages(3, 210));
+        l.scan();
+        let id = l.id("a");
+        l.rename("a", "b");
+        assert_eq!(l.db.book_at(&l.path("b")).unwrap(), id);
+        assert_eq!(l.scan().missing, 0);
+        assert_eq!((l.row("a"), l.row("b")), (None, Some((id, 3, false))));
+        assert_eq!(l.scan(), Summary { unchanged: 2, ..Default::default() });
+    });
+}
+
+#[test]
+fn a_move_that_was_scanned_halfway_keeps_history_and_the_id_in_use() {
+    both(|l| {
+        l.write("a", &pages(3, 200));
+        l.scan();
+        mark(&l, l.id("a"), "width");
+        l.write("b", &pages(3, 200));
+        assert_eq!(l.scan().added, 1);
+        let copy = l.id("b");
+        l.remove("a");
+        assert_eq!(l.scan(), Summary { moved: 1, unchanged: 1, ..Default::default() });
+        assert_eq!((l.row("a"), l.row("b")), (None, Some((copy, 3, false))));
+        assert_eq!(marked(&l, "b").as_deref(), Some("width"));
+        assert_eq!(l.scan(), Summary { unchanged: 1, ..Default::default() });
+    });
+}
+
+#[test]
+fn renumbered_books_keep_their_own_history() {
+    both(|l| {
+        let fits = ["width", "height", "both"];
+        for (i, fit) in fits.iter().enumerate() {
+            l.write(&format!("{}", 10 + i), &pages(2 + i, 200));
+            l.scan();
+            mark(&l, l.id(&format!("{}", 10 + i)), fit);
+        }
+        for i in [2, 1, 0] {
+            l.rename(&format!("{}", 10 + i), &format!("{}", 11 + i));
+        }
+        assert_eq!(l.scan(), Summary { moved: 3, ..Default::default() });
+        for (i, fit) in fits.iter().enumerate() {
+            assert_eq!(marked(&l, &format!("{}", 11 + i)).as_deref(), Some(*fit), "book {i}");
+        }
+        assert_eq!(l.row("10"), None);
+
+        l.rename("11", "x");
+        l.rename("12", "11");
+        l.rename("x", "12");
+        assert_eq!(l.scan().moved, 2);
+        assert_eq!(marked(&l, "11").as_deref(), Some("height"));
+        assert_eq!(marked(&l, "12").as_deref(), Some("width"));
+        assert_eq!(l.scan(), Summary { unchanged: 3, ..Default::default() });
+    });
+}
+
+#[test]
+fn a_new_file_in_the_place_of_a_book_is_an_edit_unless_it_has_history_itself() {
+    both(|l| {
+        l.write("a", &pages(3, 200));
+        l.write("better", &pages(4, 200));
+        l.scan();
+        let id = l.id("a");
+        mark(&l, id, "width");
+        l.remove("a");
+        l.rename("better", "a");
+        l.scan();
+        assert_eq!(l.row("a"), Some((id, 4, false)));
+
+        l.write("b", &pages(5, 200));
+        l.scan();
+        let b = l.id("b");
+        mark(&l, b, "height");
+        l.remove("a");
+        l.rename("b", "a");
+        assert_eq!(l.scan(), Summary { moved: 1, missing: 1, ..Default::default() });
+        assert_eq!(l.row("a"), Some((b, 5, false)));
+        // The replaced book comes back with its history when its file does.
+        l.write("c", &pages(4, 200));
+        l.scan();
+        assert_eq!((l.id("c"), marked(&l, "c").as_deref()), (id, Some("width")));
+    });
+}
+
+#[test]
+fn a_book_that_could_not_be_read_for_a_moment_is_read_again() {
+    let l = Lib::new(Kind::Zip);
+    l.write("a", &pages(3, 200));
+    let set = |mode| fs::set_permissions(l.path("a"), fs::Permissions::from_mode(mode)).unwrap();
+    set(0o000);
+    if fs::read(l.path("a")).is_err() {
+        l.scan();
+        assert_eq!(l.dump()[0].2, 1);
+        set(0o644);
+        l.scan();
+        assert_eq!((l.dump()[0].1, l.dump()[0].2), (3, 0));
+        assert_eq!(l.scan(), Summary { unchanged: 1, ..Default::default() });
+    }
+}
+
+#[test]
+fn pipes_and_links_to_nowhere_are_left_out() {
+    let l = Lib::new(Kind::Folder);
+    l.write("a", &pages(3, 200));
+    std::os::unix::fs::symlink("/nowhere.jpg", l.path("a").join("000.jpg")).unwrap();
+    for pipe in [l.root().join("x.zip"), l.path("a").join("x.jpg")] {
+        assert!(std::process::Command::new("mkfifo").arg(pipe).status().unwrap().success());
+    }
+    assert_eq!(l.scan().added, 1);
+    l.db.book_at(&l.path("a")).unwrap();
+}

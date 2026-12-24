@@ -120,13 +120,15 @@ pub fn kind(path: &Path) -> Result<Kind> {
 }
 
 pub fn open_source(path: &Path, options: &OpenOptions) -> Result<Arc<dyn PageSource>> {
-    match kind(path)? {
-        Kind::Folder => Ok(Arc::new(folder::FolderBook::open(path)?)),
-        Kind::Zip => Ok(Arc::new(zip::ZipBook::open(path)?)),
-        Kind::Rar => rar::open(path, options),
-        Kind::SevenZ => sevenz::open(path, options),
-        Kind::Pdf => pdf::open(path, options),
-    }
+    archive::guarded(|| -> Result<Arc<dyn PageSource>> {
+        match kind(path)? {
+            Kind::Folder => Ok(Arc::new(folder::FolderBook::open(path)?)),
+            Kind::Zip => Ok(Arc::new(zip::ZipBook::open(path)?)),
+            Kind::Rar => rar::open(path, options),
+            Kind::SevenZ => sevenz::open(path, options),
+            Kind::Pdf => pdf::open(path, options),
+        }
+    })
 }
 
 /// An open book. Page sizes are filled in by background threads.

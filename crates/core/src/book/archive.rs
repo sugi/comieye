@@ -44,7 +44,7 @@ pub trait Archive: Send + Sync + 'static {
 }
 
 /// The libraries can panic on a damaged archive. That must cost no more than one page or book.
-fn guarded<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
+pub fn guarded<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
     catch_unwind(AssertUnwindSafe(f)).unwrap_or_else(|_| Err(Error::Unsupported("this archive".into())))
 }
 

@@ -81,6 +81,9 @@ pub fn walk(root: &Path, cancel: &Cancel) -> Result<Walked> {
                 let Ok(m) = fs::metadata(&path) else { continue };
                 if m.is_dir() {
                     folders.push(path);
+                } else if !m.is_file() {
+                    // Reading a pipe would wait for ever.
+                    continue;
                 } else if is_archive {
                     out.books.push(Found { path, stamp: stamp(&m) });
                 } else if is_page_name(&name) {
@@ -110,7 +113,7 @@ pub fn examine(path: &Path) -> Result<Stamp> {
     let mut folder = None;
     for e in fs::read_dir(path)?.flatten() {
         if e.file_name().to_str().is_some_and(is_page_name) {
-            let m = fs::metadata(e.path())?;
+            let Ok(m) = fs::metadata(e.path()) else { continue };
             if m.is_file() {
                 add_page(&mut folder, stamp(&m), stamp(&own));
             }

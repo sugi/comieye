@@ -20,6 +20,9 @@ pub enum Error {
     Broken(String),
     #[error("{0} is not supported")]
     Unsupported(String),
+    /// A part of the installation is missing.
+    #[error("{0}")]
+    Incomplete(String),
     #[error("{0}")]
     Settings(String),
     /// Why a book was not moved to the trash.

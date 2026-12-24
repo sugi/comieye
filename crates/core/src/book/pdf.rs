@@ -61,7 +61,7 @@ fn library() -> Result<PathBuf> {
     let places = [".", "../lib", "../../lib"].map(|f| folder.join(f).join(&name));
     places.into_iter().find(|p| p.exists()).ok_or_else(|| {
         let name = name.display();
-        Error::Broken(format!(
+        Error::Incomplete(format!(
             "PDF books need {name}, which is not installed. Set {LIBRARY_VARIABLE} to its path"
         ))
     })

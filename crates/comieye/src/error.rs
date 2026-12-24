@@ -20,7 +20,7 @@ impl From<comieye_core::Error> for ApiError {
                 StatusCode::UNPROCESSABLE_ENTITY
             }
             Settings(_) => StatusCode::BAD_REQUEST,
-            Cancelled | Io(_) | Database(_) => StatusCode::INTERNAL_SERVER_ERROR,
+            Cancelled | Io(_) | Database(_) | Incomplete(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
         Self(status, e.to_string())
     }
