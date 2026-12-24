@@ -1,0 +1,11 @@
+#!/bin/bash
+# Speed checks for the reader. See `bench/run --help`.
+cd "$(dirname "$0")/.." || exit 1
+case " $* " in
+  *" --help "*) ;;
+  *)
+    exec 9>/tmp/comieye-bench.lock
+    flock -n 9 || { echo "another speed check is running" >&2; exit 1; }
+    ;;
+esac
+exec node bench/run.js "$@"
