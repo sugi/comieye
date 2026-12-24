@@ -55,6 +55,11 @@ impl Cancel {
         self.0.load(Ordering::Relaxed)
     }
 
+    /// For libraries that watch a flag of this kind.
+    pub fn flag(&self) -> Arc<AtomicBool> {
+        self.0.clone()
+    }
+
     pub fn check(&self) -> Result<()> {
         if self.is_cancelled() { Err(Error::Cancelled) } else { Ok(()) }
     }

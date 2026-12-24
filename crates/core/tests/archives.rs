@@ -329,6 +329,24 @@ fn a_rar_book_in_several_volumes_opens_with_the_first_one() {
 
         fs::remove_file(path(2)).unwrap();
         let e = open(0).err().expect("a volume is missing").to_string();
-        println!("{e}");
+        assert!(e.contains("part 3"), "{e}");
     }
+}
+
+#[test]
+fn volumes_with_old_names_are_one_book_too() {
+    // Named .rar, .r00, .r01. Made with the `rars` program.
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testbooks/files/old-volumes");
+    let place = Place::new();
+    for f in fs::read_dir(from).unwrap().map(|f| f.unwrap()) {
+        fs::copy(f.path(), place.dir.path().join(f.file_name())).unwrap();
+    }
+    let first = place.dir.path().join("old-volumes.rar");
+    let book = open_source(&first, &place.options()).unwrap();
+    assert_eq!(widths(&*book), [20, 40, 60, 80, 100, 120].map(Some));
+    assert!((0..6).all(|p| read(&*book, p).is_ok()));
+    drop(book);
+    fs::remove_file(place.dir.path().join("old-volumes.r01")).unwrap();
+    let e = open_source(&first, &place.options()).err().unwrap().to_string();
+    assert!(e.contains("part 3"), "{e}");
 }
