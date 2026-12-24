@@ -359,6 +359,7 @@ dependencies = [
  "png",
  "roxmltree",
  "rusqlite",
+ "rustix",
  "serde",
  "serde_json",
  "sevenz-rust2",

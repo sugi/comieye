@@ -71,6 +71,11 @@ impl Job {
         self.status.lock().unwrap().clone()
     }
 
+    /// For a change of the library that was made without this job.
+    pub fn note_change(&self) {
+        self.status.lock().unwrap().changes += 1;
+    }
+
     pub fn request(self: &Arc<Self>) {
         let mut s = self.status.lock().unwrap();
         if s.running {

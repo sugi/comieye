@@ -16,7 +16,7 @@ impl From<comieye_core::Error> for ApiError {
         let status = match &e {
             NoSuchPage => StatusCode::NOT_FOUND,
             Io(e) if e.kind() == std::io::ErrorKind::NotFound => StatusCode::NOT_FOUND,
-            NotABook | Encrypted | TooLarge(_) | Broken(_) | Unsupported(_) => {
+            NotABook | Encrypted | TooLarge(_) | Broken(_) | Unsupported(_) | Trash(_) => {
                 StatusCode::UNPROCESSABLE_ENTITY
             }
             Settings(_) => StatusCode::BAD_REQUEST,

@@ -2,6 +2,7 @@ mod api;
 mod app;
 mod books;
 mod caller;
+mod commands;
 mod correction;
 mod error;
 mod jobs;

@@ -22,6 +22,9 @@ pub enum Error {
     Unsupported(String),
     #[error("{0}")]
     Settings(String),
+    /// Why a book was not moved to the trash.
+    #[error("{0}")]
+    Trash(String),
     #[error("database: {0}")]
     Database(#[from] rusqlite::Error),
     #[error("cancelled")]

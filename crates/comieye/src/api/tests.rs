@@ -84,7 +84,7 @@ fn request(to: SocketAddr, method: &str, path: &str, cookie: &str) -> TcpStream 
     s
 }
 
-fn answer(to: SocketAddr, method: &str, path: &str, cookie: &str) -> String {
+pub(super) fn answer(to: SocketAddr, method: &str, path: &str, cookie: &str) -> String {
     let mut out = Vec::new();
     request(to, method, path, cookie).read_to_end(&mut out).unwrap();
     String::from_utf8_lossy(&out).into_owned()
@@ -116,6 +116,9 @@ fn every_path_needs_the_token() {
         ("GET", "/main.js"),
         ("GET", "/none"),
         ("POST", "/api/books/1/open"),
+        ("GET", "/api/actions"),
+        ("POST", "/api/books/1/trash"),
+        ("POST", "/api/books/1/commands/0"),
         ("GET", &stream_path(0, true, false)),
     ];
     for (method, path) in paths {

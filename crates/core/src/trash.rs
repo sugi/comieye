@@ -1,0 +1,262 @@
+//! Moves books to the system trash, as the FreeDesktop trash specification 1.0 describes.
+//!
+//! The only thing ever done to a book is one rename that replaces nothing. The `trash` crate is not used:
+//! when a rename fails it copies the book to another drive and deletes the original, even page by page.
+
+use std::{
+    fs::{self, DirBuilder, File},
+    io::{self, ErrorKind, Write},
+    os::unix::fs::{DirBuilderExt, MetadataExt},
+    path::{Path, PathBuf},
+};
+
+use rusqlite::{OptionalExtension, params};
+use rustix::{
+    fs::{AtFlags, CWD, RenameFlags, StatxFlags, renameat_with, statx},
+    process::getuid,
+};
+use serde::Serialize;
+
+use crate::{
+    Error, Result,
+    db::{BookRow, Db, now},
+    scan,
+    search::LISTED,
+};
+
+/// What goes to the trash with a book.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct Contents {
+    /// The whole folder goes, not only its pages.
+    pub folder: bool,
+    /// The place of the book is a link. The link goes, and what it leads to stays.
+    pub link: bool,
+    /// Other books of the library inside the folder.
+    pub books: usize,
+}
+
+/// Starts the path of everything inside a folder.
+fn inside(path: &Path) -> String {
+    format!("{}/", path.display())
+}
+
+fn listed(db: &Db, id: i64) -> Result<BookRow> {
+    let sql = format!("SELECT {} FROM books WHERE id = ?1 AND {LISTED}", BookRow::COLUMNS);
+    let row = db.with(|c| Ok(c.query_row(&sql, [id], BookRow::read).optional()?))?;
+    row.ok_or(Error::Trash("The book is not in the library any more.".into()))
+}
+
+pub fn contents(db: &Db, id: i64) -> Result<Contents> {
+    let row = listed(db, id)?;
+    let sql = format!("SELECT count(*) FROM books WHERE {LISTED} AND instr(path, ?1) = 1");
+    let books: i64 = db.with(|c| Ok(c.query_row(&sql, [inside(&row.path)], |r| r.get(0))?))?;
+    Ok(Contents { folder: row.path.is_dir(), link: row.path.is_symlink(), books: books as usize })
+}
+
+/// Moves a book to the trash and marks it as missing. Its history stays. `home` is the trash of the desktop.
+/// Returns the ids of all books that are gone, because a folder can hold others.
+pub fn move_book(db: &Db, id: i64, home: &Path) -> Result<Vec<i64>> {
+    let row = listed(db, id)?;
+    if scan::examine(&row.path).ok() != Some(row.stamp) {
+        let why = "The book has changed or is gone since the last scan, so comieye left it alone. \
+                   Scan the library and try again.";
+        return Err(Error::Trash(why.into()));
+    }
+    let path = without_links(&row.path).map_err(refused)?;
+    let roots: Vec<String> = db.with(|c| {
+        let mut q = c.prepare("SELECT path FROM roots")?;
+        Ok(q.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
+    })?;
+    if roots
+        .iter()
+        .map(Path::new)
+        .any(|r| r.starts_with(&row.path) || r.canonicalize().is_ok_and(|r| r.starts_with(&path)))
+    {
+        return Err(Error::Trash("This is a library folder itself, so comieye does not move it.".into()));
+    }
+    let date = db.with(|c| {
+        Ok(c.query_row("SELECT strftime('%Y-%m-%dT%H:%M:%S', 'now', 'localtime')", [], |r| {
+            r.get::<_, String>(0)
+        })?)
+    })?;
+    Trash::find(&path, home).and_then(|t| t.take(&path, &date)).map_err(refused)?;
+    db.write(|c| {
+        let sql = "UPDATE books SET missing_since = ?3
+                   WHERE missing_since IS NULL AND (id = ?1 OR instr(path, ?2) = 1) RETURNING id";
+        let mut q = c.prepare(sql)?;
+        let ids = q.query_map(params![id, inside(&row.path), now()], |r| r.get(0))?;
+        Ok(ids.collect::<rusqlite::Result<_>>()?)
+    })
+}
+
+fn refused(e: io::Error) -> Error {
+    let why = match e.kind() {
+        ErrorKind::CrossesDevices => "This would mean copying it, which comieye does not do.".into(),
+        _ => e.to_string(),
+    };
+    Error::Trash(format!("The book cannot be moved to the trash, so it stays where it is. {why}"))
+}
+
+/// The path with every link on the way resolved, but not the last part.
+fn without_links(path: &Path) -> io::Result<PathBuf> {
+    match (path.parent(), path.file_name()) {
+        (Some(folder), Some(name)) => Ok(folder.canonicalize()?.join(name)),
+        _ => Err(ErrorKind::InvalidInput.into()),
+    }
+}
+
+struct Trash {
+    dir: PathBuf,
+    /// The highest folder of the drive that the trash belongs to. Its receipts hold paths from there.
+    /// The trash of the desktop has none, and holds full paths.
+    top: Option<PathBuf>,
+}
+
+impl Trash {
+    /// A rename works only within one mount, so that decides between the trash of the desktop and the one that
+    /// belongs to the drive. The device number is not enough: bind mounts of one file system share it.
+    fn find(book: &Path, home: &Path) -> io::Result<Self> {
+        let folder = book.parent().ok_or(ErrorKind::InvalidInput)?;
+        let here = mount(folder)?;
+        if home.ancestors().find(|a| a.exists()).is_some_and(|a| mount(a).is_ok_and(|m| m == here)) {
+            DirBuilder::new().recursive(true).mode(0o700).create(home)?;
+            return Ok(Self { dir: home.into(), top: None });
+        }
+        let is_here = |a: &&Path| mount(a).is_ok_and(|m| m == here);
+        let top = folder.ancestors().take_while(is_here).last().unwrap_or(folder);
+        Ok(Self { dir: of_drive(top)?, top: Some(top.into()) })
+    }
+
+    /// The receipt is written first, because creating it reserves the name.
+    fn take(&self, book: &Path, date: &str) -> io::Result<()> {
+        let path =
+            self.top.as_ref().map_or(Ok(book), |top| book.strip_prefix(top)).map_err(io::Error::other)?;
+        let name = book.file_name().and_then(|n| n.to_str()).ok_or(ErrorKind::InvalidFilename)?;
+        let (files, info) = (self.dir.join("files"), self.dir.join("info"));
+        for d in [&files, &info] {
+            DirBuilder::new().recursive(true).mode(0o700).create(d)?;
+        }
+        let receipt = format!("[Trash Info]\nPath={}\nDeletionDate={date}\n", encode(path));
+        for n in 1.. {
+            let name = name_in_trash(name, n);
+            let info = info.join(format!("{name}.trashinfo"));
+            let mut file = match File::create_new(&info) {
+                Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
+                r => r?,
+            };
+            let moved = file
+                .write_all(receipt.as_bytes())
+                .and_then(|()| Ok(renameat_with(CWD, book, CWD, files.join(name), RenameFlags::NOREPLACE)?));
+            let Err(e) = moved else { return Ok(()) };
+            fs::remove_file(&info)?;
+            if e.kind() != ErrorKind::AlreadyExists {
+                return Err(e);
+            }
+        }
+        unreachable!("the names do not end")
+    }
+}
+
+fn mount(path: &Path) -> io::Result<u64> {
+    Ok(statx(CWD, path, AtFlags::empty(), StatxFlags::MNT_ID)?.stx_mnt_id)
+}
+
+/// The trash of the drive whose highest folder is `top`: `.Trash/UID` if the administrator has prepared `.Trash`,
+/// otherwise `.Trash-UID`.
+fn of_drive(top: &Path) -> io::Result<PathBuf> {
+    let uid = getuid().as_raw();
+    let shared = top.join(".Trash");
+    let is_prepared = shared.symlink_metadata().is_ok_and(|m| m.is_dir() && m.mode() & 0o1000 != 0);
+    if is_prepared && let Ok(own) = own_folder(shared.join(uid.to_string())) {
+        return Ok(own);
+    }
+    own_folder(top.join(format!(".Trash-{uid}"))).map_err(|e| {
+        let top = top.display();
+        io::Error::new(e.kind(), format!("The drive at {top} has no trash that comieye can use: {e}"))
+    })
+}
+
+/// Makes a folder if needed. Anybody can write to the top of some drives, so one that is there already can be a trap.
+fn own_folder(path: PathBuf) -> io::Result<PathBuf> {
+    match DirBuilder::new().mode(0o700).create(&path) {
+        Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+        r => r?,
+    }
+    let m = path.symlink_metadata()?;
+    let is_own = m.is_dir() && m.uid() == getuid().as_raw();
+    if is_own { Ok(path) } else { Err(io::Error::other("it belongs to somebody else")) }
+}
+
+/// Name number `n` to try. The name of the receipt is ten bytes longer, and most file systems allow 255.
+fn name_in_trash(name: &str, n: u32) -> String {
+    if n == 1 && name.len() <= 245 {
+        return name.into();
+    }
+    format!("{}.{n}", &name[..name.floor_char_boundary(200)])
+}
+
+/// As in a web address, but slashes stay.
+fn encode(path: &Path) -> String {
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b"/-_.~".contains(&b);
+    let bytes = path.as_os_str().as_encoded_bytes();
+    bytes.iter().map(|&b| if plain(b) { (b as char).into() } else { format!("%{b:02X}") }).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    use super::*;
+
+    fn mode(path: &Path, mode: u32) {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    #[test]
+    fn a_drive_has_the_trash_that_the_specification_names() {
+        let uid = getuid().as_raw();
+        let drive = tempfile::tempdir().unwrap();
+        let (top, shared) = (drive.path(), drive.path().join(".Trash"));
+        let (own, private) = (shared.join(uid.to_string()), top.join(format!(".Trash-{uid}")));
+
+        assert_eq!(of_drive(top).unwrap(), private);
+        assert_eq!(fs::metadata(&private).unwrap().mode() & 0o777, 0o700);
+        fs::create_dir(&shared).unwrap();
+        mode(&shared, 0o777);
+        assert_eq!(of_drive(top).unwrap(), private, "without the sticky bit, others can remove files");
+        mode(&shared, 0o1777);
+        assert_eq!(of_drive(top).unwrap(), own);
+        fs::remove_dir(&own).unwrap();
+        symlink("/tmp", &own).unwrap();
+        assert_eq!(of_drive(top).unwrap(), private, "somebody else can have made the link");
+        fs::rename(&shared, top.join("elsewhere")).unwrap();
+        symlink("elsewhere", &shared).unwrap();
+        assert_eq!(of_drive(top).unwrap(), private);
+        fs::remove_dir(&private).unwrap();
+        symlink("elsewhere", &private).unwrap();
+        assert!(of_drive(top).is_err());
+    }
+
+    #[test]
+    fn a_book_is_never_copied_to_another_drive() {
+        let (here, shm) = (tempfile::tempdir().unwrap(), Path::new("/dev/shm"));
+        if !shm.is_dir() || mount(shm).unwrap() == mount(here.path()).unwrap() {
+            return eprintln!("not checked: /dev/shm is not another drive");
+        }
+        let there = tempfile::tempdir_in(shm).unwrap();
+        let folder = here.path().join("folder");
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("1.jpg"), "page").unwrap();
+        fs::write(here.path().join("book.zip"), "book").unwrap();
+        let trash = Trash { dir: there.path().into(), top: None };
+        for book in [here.path().join("book.zip"), folder.clone()] {
+            let e = trash.take(&book, "2026-01-01T00:00:00").unwrap_err();
+            assert_eq!(e.kind(), ErrorKind::CrossesDevices);
+        }
+        assert_eq!(fs::read(folder.join("1.jpg")).unwrap(), b"page");
+        assert_eq!(fs::read(here.path().join("book.zip")).unwrap(), b"book");
+        for d in ["files", "info"] {
+            assert_eq!(fs::read_dir(there.path().join(d)).unwrap().count(), 0);
+        }
+    }
+}

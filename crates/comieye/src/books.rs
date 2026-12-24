@@ -87,6 +87,13 @@ impl Books {
         }
         Ok(found)
     }
+
+    /// Unpacked files go too, once no request uses them any more.
+    pub fn close(&self, ids: &[i64]) {
+        let closed: Vec<Open> = self.open.lock().unwrap().extract_if(.., |o| ids.contains(&o.id)).collect();
+        // Deleting unpacked files takes a moment, and other books can be opened meanwhile.
+        drop(closed);
+    }
 }
 
 #[cfg(test)]
