@@ -22,3 +22,24 @@ when the correction is off.
 
 [Landscape](panel-landscape.png), [portrait](panel-portrait.png) and [phone](panel-phone.png). Two values belong to the book.
 
+## Time to the first page of a book opened for the first time
+
+**Provisional.** Other builds were running (load average 12 to 22 on 24 threads), so these figures decide nothing yet.
+Repeat with `node bench/open.js --first` on a quiet machine. The limit is 200 ms.
+
+Median of 20 openings for each run, in ms, for 3840x2160. "Without" has `auto_level = false`, so no page is sampled.
+
+| Book | With levels | Without |
+|---|---|---|
+| JPEG, 1800x2600 (`standard.zip`) | 119, 123, 111, 143, 186, 147 | 106, 119 |
+| JPEG, 2400x3467 (`large.zip`) | 140, 136 | 173, 137 |
+| PNG | 133, 135 | 112, 135 |
+| lossy WebP | 192, 207, 189 | 181, 179 |
+
+- P6 measured 120 ms for the JPEG book.
+- At first the first page waited for the samples before its own work started. WebP then took 232 to 268 ms, against 151 to 164 ms
+  without levels. The samples are now read while the first page is decoded.
+- WebP has no limit in the plan. It has little room below 200 ms, because decoding one page takes about 65 ms.
+
+Measuring a page at screen size costs roughly 0.3 to 1 ms of about 47 ms of work per page. This is from the `pipeline` example, also under load.
+The preparation time of all 200 pages was not measured.
