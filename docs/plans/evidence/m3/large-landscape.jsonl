@@ -1,0 +1,1 @@
+{"case":"hold","label":"m3 large","book":"testbooks/out/bench/large.zip","spread":false,"view":"3841x2162","host":"electron","total_ms":3940,"from_press_ms":4241.3,"longest_ms":34.3,"frame_ms":16.7,"cpu_s":21.4,"mem_mb":747.9,"load":2.5,"at":"2026-12-24T09:13:06.444Z"}

@@ -7,7 +7,7 @@ Most important first. Each entry says what was decided, why, how to undo it and 
 Nobody but you can do these. Start with `./trial.sh`, which uses generated books only. The numbers lead to the details below.
 
 - [ ] Look around in `./trial.sh`: library, reader, `b` for brightness, `o` for settings of one book, "History".
-- [ ] Portrait screen: `bench/milestone portrait` (1)
+- [x] Portrait screen: passed on 2026-12-24 (1)
 - [ ] Even lines in the one-pixel pattern (1)
 - [ ] Estimate for the first import, before you import everything (2)
 - [ ] Two real books with different paper and ink look alike (5)
@@ -16,16 +16,13 @@ Nobody but you can do these. Start with `./trial.sh`, which uses generated books
 - [ ] Another computer in the LAN: open the same address in Chromium, hold Space through a book of 200 pages and stop the time. Limit: 7 s (9)
 - [ ] Read the table of choices (11)
 
-## 1. The held key on your portrait screen
+## 1. Sharp lines in original size
 
-- **To do:** turn the screen to portrait and run `bench/milestone portrait`. It opens full-screen windows for about two minutes.
-  Then run `bench/run hold --electron --runs 1 --book testbooks/out/bench/large.zip` once.
-- **Verified in landscape, on your screen:** 200 single pages in 3.95 s with a longest wait of 34 ms, and as spreads in 3.93 s
-  with 52 ms. Memory 651 and 741 MB. All limits passed. See [evidence/m3](plans/evidence/m3/README.md) for the final version,
-  and [evidence/m1](plans/evidence/m1/README.md) for your own run.
-- **Unverified:** portrait on the real screen. Without a window it passed: 3.94 s and 34 ms.
-- **Also to do:** open `testbooks/out/set/pixel-pattern.zip` in original size (`./run.sh testbooks/out/set/pixel-pattern.zip`).
+- **To do:** open `./run.sh testbooks/out/set/pixel-pattern.zip` and press `f` until the button says "Original size".
   The lines must be even, without grey bands. A screenshot cannot show this.
+- **Speed on your screen is verified in both directions**, 5 runs each. Longest medians: 3.95 s for 200 pages, a wait of 35 ms, and
+  53 ms as spreads. Memory at most 870 MB in a single run. See [evidence/m3](plans/evidence/m3/README.md).
+- **Unverified:** the book with 2400x3467 pages in portrait on the real screen. It passed in landscape there, and in portrait without a window.
 
 ## 2. Time for the first import
 

@@ -9,7 +9,7 @@ Points for the owner: [review.md](review.md).
 | P1 workspace, checks, test books, benchmark | merged |
 | P2 book reading and image steps | merged |
 | P3 and P4 program, Electron shell, reader with spreads, fit modes and input | merged |
-| M1 speed gate | passed in landscape, run by the owner. Portrait is on the review list |
+| M1 speed gate | passed in both directions, run by the owner |
 | P6 database, scan, settings | merged |
 | P7 RAR and 7z | merged |
 | P11 history and settings per book | merged |
@@ -19,7 +19,7 @@ Points for the owner: [review.md](review.md).
 | P5 delete the spike | merged |
 | P12 trash and commands | merged |
 | P13 web access | merged. A real phone is open |
-| M2 speed check of the merged work | passed in landscape. Done together with M3, because P13 was ready before the screen was |
+| M2 speed check of the merged work | passed. Done together with M3, because P13 was ready before the screen was |
 | Final review by two agents | done, all findings fixed or on the review list |
 | M3 acceptance | passed, except the rows that need the owner. See [evidence/m3](plans/evidence/m3/README.md) |
 
