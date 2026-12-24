@@ -12,7 +12,12 @@ permissions:
 
 jobs:
   packages:
-    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        include:
+          - { processor: amd64, runner: ubuntu-24.04 }
+          - { processor: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     env:
       DEBFULLNAME: Tatsuki Sugiura
@@ -30,14 +35,10 @@ jobs:
             exit 1
           fi
       - run: contrib/package/build.sh
-      - name: Write the checksums
-        run: cd target/packages && sha256sum comieye* | tee SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: packages
-          path: |
-            target/packages/comieye*
-            target/packages/SHA256SUMS
+          name: packages-${{ matrix.processor }}
+          path: target/packages/comieye*
           if-no-files-found: error
 
   release:
@@ -54,7 +55,11 @@ jobs:
         with:
           persist-credentials: false
       - name: Fetch the packages of this run
-        run: gh run download "$GITHUB_RUN_ID" --name packages --dir packages
+        run: |
+          for processor in amd64 arm64; do
+            gh run download "$GITHUB_RUN_ID" --name "packages-$processor" --dir packages
+          done
+          cd packages && sha256sum comieye* | tee SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

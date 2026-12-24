@@ -4,20 +4,30 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 # The release that the pdfium-render crate in Cargo.toml was written for.
 release=8179
-archive_sum=b4766a6bf2856efbcc6c3cc7d6ae9022bdc6bb36ddc1acdd92d1f1873f773f4b
-library_sum=2132a56ef078b6f27ba38849ac7ea13cac80f808e9f054dc5a8450075397a393
+case "$(uname -sm)" in
+  "Linux x86_64")
+    build=linux-x64
+    archive_sum=b4766a6bf2856efbcc6c3cc7d6ae9022bdc6bb36ddc1acdd92d1f1873f773f4b
+    library_sum=2132a56ef078b6f27ba38849ac7ea13cac80f808e9f054dc5a8450075397a393
+    ;;
+  "Linux aarch64")
+    build=linux-arm64
+    archive_sum=18bb6d568257b28d14f6c3b8bfb48caf73d4615b319ca4d43b424c2a03431d9f
+    library_sum=c7a2be4bf1a1aa601a60ff951c1fc2db9a0840d0c5cfd83cdc389b34ed16424d
+    ;;
+  *)
+    echo "fetch-pdfium.sh knows no PDFium for $(uname -sm)" >&2
+    exit 1
+    ;;
+esac
 is() { echo "$1  $2" | sha256sum --check --status 2>/dev/null; }
 
 if is $library_sum lib/libpdfium.so && [ -f lib/pdfium-licenses/LICENSE ]; then exit 0; fi
-if [ "$(uname -sm)" != "Linux x86_64" ]; then
-  echo "fetch-pdfium.sh knows no PDFium for $(uname -sm)" >&2
-  exit 1
-fi
 mkdir -p lib
 new=$(mktemp -d lib/new.XXXXXX)
 trap 'rm -rf "$new"' EXIT
 curl --fail --silent --show-error --location --retry 3 --output "$new/pdfium.tgz" \
-  "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/$release/pdfium-linux-x64.tgz"
+  "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/$release/pdfium-$build.tgz"
 if ! is $archive_sum "$new/pdfium.tgz"; then
   echo "the PDFium download does not have the expected checksum" >&2
   exit 1

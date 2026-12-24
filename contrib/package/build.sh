@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds packages of the last commit on Debian 12, so that they also run on older systems. Needs podman.
+# Builds packages of the last commit for the processor of this computer on Debian 12, so that they also run on older systems. Needs podman.
 #   contrib/package/build.sh [FORMAT...]    the formats and variables of package.sh. The result is in target/packages
 set -euo pipefail
 cd "$(dirname "$0")/../.."
