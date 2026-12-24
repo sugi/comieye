@@ -299,3 +299,30 @@ fn the_estimate_counts_solid_archives() {
     let failed: Vec<_> = e.failed.iter().map(|(p, _)| p.file_name().unwrap()).collect();
     assert_eq!(failed, ["names.rar"]);
 }
+
+#[test]
+fn a_rar_book_in_several_volumes_opens_with_the_first_one() {
+    let pages = small_pages(6);
+    let total: usize = pages.iter().map(|(_, b)| b.len()).sum();
+    for solid in [false, true] {
+        let place = Place::new();
+        let volumes = rar::volumes(&pages, solid, total / 4);
+        assert!(volumes.len() >= 4);
+        let path = |i: usize| place.dir.path().join(format!("本.part{}.rar", i + 1));
+        for (i, v) in volumes.iter().enumerate() {
+            fs::write(path(i), v).unwrap();
+        }
+        let open = |i| open_source(&path(i), &place.options());
+        let book = open(0).unwrap();
+        assert_eq!(widths(&*book), (1..=6).map(Some).collect::<Vec<_>>());
+        for (i, (_, bytes)) in pages.iter().enumerate() {
+            assert!(read(&*book, i).unwrap() == *bytes, "page {i}, solid: {solid}");
+        }
+        assert!(matches!(open(1).err(), Some(Error::NotABook)));
+        drop(book);
+
+        fs::remove_file(path(2)).unwrap();
+        let e = open(0).err().expect("a volume is missing").to_string();
+        println!("{e}");
+    }
+}

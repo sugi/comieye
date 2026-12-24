@@ -1,6 +1,11 @@
 [workspace]
 members = ["crates/core", "crates/comieye", "testbooks"]
 resolver = "3"
+exclude = ["vendor"]
+
+# See vendor/unrar/README.md.
+[patch.crates-io]
+unrar = { path = "vendor/unrar" }
 
 [workspace.package]
 version = "0.1.0"

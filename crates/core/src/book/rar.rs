@@ -53,6 +53,20 @@ pub fn open(path: &Path, options: &OpenOptions) -> Result<Arc<dyn PageSource>> {
 
 struct Rar(PathBuf);
 
+type AtFile = unrar::OpenArchive<unrar::Process, unrar::CursorBeforeFile>;
+
+/// The next file as the list counts them. When a file that spans volumes was skipped, UnRAR shows the rest of it
+/// as another file at the start of the next volume.
+fn next_file(mut archive: unrar::OpenArchive<unrar::Process, unrar::CursorBeforeHeader>) -> Result<AtFile> {
+    loop {
+        let file = archive.read_header()?.ok_or_else(ended)?;
+        if !file.entry().is_split_before() {
+            return Ok(file);
+        }
+        archive = file.skip()?;
+    }
+}
+
 impl Archive for Rar {
     fn read<T>(
         &self,
@@ -64,9 +78,9 @@ impl Archive for Rar {
             cancel.check()?;
             let mut archive = unrar::Archive::new(&self.0).open_for_processing()?;
             for _ in 0..entry {
-                archive = archive.read_header()?.ok_or_else(ended)?.skip()?;
+                archive = next_file(archive)?.skip()?;
             }
-            let file = archive.read_header()?.ok_or_else(ended)?;
+            let file = next_file(archive)?;
             if file.entry().unpacked_size > MAX_PAGE_BYTES {
                 return Err(Error::TooLarge("page file"));
             }
@@ -86,7 +100,7 @@ impl Archive for Rar {
             let bytes;
             (bytes, archive) = unrar(move || {
                 cancel.check()?;
-                let file = archive.read_header()?.ok_or_else(ended)?;
+                let file = next_file(archive)?;
                 if page.is_none() {
                     return Ok((None, file.skip()?));
                 }
