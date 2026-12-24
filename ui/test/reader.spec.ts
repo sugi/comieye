@@ -359,3 +359,30 @@ test("the program ends when its parent is killed", async ({}, info) => {
   }
   await expect.poll(() => isRunning(pid), { timeout: 5000 }).toBe(false);
 });
+
+test("full screen is switched with the button and F11, and ends before the reader does", async ({ read, page }) => {
+  const r = await read("jpeg-grey.zip"), isFull = () => page.evaluate(() => !!document.fullscreenElement);
+  await r.expectPages(0);
+  expect(await isFull()).toBe(false);
+  const button = page.getByRole("button", { name: "Full screen" });
+  await page.mouse.move(300, 300);
+  await page.mouse.move(310, 300);
+  await button.click();
+  await expect.poll(isFull).toBe(true);
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("F11");
+  await expect.poll(isFull).toBe(false);
+  await page.keyboard.press("F11");
+  await expect.poll(isFull).toBe(true);
+  await page.keyboard.press("PageDown");
+  await r.expectPages(1);
+  await page.keyboard.press("Escape");
+  await expect.poll(isFull).toBe(false);
+  await r.expectPages(1);
+  await page.keyboard.press("F11");
+  await expect.poll(isFull).toBe(true);
+  await page.mouse.move(300, 320);
+  await page.getByRole("button", { name: "Library" }).click();
+  await expect(page.locator(".reader")).toHaveCount(0);
+  await expect.poll(isFull).toBe(false);
+});

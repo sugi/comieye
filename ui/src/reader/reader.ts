@@ -5,6 +5,7 @@ import { Decoder } from "./decoder.ts";
 import { Pace } from "./hold.ts";
 import { FrameReader } from "./frames.ts";
 import { Loader, type Ready } from "./loader.ts";
+import { isBrowserFullScreen, leaveFullScreen, toggleFullScreen } from "./full-screen.ts";
 import { isLoopback, Network } from "./network.ts";
 import { parts, type ReaderPart } from "./parts.ts";
 import { Retry } from "./retry.ts";
@@ -117,6 +118,7 @@ export class Reader {
     this.#loader.reset();
     this.#decoder.close();
     this.element.classList.remove("reader", "active");
+    leaveFullScreen();
   }
 
   /** A key is held down to turn pages. */
@@ -410,7 +412,11 @@ export class Reader {
       case "s": once(() => this.change({ spread: !spread })); break;
       case "x": once(() => this.change({ shift: !shift })); break;
       case "d": once(() => this.change({ rtl: !rtl })); break;
-      case "Escape": once(() => { location.hash = "#/"; }); break;
+      case "F11":
+        if (!document.fullscreenEnabled || isBrowserFullScreen()) return;
+        once(toggleFullScreen);
+        break;
+      case "Escape": once(() => { if (document.fullscreenElement) leaveFullScreen(); else location.hash = "#/"; }); break;
       default:
         if (e.repeat || !this.#toolbar.openPanel(letter)) return;
     }

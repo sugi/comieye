@@ -1,5 +1,6 @@
 import type { Fit } from "../api.ts";
 import { el } from "../dom.ts";
+import { isBrowserFullScreen, toggleFullScreen } from "./full-screen.ts";
 import type { Panel } from "./parts.ts";
 import type { Reader } from "./reader.ts";
 
@@ -21,6 +22,7 @@ export class Toolbar {
   #slider = el("input", { type: "range", min: "1", ariaLabel: "Page" });
   #fit: HTMLButtonElement;
   #flags: [HTMLButtonElement, () => boolean][];
+  #full = button("Full screen", "F11", () => toggleFullScreen());
   #timer = 0;
   #pinned = false;
   #panels = new Map<string, HTMLButtonElement>();
@@ -36,8 +38,10 @@ export class Toolbar {
     this.#slider.addEventListener("input", () => this.#showCount(+this.#slider.value));
     this.#slider.addEventListener("change", () => { reader.goTo(+this.#slider.value - 1); this.#slider.blur(); });
     this.element = el("div", { className: "toolbar" },
-      el("div", { className: "bar top" }, button("Library", "Esc", () => { location.hash = "#/"; }), this.#title, this.#fit, ...this.#flags.map((f) => f[0])),
+      el("div", { className: "bar top" }, button("Library", "Esc", () => { location.hash = "#/"; }), this.#title, this.#fit, this.#full, ...this.#flags.map((f) => f[0])),
       el("div", { className: "bar bottom" }, this.#slider, this.#count));
+    document.addEventListener("fullscreenchange", () => this.update(), { signal: ended });
+    matchMedia("(display-mode: fullscreen)").addEventListener("change", () => this.update(), { signal: ended });
     let last = "";
     addEventListener("mousemove", (e) => {
       const at = `${e.screenX},${e.screenY}`;
@@ -103,6 +107,9 @@ export class Toolbar {
     this.#slider.dir = settings.rtl ? "rtl" : "ltr";
     this.#showCount(page + 1);
     this.#fit.textContent = FIT_NAMES[settings.fit];
+    // An iPhone cannot do it.
+    this.#full.hidden = !document.fullscreenEnabled || isBrowserFullScreen();
+    this.#full.ariaPressed = String(!!document.fullscreenElement);
     for (const [b, on] of this.#flags) b.ariaPressed = String(on());
   }
 }

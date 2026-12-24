@@ -22,5 +22,6 @@ Points for the owner: [review.md](review.md).
 | M2 speed check of the merged work | passed. Done together with M3, because P13 was ready before the screen was |
 | Final review by two agents | done, all findings fixed or on the review list |
 | M3 acceptance | passed, except the rows that need the owner. See [evidence/m3](plans/evidence/m3/README.md) |
+| Window by default, full screen only while reading | merged. Asked for by the owner after M3 |
 
 Next action: the owner goes through the checklist at the top of [review.md](review.md). Start with `./trial.sh`.

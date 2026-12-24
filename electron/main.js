@@ -39,18 +39,13 @@ app.whenReady().then(async () => {
   if (error) return fail(error);
   session.defaultSession.setPermissionRequestHandler((_, permission, done) => done(permission === "fullscreen"));
   await session.defaultSession.cookies.set({ url, name: "comieye", value: token, httpOnly: true, sameSite: "strict" });
-  const w = new BrowserWindow({ width: 1280, height: 800, fullscreen: true, backgroundColor: "#000", autoHideMenuBar: true });
+  const w = new BrowserWindow({ width: 1280, height: 800, fullscreen: app.commandLine.hasSwitch("fullscreen"), backgroundColor: "#000", autoHideMenuBar: true });
   w.removeMenu();
   // The reader stores its position when it is hidden. A page that is closed at once often loses that request.
   w.once("close", (e) => {
     e.preventDefault();
     w.hide();
     setTimeout(() => w.destroy(), 500);
-  });
-  w.webContents.on("before-input-event", (e, input) => {
-    if (input.type !== "keyDown" || input.key !== "F11") return;
-    e.preventDefault();
-    w.setFullScreen(!w.isFullScreen());
   });
   await w.loadURL(url);
 });

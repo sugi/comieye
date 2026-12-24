@@ -148,3 +148,5 @@ Nobody but you can do these. Start with `./trial.sh`, which uses generated books
 | After a failed request the reader tries again after 0.5 s, then waits twice as long each time. A tap tries at once | A forgotten tab does not keep `comieye serve` running | `ui/src/reader/retry.ts` |
 | Changing the window size keeps the place within a tall page. Changing the fit mode starts at its top | The design does not say | `#keepPlace` in `ui/src/reader/reader.ts` |
 | One expected result in a browser test was changed: after `s` and `x` on page 5, the pair must contain page 5 | The old value had fixed the wrong behaviour. The design says that switching modes keeps the page on screen | "spreads pair pages" in `ui/test/reader.spec.ts` |
+| Full screen belongs to the reader. Going back to the library returns to the window, and F11 does nothing in the library of the desktop window | The owner wants a window by default and full screen in the reader | `leaveFullScreen` in `ui/src/reader/reader.ts` |
+| The speed checks still run in full screen, with the option `--fullscreen` | The results stay comparable with the recorded ones | `bench/run.js`, `electron/main.js` |
