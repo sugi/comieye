@@ -44,16 +44,32 @@ jobs:
     if: github.ref_type == 'tag'
     needs: packages
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Holds the signing key, and gives it only to tags. The job that builds never sees it.
+    environment: release
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Fetch the packages of this run
         run: gh run download "$GITHUB_RUN_ID" --name packages --dir packages
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+      - name: Sign the index for apt
+        run: |
+          command -v apt-ftparchive || { sudo apt-get update && sudo apt-get install -y apt-utils; }
+          contrib/package/apt-index.sh packages
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
       - name: Publish the release
-        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --title "comieye ${GITHUB_REF_NAME#v}" packages/*
+        # apt and the links in the README follow the latest release. A tag such as v0.2.0-rc1 must not become that.
+        run: |
+          kind=--latest
+          case "$GITHUB_REF_NAME" in *-*) kind=--prerelease ;; esac
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes "$kind" --title "comieye ${GITHUB_REF_NAME#v}" packages/*
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
