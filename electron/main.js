@@ -8,23 +8,29 @@ const args = process.argv.slice(1).filter((a) => !a.startsWith("--")).slice(app.
 
 // The program ends when this pipe closes, which happens even if this process is killed.
 const child = spawn(program, ["app", ...args], { stdio: ["pipe", "pipe", "inherit"] });
-let quitting = false;
+let quitting = false, origin = "";
 
-function fail(message) {
+async function fail(message) {
   if (quitting) return;
   quitting = true;
+  // Before that, the message would only go to the terminal.
+  await app.whenReady();
   dialog.showErrorBox("comieye", message);
   app.quit();
 }
 
 child.on("error", (e) => fail(`Cannot start ${program}\n${e.message}`));
-child.on("exit", () => fail("comieye ended unexpectedly."));
-const address = new Promise((ok) => createInterface({ input: child.stdout }).once("line", (l) => ok(JSON.parse(l))));
+// Not on "exit", which can come before the line that says why.
+child.on("close", async () => { if (!(await reported)) fail("comieye ended unexpectedly."); });
+const lines = createInterface({ input: child.stdout });
+const address = new Promise((ok) => lines.once("line", (l) => { origin = new URL(JSON.parse(l).url ?? "none:").origin; ok(JSON.parse(l)); }));
+/** Whether comieye has told its own reason. */
+const reported = Promise.race([address.then((a) => Boolean(a.error)), new Promise((ok) => lines.once("close", () => ok(false)))]);
 
 app.on("web-contents-created", (_, contents) => {
   contents.setWindowOpenHandler(() => ({ action: "deny" }));
-  contents.on("will-navigate", async (e) => {
-    if (new URL(e.url).origin !== new URL((await address).url).origin) e.preventDefault();
+  contents.on("will-navigate", (e) => {
+    if (new URL(e.url).origin !== origin) e.preventDefault();
   });
 });
 

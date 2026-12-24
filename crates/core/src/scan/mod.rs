@@ -2,6 +2,7 @@
 
 mod analyze;
 mod estimate;
+mod moves;
 mod walk;
 
 use std::{
@@ -14,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 pub use analyze::{Analysis, analyze, normalize, sort_key};
 pub use estimate::{Estimate, estimate};
+pub(crate) use moves::moved_to;
 pub use walk::{examine, is_archive_extension};
 
 use crate::{
@@ -57,11 +59,14 @@ struct Known {
 
 struct Job {
     path: PathBuf,
-    root_id: i64,
+    /// `None` for a book outside the library.
+    root_id: Option<i64>,
     folder: String,
     stamp: Stamp,
     /// The row to update, or `None` for a new book.
     id: Option<i64>,
+    /// The size that the file of this row had before another one took its place.
+    replaced: Option<i64>,
 }
 
 /// `progress` gets the number of analysed books and how many there are to analyse.
@@ -80,6 +85,8 @@ pub fn scan(
     let mut adopted = Vec::new();
     // Books that were in the library but are not at their place any more, now or since an earlier scan.
     let mut gone: HashMap<String, Known> = HashMap::new();
+    // Books of folders that are not mounted or not in the settings any more. They may have moved to another folder.
+    let mut absent: Vec<(String, Known)> = Vec::new();
 
     for (root, root_id) in roots.iter().zip(root_ids) {
         let walked = walk::walk(root, cancel)?;
@@ -87,6 +94,7 @@ pub fn scan(
         // The folder of a disk that is not mounted often exists and is empty.
         if !walked.readable || (walked.is_empty && here.values().any(|k| !k.missing)) {
             sum.unreadable.push(root.display().to_string());
+            absent.extend(here);
             continue;
         }
         sum.skipped += walked.skipped;
@@ -97,9 +105,10 @@ pub fn scan(
                 jobs.push(Job {
                     folder: folder_of(root, &f.path),
                     path: f.path,
-                    root_id,
+                    root_id: Some(root_id),
                     stamp: f.stamp,
                     id: None,
+                    replaced: None,
                 });
                 continue;
             };
@@ -107,9 +116,10 @@ pub fn scan(
                 jobs.push(Job {
                     folder: folder_of(root, &f.path),
                     path: f.path,
-                    root_id,
+                    root_id: Some(root_id),
                     stamp: f.stamp,
                     id: Some(k.id),
+                    replaced: (k.stamp != f.stamp).then_some(k.stamp.size),
                 });
             } else {
                 sum.unchanged += 1;
@@ -126,13 +136,17 @@ pub fn scan(
     }
     cancel.check()?;
 
-    let moves = find_moves(db, &gone, &mut jobs, cancel)?;
+    absent.extend(known.into_iter().filter(|(_, k)| k.root_id.is_none()));
+    absent.retain(|(path, _)| !Path::new(path).exists());
+    let old = gone.values().chain(absent.iter().map(|(_, k)| k));
+    let old = old.map(|k| moves::Old { id: k.id, size: k.stamp.size }).collect();
+    let moves = moves::find(db, old, &mut jobs, cancel)?;
     let moved: HashSet<i64> = moves.iter().map(|(id, _)| *id).collect();
     let missing: Vec<i64> =
         gone.values().filter(|k| !k.missing && !moved.contains(&k.id)).map(|k| k.id).collect();
     (sum.moved, sum.missing, sum.returned) = (moves.len(), missing.len(), returned.len());
     if !(moves.is_empty() && missing.is_empty() && returned.is_empty() && adopted.is_empty()) {
-        db.write(|c| {
+        sum.missing += db.write(|c| {
             let time = now();
             for id in &missing {
                 c.prepare_cached("UPDATE books SET missing_since = ?2 WHERE id = ?1")?
@@ -145,10 +159,7 @@ pub fn scan(
                 c.prepare_cached("UPDATE books SET root_id = ?2, folder = ?3 WHERE id = ?1")?
                     .execute(params![id, root_id, folder])?;
             }
-            for (id, j) in &moves {
-                store_move(c, *id, j)?;
-            }
-            Ok(())
+            moves::store(c, &moves)
         })?;
     }
     analyze_all(db, jobs, options, cancel, &mut sum, progress)?;
@@ -187,69 +198,6 @@ fn read_known(c: &Connection) -> Result<HashMap<String, Known>> {
 fn folder_of(root: &Path, path: &Path) -> String {
     let folder = path.strip_prefix(root).ok().and_then(Path::parent);
     folder.map_or(String::new(), |f| f.to_string_lossy().into_owned())
-}
-
-/// Takes the jobs out of `jobs` whose file is a book that is gone from its old place. Size and content must
-/// match exactly one gone book, and only one new file may match it.
-fn find_moves(
-    db: &Db,
-    gone: &HashMap<String, Known>,
-    jobs: &mut Vec<Job>,
-    cancel: &Cancel,
-) -> Result<Vec<(i64, Job)>> {
-    if gone.is_empty() || jobs.iter().all(|j| j.id.is_some()) {
-        return Ok(vec![]);
-    }
-    let sizes: HashSet<i64> = gone.values().map(|k| k.stamp.size).collect();
-    let mut old: HashMap<Vec<u8>, Vec<i64>> = HashMap::new();
-    db.with(|c| {
-        let mut q = c.prepare("SELECT hash FROM books WHERE id = ?1 AND hash IS NOT NULL")?;
-        for k in gone.values() {
-            for hash in q.query_map([k.id], |r| r.get::<_, Vec<u8>>(0))? {
-                old.entry(hash?).or_default().push(k.id);
-            }
-        }
-        Ok(())
-    })?;
-    let mut new: HashMap<Vec<u8>, Vec<usize>> = HashMap::new();
-    for (i, j) in jobs.iter().enumerate() {
-        if j.id.is_none() && sizes.contains(&j.stamp.size) {
-            cancel.check()?;
-            if let Ok(hash) = analyze::hash(&j.path, j.stamp.size) {
-                new.entry(hash).or_default().push(i);
-            }
-        }
-    }
-    let mut pairs: Vec<(usize, i64)> = new
-        .into_iter()
-        .filter_map(|(hash, files)| match (&files[..], old.get(&hash).map(Vec::as_slice)) {
-            ([file], Some([id])) => Some((*file, *id)),
-            _ => None,
-        })
-        .collect();
-    pairs.sort_by_key(|p| std::cmp::Reverse(p.0));
-    Ok(pairs.into_iter().map(|(i, id)| (id, jobs.swap_remove(i))).collect())
-}
-
-/// The file time can differ after a copy, so derived rows get the new one instead of being made again.
-fn store_move(c: &Connection, id: i64, j: &Job) -> Result<()> {
-    let old: i64 = c.query_row("SELECT mtime FROM books WHERE id = ?1", [id], |r| r.get(0))?;
-    let name = j.path.file_name().unwrap_or_default().to_string_lossy();
-    let info: (String, String, String, String) =
-        c.query_row("SELECT title, series, author, tags FROM books WHERE id = ?1", [id], |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
-        })?;
-    let text = analyze::search_text(&j.folder, &name, [&info.0, &info.1, &info.2, &info.3]);
-    c.execute(
-        "UPDATE books SET root_id = ?2, path = ?3, folder = ?4, name = ?5, sort_key = ?6, search_text = ?7,
-         mtime = ?8, missing_since = NULL WHERE id = ?1",
-        params![id, j.root_id, j.path.to_str(), j.folder, name, sort_key(&name), text, j.stamp.mtime],
-    )?;
-    for table in ["page_info", "levels"] {
-        let sql = format!("UPDATE {table} SET mtime = ?2 WHERE book_id = ?1 AND mtime = ?3");
-        c.execute(&sql, [id, j.stamp.mtime, old])?;
-    }
-    Ok(())
 }
 
 fn analyze_all(
@@ -311,7 +259,7 @@ fn store(c: &Connection, j: &Job, a: &Analysis, added_at: i64) -> Result<()> {
         text,
         a.status(),
         a.error,
-        ANALYZER,
+        if a.try_again { 0 } else { ANALYZER },
         added_at,
     ])?;
     Ok(())

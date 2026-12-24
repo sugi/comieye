@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, isRunning, program, startProgram, test, testBook, type Started } from "./app.ts";
 
@@ -146,4 +146,27 @@ test("the estimate stores nothing", async ({}, info) => {
   expect(scan(info.outputDir, "--print-estimate", root)).toContain("5 books found");
   expect(existsSync(join(info.outputDir, "library.db"))).toBe(false);
   expect(readFileSync(join(info.outputDir, "settings.toml"), "utf8")).toContain("roots");
+});
+
+test("a folder that is added to the settings is scanned and watched without a restart", async ({}, info) => {
+  const dir = info.outputDir, s = await startProgram([], dir);
+  try {
+    expect((await call(s, "/scan")).body.running).toBe(false);
+    const root = library(dir, 2);
+    await expect.poll(() => rows(dir).length, { timeout: 20_000 }).toBe(2);
+    copyFileSync(testBook("png.zip"), join(root, "later.zip"));
+    await expect.poll(() => rows(dir).length, { timeout: 8_000 }).toBe(3);
+  } finally {
+    s.process.kill("SIGKILL");
+  }
+});
+
+test("unpacked books are deleted when the program is told to end", async ({}, info) => {
+  const dir = info.outputDir, s = await startProgram([testBook("solid.7z")], dir);
+  await call(s, "/books/1/open", { method: "POST" });
+  const unpacked = () => { try { return readdirSync(join(dir, "cache/unpacked")).length; } catch { return 0; } };
+  expect(unpacked()).toBe(1);
+  s.process.kill("SIGTERM");
+  await expect.poll(() => s.process.exitCode).toBe(130);
+  expect(unpacked()).toBe(0);
 });

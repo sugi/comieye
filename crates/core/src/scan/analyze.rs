@@ -24,6 +24,8 @@ pub struct Analysis {
     pub hash: Option<Vec<u8>>,
     pub error: Option<String>,
     not_a_book: bool,
+    /// The disk failed or the program is not complete, so the next scan reads the book again.
+    pub try_again: bool,
 }
 
 impl Analysis {
@@ -46,6 +48,8 @@ pub fn analyze(path: &Path, stamp: Stamp, options: &OpenOptions) -> Analysis {
         }
         Err(e) => {
             a.not_a_book = matches!(e, Error::NotABook);
+            a.try_again =
+                matches!(&e, Error::Io(e) if e.raw_os_error().is_some()) || matches!(e, Error::Incomplete(_));
             a.error = Some(e.to_string());
         }
     }

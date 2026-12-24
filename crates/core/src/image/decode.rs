@@ -40,6 +40,11 @@ fn jpeg(bytes: &[u8]) -> Result<Pixels> {
     let limits = DecoderOptions::default().set_max_width(65535).set_max_height(65535);
     let mut d = zune_jpeg::JpegDecoder::new_with_options(Cursor::new(bytes), limits);
     d.decode_headers().map_err(|e| Error::Broken(format!("{e:?}")))?;
+    let (w, h) = d.dimensions().map_or((w, h), |(w, h)| (w as u32, h as u32));
+    // A damaged file can name two sizes, and the check above has seen only one of them.
+    if w as u64 * h as u64 > MAX_PIXELS {
+        return Err(Error::TooLarge("page"));
+    }
     let grey = d.input_colorspace() == Some(ColorSpace::Luma);
     d.set_options(limits.jpeg_set_out_colorspace(if grey { ColorSpace::Luma } else { ColorSpace::RGB }));
     let data = d.decode().map_err(|e| Error::Broken(format!("{e:?}")))?;
@@ -87,4 +92,23 @@ fn without_alpha(w: u32, h: u32, samples: usize, data: Vec<u8>) -> Pixels {
         .flat_map(|p| p[..channels].iter().map(move |&v| blend(v, p[channels])))
         .collect();
     Pixels { w, h, channels, data }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_jpeg_with_a_huge_size_and_a_small_one_is_refused() {
+        let frame = |side: u16| {
+            let [a, b] = side.to_be_bytes();
+            vec![0xff, 0xc0, 0, 11, 8, a, b, a, b, 1, 1, 0x11, 0]
+        };
+        let mut file = vec![0xff, 0xd8];
+        file.extend(frame(65_000));
+        file.extend(frame(16));
+        file.extend([0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0, 0, 0xff, 0xd9]);
+        let e = decode(&file).err().unwrap();
+        assert!(matches!(e, Error::TooLarge(_)), "{e}");
+    }
 }

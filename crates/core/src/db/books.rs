@@ -58,7 +58,7 @@ impl Db {
         })
     }
 
-    /// Id of a book opened by path. A book outside the library is added without a root.
+    /// Id of a book opened by path. A book that was renamed since the last scan keeps its row. One outside the library is added without a root.
     pub fn book_at(&self, path: &std::path::Path) -> Result<i64> {
         let path = path.canonicalize()?;
         let found = scan::examine(&path)?;
@@ -67,6 +67,9 @@ impl Db {
         self.write(|c| {
             let known = c.query_row("SELECT id FROM books WHERE path = ?1", [text], |r| r.get(0)).optional()?;
             if let Some(id) = known {
+                return Ok(id);
+            }
+            if let Some(id) = scan::moved_to(c, &path, found)? {
                 return Ok(id);
             }
             c.execute(

@@ -1,0 +1,49 @@
+# comieye
+
+A comic reader and library for one person. It reads ZIP, RAR, 7z, PDF and folders of images, on the Linux desktop and in web browsers.
+
+## Try it
+
+```sh
+./trial.sh          # a window with generated books
+./trial.sh serve    # the same books in a web browser on this computer
+```
+
+Your own books, settings and trash are not touched. Everything stays in `testbooks/out/trial`.
+
+## Use it
+
+1. Write the folders of your books into `~/.config/comieye/settings.toml`:
+
+   ```toml
+   [library]
+   roots = ["/path/to/your/books"]
+   ```
+
+2. See how long the first import takes: `./run.sh scan --print-estimate /path/to/your/books`. This stores nothing.
+3. Start the window with `./run.sh`, or open one book with `./run.sh BOOK`.
+
+For a phone or tablet, see [docs/web.md](docs/web.md). All settings with their default values are in
+[the design](docs/superpowers/specs/2026-12-24-comieye-design.md#brightness).
+
+## Keys in the reader
+
+| Key | Action |
+|---|---|
+| Space, Shift+Space | next or previous part of the page, then turn. Hold to turn quickly |
+| ← → | turn in the reading direction |
+| Page Up, Page Down, Home, End | previous, next, first, last page |
+| ↑ ↓, mouse wheel | scroll |
+| `f` | next fit mode |
+| `u` | allow enlarging |
+| `s`, `x` | spread on or off, shift the pairing by one page |
+| `d` | reading direction |
+| `b`, `o` | brightness, other settings of this book |
+| F11 | full screen |
+| Esc | back to the library |
+
+## Work on it
+
+- `./check.sh` runs all checks except speed. `bench/run --help` explains the speed checks.
+- [Design](docs/superpowers/specs/2026-12-24-comieye-design.md), [plan](docs/plans/2026-12-24-comieye.md),
+  [progress](docs/progress.md), [points for the owner](docs/review.md)

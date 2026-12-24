@@ -9,7 +9,7 @@ use comieye_core::{
     settings::Settings,
 };
 
-use crate::{correction::Correction, scan};
+use crate::{correction::Correction, jobs, scan};
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -33,6 +33,7 @@ fn size(s: &str) -> Result<(u32, u32), String> {
 }
 
 pub fn run(args: Args) -> Result<()> {
+    jobs::end_on_signals();
     let Args { page, size: (w, h), fit, upscale, .. } = args;
     let index = page.checked_sub(1).context("pages start at 1")?;
     let book = Book::open(&args.book, &scan::options(&Places::from_env()))?;

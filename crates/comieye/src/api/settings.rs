@@ -30,7 +30,7 @@ pub struct Applied {
 pub fn applied(s: &Shared, id: i64) -> ApiResult<Applied> {
     row(&s.db, id)?;
     let own = s.db.overrides(id)?;
-    Ok(Applied { settings: s.settings.for_book(&own)?, own })
+    Ok(Applied { settings: s.settings.for_stored(&own)?, own })
 }
 
 async fn read(State(s): State<Shared>, Path(id): Path<i64>) -> ApiResult<Json<Applied>> {
