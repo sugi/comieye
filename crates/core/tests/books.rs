@@ -40,6 +40,8 @@ fn page_number(px: &Pixels, x: u32, w: u32) -> Option<usize> {
 
 const VIEW: View = View { w: 1600, h: 800, fit: Fit::Both, allow_upscale: false };
 
+type Shown = (Vec<(usize, Option<String>)>, Pixels);
+
 fn show(book: &Book, unit: &[usize], view: View, rtl: bool) -> Result<Shown> {
     let sizes = book.wait_for_sizes(book.len(), &Cancel::default())?;
     let spec = RenderSpec { view, rtl, quality: 90 };
