@@ -1,4 +1,6 @@
+import { BookSettingsPart } from "./book-settings.ts";
 import type { Reader, ViewSettings } from "./reader.ts";
+import { SessionPart } from "./session.ts";
 
 export interface Panel {
   label: string;
@@ -19,4 +21,6 @@ export interface ReaderPart {
 
 /** One line per feature. */
 export const parts: ((reader: Reader) => ReaderPart)[] = [
+  (reader) => new SessionPart(reader),
+  (reader) => new BookSettingsPart(reader),
 ];

@@ -48,7 +48,7 @@ pub struct RecentBook {
     pub id: i64,
     pub title: String,
     pub page: usize,
-    /// 0 when not known, for a book outside the library.
+    /// 0 when not known. The scan did not see a book outside the library, and stored page sizes have to do.
     pub pages: usize,
     pub read_at: i64,
     pub finished: u32,
@@ -130,10 +130,11 @@ impl Db {
     pub fn recent_books(&self, limit: usize) -> Result<Vec<RecentBook>> {
         let rows = self.with(|c| {
             let mut q = c.prepare_cached(
-                "SELECT b.id, p.page, b.pages, s.read_at, s.finished FROM books b
+                "SELECT b.id, p.page, COALESCE(NULLIF(b.pages, 0), json_array_length(i.sizes), 0), s.read_at, s.finished
+                 FROM books b
                  JOIN (SELECT book_id, MAX(updated_at) AS read_at, SUM(finished) AS finished
                        FROM sessions GROUP BY book_id) s ON s.book_id = b.id
-                 JOIN positions p ON p.book_id = b.id
+                 JOIN positions p ON p.book_id = b.id LEFT JOIN page_info i ON i.book_id = b.id
                  WHERE b.missing_since IS NULL ORDER BY s.read_at DESC LIMIT ?1",
             )?;
             let book = |r: &Row| {

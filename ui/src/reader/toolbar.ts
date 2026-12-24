@@ -3,7 +3,7 @@ import { el } from "../dom.ts";
 import type { Panel } from "./parts.ts";
 import type { Reader } from "./reader.ts";
 
-const FIT_NAMES: Record<Fit, string> = { both: "Whole page", width: "Fit width", height: "Fit height", original: "Original size" };
+export const FIT_NAMES: Record<Fit, string> = { both: "Whole page", width: "Fit width", height: "Fit height", original: "Original size" };
 const HIDE_MS = 2000;
 
 function button(label: string, key: string, act: () => void) {
@@ -50,6 +50,8 @@ export class Toolbar {
   addPanel({ label, key, element }: Panel) {
     element.classList.add("panel");
     element.hidden = true;
+    // The reader turns pages with the wheel.
+    element.addEventListener("wheel", (e) => e.stopPropagation());
     const b = button(label, key.toUpperCase(), () => {
       const open = element.hidden;
       for (const p of this.element.querySelectorAll<HTMLElement>(".panel")) p.hidden = true;
