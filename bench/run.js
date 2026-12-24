@@ -23,6 +23,8 @@ Options:
   --book FILE       default testbooks/out/bench/standard.zip. large.zip has 2400x3467 pages
   --view NAME       landscape (3840x2160) or portrait (2160x3840). Headless only. Default landscape
   --spread          two-page spreads
+  --fit MODE        both, width, height or original. Default: as in the settings
+  --enlarge         enlarge pages that are smaller than the window
   --runs N          default 5. The median is reported with the range
   --electron        real full-screen window on the desktop, instead of headless Chromium
   --server CMD      start this instead of comieye. It gets the book as its last argument and prints a URL
@@ -36,12 +38,13 @@ const { values: o, positionals: [kase] } = parseArgs({
   options: {
     help: { type: "boolean" }, book: { type: "string", default: "testbooks/out/bench/standard.zip" },
     view: { type: "string", default: "landscape" }, spread: { type: "boolean", default: false },
+    fit: { type: "string" }, enlarge: { type: "boolean", default: false },
     runs: { type: "string", default: "5" }, electron: { type: "boolean", default: false },
     server: { type: "string" }, label: { type: "string", default: "" },
     out: { type: "string", default: "bench/out/results.jsonl" },
   },
 });
-if (o.help || !CASES[kase] || !VIEWS[o.view]) {
+if (o.help || !CASES[kase] || !VIEWS[o.view] || !["both", "width", "height", "original"].includes(o.fit ?? "both")) {
   console.log(HELP);
   process.exit(o.help ? 0 : 2);
 }
@@ -104,7 +107,7 @@ async function launch(temp) {
   };
   let page;
   try {
-    const query = o.spread ? "spread=1" : "";
+    const query = String(new URLSearchParams({ ...(o.spread && { spread: 1 }), ...(o.fit && { fit: o.fit }), ...(o.enlarge && { enlarge: 1 }) }));
     if (o.electron) {
       env.XDG_RUNTIME_DIR ??= "/run/user/1000";
       const e = start("electron/node_modules/electron/dist/electron",
@@ -133,7 +136,7 @@ async function launch(temp) {
       await page.send("Page.navigate", { url: target.href });
     }
     const roots = children.map((c) => c.pid);
-    const result = { case: kase, label: o.label, book: o.book, spread: o.spread,
+    const result = { case: kase, label: o.label, book: o.book, spread: o.spread, ...(o.fit && { fit: o.fit }), ...(o.enlarge && { enlarge: true }),
       view: await page.evaluate("Math.round(innerWidth*devicePixelRatio)+'x'+Math.round(innerHeight*devicePixelRatio)"),
       host: o.electron ? "electron" : "headless" };
     const wait = async (what, expression, ms = 60000) => {

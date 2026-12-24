@@ -9,8 +9,10 @@ export interface LoaderOptions {
   decode(image: Uint8Array): Promise<ImageBitmap | null>;
   /** Called when a unit becomes ready, and with an error when the one at the reading position cannot be loaded. */
   changed(error?: Error): void;
-  /** Units decoded ahead of the one on screen. */
+  /** Units loaded ahead of the one on screen. */
   ahead: number;
+  /** Limit in bytes for decoded units that wait to be shown. The next one is decoded in any case. */
+  decoded: number;
   /** Limit in bytes for prepared pages that are kept for going back. */
   keep: number;
   /** An unread stream is closed after this time, in ms. */
@@ -109,14 +111,24 @@ export class Loader {
     return list.filter((u) => u >= 0 && u < this.#count);
   }
 
+  /** The wanted units that fit into the limit for decoded ones. */
+  #decodable() {
+    let bytes = 0;
+    return this.#window().filter((u, i) => {
+      const { w, h } = this.#frames.get(u)?.header ?? { w: 0, h: 0 };
+      if (u !== this.#taken) bytes += w * h * 4;
+      return i < 2 || bytes <= this.#o.decoded;
+    });
+  }
+
   #update() {
-    const wanted = this.#window();
+    const wanted = this.#window(), decodable = this.#decodable();
     for (const [unit, r] of this.#ready) {
-      if (wanted.includes(unit)) continue;
+      if (decodable.includes(unit)) continue;
       r.bitmap?.close();
       this.#ready.delete(unit);
     }
-    for (const u of wanted) this.#decode(u);
+    for (const u of decodable) this.#decode(u);
     this.#trim(wanted);
 
     const missing = wanted.find((u) => !this.#frames.has(u));
@@ -141,7 +153,7 @@ export class Loader {
     void done.then((bitmap) => {
       if (version !== this.#version) return bitmap?.close();
       this.#decoding.delete(unit);
-      if (!this.#window().includes(unit)) return bitmap?.close();
+      if (!this.#decodable().includes(unit)) return bitmap?.close();
       this.#ready.set(unit, { header: f.header, bitmap });
       this.#o.changed();
     });

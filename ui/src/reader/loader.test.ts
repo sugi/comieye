@@ -4,8 +4,8 @@ import { Loader } from "./loader.ts";
 
 const settle = () => new Promise((ok) => setTimeout(ok, 5));
 
-function frame(unit: number, bytes: number) {
-  const header = new TextEncoder().encode(JSON.stringify({ unit, w: 1, h: 1, pages: [] }));
+function frame(unit: number, bytes: number, pixels = 1) {
+  const header = new TextEncoder().encode(JSON.stringify({ unit, w: pixels, h: 1, pages: [] }));
   const out = new Uint8Array(8 + header.length + bytes), v = new DataView(out.buffer);
   v.setUint32(0, header.length, true);
   out.set(header, 4);
@@ -14,7 +14,7 @@ function frame(unit: number, bytes: number) {
 }
 
 /** A server that sends units on request and remembers what it was asked for. It breaks off before the unit `broken`. */
-function setup({ count = 100, bytes = 10, keep = 1000, idle = 1000, broken = -1 } = {}) {
+function setup({ count = 100, bytes = 10, keep = 1000, idle = 1000, decoded = 1000, pixels = (_unit: number): number => 1, broken = -1 } = {}) {
   const measured: string[] = [];
   const network = {
     turned: () => { measured.push("turn"); },
@@ -24,7 +24,7 @@ function setup({ count = 100, bytes = 10, keep = 1000, idle = 1000, broken = -1 
   const opened: string[] = [], sent: number[] = [], closed: number[] = [], errors: string[] = [];
   let decodes = 0;
   const loader = new Loader({
-    ahead: 4, keep, idle, network,
+    ahead: 4, keep, decoded, idle, network,
     changed: (e) => { if (e) errors.push(e.message); },
     decode: async () => { decodes++; return { close() {} } as ImageBitmap; },
     open: async (unit, forward, signal) => {
@@ -36,7 +36,7 @@ function setup({ count = 100, bytes = 10, keep = 1000, idle = 1000, broken = -1 
           if (next < 0 || next >= count) return c.close();
           if (next === broken) return c.error(new Error("lost"));
           sent.push(next);
-          const f = frame(next, bytes);
+          const f = frame(next, bytes, pixels(next));
           c.enqueue(f.slice(0, 7));
           c.enqueue(f.slice(7));
           next += forward ? 1 : -1;
@@ -196,6 +196,54 @@ test("a unit is decoded once while it is shown, and again when it is shown later
 
 /** Units that are ready to be shown. */
 const ready = (loader: Loader) => Array.from({ length: 100 }, (_, i) => i).filter((u) => loader.has(u));
+
+test("decoded units stay within their limit, and later ones follow as the position moves", async () => {
+  // Each unit takes 400 bytes.
+  const s = setup({ decoded: 1300, pixels: () => 100 });
+  s.loader.move(10, true, s.count);
+  await settle();
+  assert.deepEqual(ready(s.loader), [10, 11, 12]);
+  assert.deepEqual(s.sent, [10, 11, 12, 13, 14]);
+  assert.ok(s.loader.isComplete);
+  // The unit on screen takes no room.
+  s.loader.take(10);
+  s.loader.move(10, true, s.count);
+  await settle();
+  assert.deepEqual(ready(s.loader), [11, 12, 13]);
+  s.loader.move(11, true, s.count);
+  await settle();
+  assert.deepEqual(ready(s.loader), [11, 12, 13]);
+  s.loader.move(11, false, s.count);
+  await settle();
+  assert.deepEqual(ready(s.loader), [9, 10, 11]);
+});
+
+test("the default limit has room for all units ahead that fill a window of 3840x2160", async () => {
+  const s = setup({ decoded: 256 * 2 ** 20 * 3 / 4, pixels: () => 3840 * 2160 });
+  s.loader.move(10, true, s.count);
+  await settle();
+  assert.deepEqual(ready(s.loader), [10, 11, 12, 13, 14]);
+});
+
+test("the next unit is decoded even when it alone is above the limit", async () => {
+  const s = setup({ decoded: 10, pixels: () => 100 });
+  for (const forward of [true, false]) {
+    s.loader.move(10, forward, s.count);
+    await settle();
+    assert.deepEqual(ready(s.loader), forward ? [10, 11] : [9, 10]);
+  }
+});
+
+test("a large unit takes the room of several small ones", async () => {
+  const s = setup({ decoded: 1000, pixels: (u) => (u === 12 ? 200 : 10) });
+  s.loader.move(10, true, s.count);
+  await settle();
+  assert.deepEqual(ready(s.loader), [10, 11, 12, 13, 14]);
+  const t = setup({ decoded: 700, pixels: (u) => (u === 12 ? 200 : 10) });
+  t.loader.move(10, true, t.count);
+  await settle();
+  assert.deepEqual(ready(t.loader), [10, 11]);
+});
 
 test("a failure is reported only when the unit at the position is missing, and the next move tries again", async () => {
   const s = setup({ broken: 3 });

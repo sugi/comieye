@@ -82,12 +82,14 @@ export class Reader {
         changed: () => this.#loader.restart(),
       });
     }
+    const prepared = reading.prepared_mb * 2 ** 20;
     this.#loader = new Loader({
       open: (unit, forward, signal) => stream(this.#streamPath(unit, forward, this.#network?.level), signal),
       decode: (image) => this.#decoder.decode(image),
       changed: (e) => (e ? this.#fail(e) : this.#showIfReady()),
       ahead: 4,
-      keep: 64 << 20,
+      keep: prepared / 4,
+      decoded: prepared * 3 / 4,
       idle: 10_000,
       ...(this.#network && { network: this.#network }),
     });
@@ -486,8 +488,11 @@ export function readerScreen(root: HTMLElement, id: number): () => void {
   send<Opened>("POST", `/books/${id}/open`).then((book) => {
     if (left) return;
     document.title = book.title;
-    // `bench/run --spread` asks for spreads in the address.
-    if (new URLSearchParams(location.search).has("spread")) book.settings.view.spread = true;
+    // The options of `bench/run` are in the address.
+    const asked = new URLSearchParams(location.search), { view } = book.settings;
+    if (asked.has("spread")) view.spread = true;
+    if (asked.has("fit")) view.fit = asked.get("fit") as Fit;
+    if (asked.has("enlarge")) view.allow_upscale = true;
     removeEventListener("keydown", escape);
     reader = new Reader(root, book);
   }).catch((e: Error) => {

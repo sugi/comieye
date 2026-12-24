@@ -11,7 +11,7 @@ export interface BookSettings {
     color_pages: boolean; gamma: number; brightness: number; contrast: number; saturation: number; sharpness: number;
   };
   view: { fit: Fit; allow_upscale: boolean; spread: boolean; direction: "rtl" | "ltr"; shift: boolean };
-  reading: { open_at: "resume" | "start"; pages_per_second: number };
+  reading: { open_at: "resume" | "start"; pages_per_second: number; prepared_mb: number };
 }
 /** `own` holds the values set for this book only, by name, such as `view.fit`. */
 export interface Applied { settings: BookSettings; own: Record<string, unknown> }

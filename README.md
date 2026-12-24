@@ -24,7 +24,8 @@ Your own books, settings and trash are not touched. Everything stays in `testboo
 3. Start the window with `./run.sh`, or open one book with `./run.sh BOOK`.
 
 For a phone or tablet, see [docs/web.md](docs/web.md). All settings with their default values are in
-[the design](docs/superpowers/specs/2026-12-24-comieye-design.md#brightness).
+[the design](docs/superpowers/specs/2026-12-24-comieye-design.md#brightness). One more is `prepared_mb = 256` under `[reading]`,
+the memory in MiB for pages that the reader keeps ready.
 
 ## Keys in the reader
 
