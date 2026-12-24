@@ -14,6 +14,8 @@ What the [design](design.md) left open, and what comieye cannot do.
 - **PDF images with an unusual colour profile** are drawn at about 20 pages per second, so a held key shows waits.
 - **Fit width with enlarging uses more than 1 GB** at 3840x2160 while a key is held: 1272 MB for 200 pages in one run.
   `prepared_mb = 128` lowers it to 1126 MB and makes turning slower.
+- **A scan of 100,000 unchanged books may take longer than the 10 s in the design.** At the speed measured on the
+  desktop (2026-12-24, state of the file cache not recorded), 100,000 would take about 14 s.
 - **`comieye serve` does not limit the number of open connections without a login.** Keep the port inside your home network.
 - **The trash does not follow `COMIEYE_DATA`.** Set `XDG_DATA_HOME` as well for trials.
 
