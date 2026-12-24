@@ -24,6 +24,8 @@ the memory in MiB for pages that the reader keeps ready.
 
 ## Keys in the reader
 
+These are the defaults. "Settings" in the library changes them.
+
 | Key | Action |
 |---|---|
 | Space, Shift+Space | next or previous part of the page, then turn. Hold to turn quickly |
@@ -34,7 +36,7 @@ the memory in MiB for pages that the reader keeps ready.
 | `u` | allow enlarging |
 | `s`, `x` | spread on or off, shift the pairing by one page |
 | `d` | reading direction |
-| `b`, `o` | brightness, other settings of this book |
+| `b`, `o` | image adjustments, other settings of this book |
 | F11 | full screen on or off while reading, also with the button in the toolbar |
 | Esc | end full screen, then back to the library |
 

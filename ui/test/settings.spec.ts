@@ -123,3 +123,62 @@ test("a browser gets no settings, and an empty library names the file", async ({
     rmSync(data, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
+
+test("keys of the reader are changed by pressing them, and go back to the defaults", async ({ startWith, signIn, page }) => {
+  const s = await startWith("", testBook("jpeg-grey.zip"));
+  await signIn(s);
+  await open(page, s);
+  const add = async (label: string, key: string) => {
+    await page.getByRole("button", { name: `Add a key: ${label}`, exact: true }).click();
+    await page.keyboard.press(key);
+  };
+  await add("Next page", "j");
+  await expect(state(page)).toHaveText("Saved");
+  // Neither leaves the screen nor presses the button again.
+  await add("Previous page", "Escape");
+  await expect(state(page)).toHaveText("Saved. Esc was taken from \u201cEnd full screen, then back to the library\u201d.");
+  await add("Last page", "Shift+Space");
+  await expect(state(page)).toContainText("Shift+Space was taken from");
+  await page.getByRole("button", { name: "Remove Page Down: Next page" }).click();
+  await expect.poll(() => file(s)).toContain('next_page = ["j"]');
+  expect(file(s)).toContain('previous_page = ["PageUp", "Escape"]');
+  expect(file(s)).toContain("library = []");
+
+  await page.goto(s.url);
+  const r = new ReaderPage(page);
+  await r.expectPages(0);
+  await page.mouse.move(300, 300);
+  await expect(page.getByRole("button", { name: "Library" })).toHaveAttribute("title", "Library");
+  await page.keyboard.press("j");
+  await r.expectPages(1);
+  await page.keyboard.press("PageDown");
+  await page.keyboard.press("j");
+  await r.expectPages(2);
+  await page.keyboard.press("Escape");
+  await r.expectPages(1);
+  await page.keyboard.press("Shift+Space");
+  await r.expectPages(8);
+
+  await open(page, s);
+  await page.getByRole("button", { name: "Reset End full screen, then back to the library" }).click();
+  await expect(state(page)).toContainText("Esc was taken from \u201cPrevious page\u201d");
+  await page.getByRole("button", { name: "Reset all keys" }).click();
+  await expect(page.getByRole("button", { name: "Reset all keys" })).toBeDisabled();
+  await expect.poll(() => file(s)).not.toContain("= [");
+});
+
+test("a click elsewhere ends the waiting for a key", async ({ startWith, signIn, page }) => {
+  const s = await startWith("");
+  await signIn(s);
+  await open(page, s);
+  const add = page.getByRole("button", { name: "Add a key: Spread" });
+  await add.click();
+  await expect(add).toHaveText("Press a key\u2026");
+  await page.getByRole("heading", { name: "Keys in the reader" }).click();
+  await expect(add).toHaveText("+");
+  await page.keyboard.press("q");
+  await add.click();
+  await page.keyboard.press("Control+Alt+q");
+  await expect(page.getByRole("button", { name: "Remove Ctrl+Alt+Q: Spread" })).toBeVisible();
+  expect(file(s)).toBe('[keys]\nspread = ["s", "Ctrl+Alt+q"]\n');
+});

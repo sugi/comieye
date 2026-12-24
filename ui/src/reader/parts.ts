@@ -1,17 +1,18 @@
 import { adjustPanel } from "./adjust-panel.ts";
 import { BookSettingsPart } from "./book-settings.ts";
+import type { Action } from "./keys.ts";
 import type { Reader, ViewSettings } from "./reader.ts";
 import { SessionPart } from "./session.ts";
 import { TouchPart } from "./touch.ts";
 
 export interface Panel {
   label: string;
-  /** Lower-case letter that opens the panel. */
-  key: string;
+  /** Its keys open the panel. */
+  action: Action;
   element: HTMLElement;
 }
 
-/** A feature that follows the reader, such as history or the brightness panel. */
+/** A feature that follows the reader, such as history or the image adjustments. */
 export interface ReaderPart {
   panel?: Panel;
   /** Pages were just put on screen. Must be quick, because it runs for each page of a held key. */

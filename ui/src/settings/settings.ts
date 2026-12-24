@@ -2,11 +2,14 @@ import { get, send, type BookSettings } from "../api.ts";
 import { el } from "../dom.ts";
 import { CONTROLS } from "../reader/adjust-panel.ts";
 import { ROWS } from "../reader/book-settings.ts";
+import type { Keys } from "../reader/keys.ts";
+import { keyRows } from "./keys.ts";
 
 interface Settings extends Omit<BookSettings, "view"> {
   view: Omit<BookSettings["view"], "shift">;
   library: { roots: string[]; allow_delete_from_web: boolean };
   web: { address: string; hosts: string[]; idle_exit_minutes: number };
+  keys: Keys;
   commands: { name: string; run: string[] }[];
 }
 interface InFile { file: string; settings: Settings; defaults: Settings }
@@ -75,7 +78,7 @@ const fromBook = (key: string, hint?: string): Row => {
 
 const SECTIONS: { title: string; text?: string; rows: Row[] }[] = [
   {
-    title: "Reading", text: "For all books that have no value of their own. Press O in the reader to set one book.", rows: [
+    title: "Reading", text: "For all books that have no value of their own. \u201cBook settings\u201d in the reader sets one book.", rows: [
       fromBook("view.fit"), fromBook("view.allow_upscale", "Make small pages as large as the window"), fromBook("view.spread"),
       fromBook("view.direction"), fromBook("reading.open_at"),
       { key: "reading.pages_per_second", label: "Speed of a held key", hint: "Pages per second", kind: number(1, 1000) },
@@ -83,7 +86,7 @@ const SECTIONS: { title: string; text?: string; rows: Row[] }[] = [
     ],
   },
   {
-    title: "Brightness", text: "For all books that have no value of their own. Press B in the reader to set one book and see the result.",
+    title: "Image adjustments", text: "For all books that have no value of their own. The same button in the reader sets one book and shows the result.",
     rows: CONTROLS.map(([name, label, range]) => ({ key: `enhance.${name}`, label, kind: range ? slider(range) : onOff })),
   },
   {
@@ -112,7 +115,7 @@ export function settingsScreen(root: HTMLElement): () => void {
   const ended = new AbortController(), { signal } = ended;
   /** Values that are not stored yet. `undefined` goes back to the default. */
   const waiting = new Map<string, unknown>();
-  let now: InFile, timer = 0, saving = Promise.resolve();
+  let now: InFile, timer = 0, notes = "", saving = Promise.resolve();
 
   const state = el("output", { className: "quiet" });
   const body = el("div", {});
@@ -135,6 +138,8 @@ export function settingsScreen(root: HTMLElement): () => void {
   async function save() {
     const values = [...waiting];
     waiting.clear();
+    const note = notes;
+    notes = "";
     let problem = "";
     for (const [key, value] of values) {
       try {
@@ -144,7 +149,7 @@ export function settingsScreen(root: HTMLElement): () => void {
       }
     }
     if (signal.aborted || !values.length) return;
-    tell(problem ? `Not saved: ${problem}` : "Saved", !!problem);
+    tell(problem ? `Not saved: ${problem}` : note ? `Saved. ${note}` : "Saved", !!problem);
     show();
   }
 
@@ -166,6 +171,19 @@ export function settingsScreen(root: HTMLElement): () => void {
       reset.style.visibility = isSame(value, valueIn(now.defaults, key)) ? "hidden" : "";
     };
     return { key, show, element: el("div", { className: "row" }, name, control.element, reset) };
+  });
+
+  const keys = keyRows({
+    keys: () => {
+      const all = { ...now.settings.keys };
+      for (const a of Object.keys(all) as (keyof Keys)[]) {
+        if (waiting.has(`keys.${a}`)) all[a] = (waiting.get(`keys.${a}`) as string[] | undefined) ?? now.defaults.keys[a];
+      }
+      return all;
+    },
+    defaults: () => now.defaults.keys,
+    change: (action, list) => change(`keys.${action}`, list),
+    note: (text) => { notes = `${notes} ${text}`.trim(); },
   });
 
   const folders = el("ul", { className: "roots" });
@@ -191,6 +209,7 @@ export function settingsScreen(root: HTMLElement): () => void {
   function show() {
     const { settings } = now;
     for (const r of rows) r.show();
+    keys.show();
     if (!waiting.has("library.roots")) {
       folders.replaceChildren(...settings.library.roots.map((f) => {
         const remove = el("button", { type: "button", ariaLabel: `Remove ${f}` }, "Remove");
@@ -209,6 +228,8 @@ export function settingsScreen(root: HTMLElement): () => void {
         text("Removing a folder only takes its books off the list. The files stay, and so does the history."), folders, form),
       ...SECTIONS.map((s) => el("section", {}, el("h2", {}, s.title), ...(s.text ? [text(s.text)] : []),
         ...rows.filter((r) => s.rows.some((x) => x.key === r.key)).map((r) => r.element))),
+      el("section", {}, el("h2", {}, "Keys in the reader"),
+        text("Press + and then the new key, also together with Ctrl, Alt or Shift. A click elsewhere cancels."), ...keys.elements),
       el("section", {}, el("h2", {}, "Commands in the menu of a book"),
         ...(commands.length ? [el("ul", {}, ...commands.map((c) => el("li", {}, `${c.name}: `, el("code", {}, c.run.join(" ")))))] : []),
         text("For safety, commands can only be changed in the settings file:"), el("p", {}, el("code", {}, now.file))));

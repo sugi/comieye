@@ -6,7 +6,7 @@ Most important first. Each entry says what was decided, why, how to undo it and 
 
 Nobody but you can do these. Start with `./trial.sh`, which uses generated books only. The numbers lead to the details below.
 
-- [x] Look around in `./trial.sh`: mostly good on 2026-12-24. The owner wants other keys, still to be named
+- [x] Look around in `./trial.sh`: mostly good on 2026-12-24. The owner wanted other keys, which "Settings" can now change
 - [ ] Try it with real books
 - [x] Portrait screen: passed on 2026-12-24 (1)
 - [x] Even lines in the one-pixel pattern: passed on 2026-12-24 (1)
@@ -57,7 +57,7 @@ Nobody but you can do these. Start with `./trial.sh`, which uses generated books
 
 - **What:** all limits were set with generated pages. Four copies of the same pages with different paper and ink all end at
   white 255 and black 0. See [tones.png](plans/evidence/p9/tones.png): before in the upper row, after in the lower row.
-- **To do:** open two real books that look different and compare them. Press `b` to change the values for one book.
+- **To do:** open two real books that look different and compare them. Press `b` ("Image adjustments") to change the values for one book.
   The global values are in `[enhance]` of the settings file. Say if pure white and pure black are too strong for you.
 - **Unverified:** real scans.
 
@@ -164,6 +164,9 @@ Nobody but you can do these. Start with `./trial.sh`, which uses generated books
 | "Settings" in the library changes the settings file, one value at a time. Comments and all other values in the file stay | The owner asked for it. The file remains the only place for settings | `store` in `crates/core/src/settings.rs` |
 | Only the desktop window can see and change the settings | They name folders of this computer and say what browsers may do | `only_desktop` in `crates/comieye/src/api/settings.rs` |
 | The settings screen shows commands but cannot change them | The design says so: a command runs any program | `FILE_KEYS` in `crates/core/src/settings.rs` |
+| A key does one thing in the reader. Giving it another action in "Settings" takes it away from the first | Otherwise one of the two would silently do nothing | `assign` in `ui/src/settings/keys.ts` |
+| Only the keys of the reader can be changed, not those of the library (`/`, arrows, Enter) | The owner asked for it while trying the reader | `ACTIONS` in `ui/src/reader/keys.ts` |
+| The button and the settings section are called "Image adjustments", not "Brightness". The switch for all of it is "Adjust images" | The owner found "Brightness" too narrow: contrast, saturation and sharpness are there too | `ui/src/reader/adjust-panel.ts`, `ui/src/settings/settings.ts` |
 | "Open with…" in the menu of a book shows the program chooser of the desktop, only in the desktop window | It uses `xdg-desktop-portal`, which works on every desktop. The chosen program gets the real file and can change it | `crates/comieye/src/portal.rs` |
 | The window opens in its last size, maximized or not. The position is left to the desktop, and closing in full screen does not bring full screen back | The owner wants the last size. Wayland does not let a program place its window | `storeSize` in `electron/main.js` |
 | The speed checks still run in full screen, with the option `--fullscreen` | The results stay comparable with the recorded ones | `bench/run.js`, `electron/main.js` |
