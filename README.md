@@ -13,17 +13,12 @@ Your own books, settings and trash are not touched. Everything stays in `testboo
 
 ## Use it
 
-1. Write the folders of your books into `~/.config/comieye/settings.toml`:
+1. See how long the first import takes: `./run.sh scan --print-estimate /path/to/your/books`. This stores nothing.
+2. Start the window with `./run.sh`, press "Settings" and add the folders of your books.
+3. From then on, start the window with `./run.sh`, or open one book with `./run.sh BOOK`. The window opens in the size it had when it was closed.
 
-   ```toml
-   [library]
-   roots = ["/path/to/your/books"]
-   ```
-
-2. See how long the first import takes: `./run.sh scan --print-estimate /path/to/your/books`. This stores nothing.
-3. Start the window with `./run.sh`, or open one book with `./run.sh BOOK`. The window opens in the size it had when it was closed.
-
-For a phone or tablet, see [docs/web.md](docs/web.md). All settings with their default values are in
+For a phone or tablet, see [docs/web.md](docs/web.md). "Settings" changes the file
+`~/.config/comieye/settings.toml`, which you can also edit yourself. All settings with their default values are in
 [the design](docs/superpowers/specs/2026-12-24-comieye-design.md#brightness). One more is `prepared_mb = 256` under `[reading]`,
 the memory in MiB for pages that the reader keeps ready.
 

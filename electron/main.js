@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, session } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, session } = require("electron");
 const { spawn } = require("node:child_process");
 const { readFileSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
@@ -62,7 +62,10 @@ app.whenReady().then(async () => {
   await session.defaultSession.cookies.set({ url, name: "comieye", value: token, httpOnly: true, sameSite: "strict" });
   const fullscreen = app.commandLine.hasSwitch("fullscreen");
   const { maximized, ...size } = lastSize();
-  const w = new BrowserWindow({ ...size, fullscreen, backgroundColor: "#000", autoHideMenuBar: true });
+  const webPreferences = { preload: join(__dirname, "preload.js") };
+  const w = new BrowserWindow({ ...size, fullscreen, backgroundColor: "#000", autoHideMenuBar: true, webPreferences });
+  ipcMain.handle("choose-folders", async () =>
+    (await dialog.showOpenDialog(w, { title: "Folders with books", properties: ["openDirectory", "multiSelections"] })).filePaths);
   w.removeMenu();
   // A maximized window in full screen does not count as maximized, but it returns to that.
   let isLarge = maximized;

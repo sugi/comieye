@@ -541,3 +541,19 @@ fn a_logged_in_browser_gets_no_trash_and_no_commands_by_default() {
     assert_eq!(post("/api/books/1/trash"), 403);
     assert_eq!(post("/api/books/1/commands/0"), 403);
 }
+
+#[test]
+fn a_browser_can_neither_see_nor_change_the_settings_file() {
+    let s = start(data(), &[], LONG);
+    let file = s.dir.path().join("settings.toml");
+    for (method, path, body) in [
+        ("GET", "/api/settings", ""),
+        ("PUT", "/api/settings/library.allow_delete_from_web", "true"),
+        ("DELETE", "/api/settings/view.fit", ""),
+    ] {
+        let headers = [("Origin", &*s.origin()), ("Content-Type", "application/json")];
+        assert_eq!(s.send(method, path, &headers, body).status, 403, "{method} {path}");
+    }
+    assert!(!file.exists());
+    assert!(s.get("/api/library", "").body.contains(r#""can_change_settings":false"#));
+}

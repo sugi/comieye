@@ -13,7 +13,8 @@ It ends by itself when nobody has used it for 30 minutes.
 
    The command asks for the password. comieye stores only a hash of it, never the password itself.
 
-2. Let other devices connect. Add this to `~/.config/comieye/settings.toml`:
+2. Let other devices connect. In the desktop window, open "Settings" and set "Address and port" to `0.0.0.0:8424`.
+   Or add this to `~/.config/comieye/settings.toml`:
 
    ```toml
    [web]

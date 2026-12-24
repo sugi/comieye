@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use axum::{
     Router,
@@ -24,7 +24,7 @@ use crate::{
 pub struct AppState {
     pub access: Access,
     pub places: Places,
-    pub settings: Settings,
+    settings: RwLock<Arc<Settings>>,
     pub db: Arc<Db>,
     pub thumbs: Arc<Db>,
     pub books: Books,
@@ -45,6 +45,7 @@ impl AppState {
         let after = make_thumbs.clone();
         // Also when nothing changed, because an earlier run may not have finished.
         let scan = Job::new("scan", move |_| after.request());
+        let settings = RwLock::new(Arc::new(settings));
         Ok(Self { access, places, settings, db, thumbs, books, scan, make_thumbs })
     }
 
@@ -52,9 +53,23 @@ impl AppState {
         jobs::watch(self.places.settings.clone(), self.scan.clone());
     }
 
+    pub fn settings(&self) -> Arc<Settings> {
+        self.settings.read().unwrap().clone()
+    }
+
+    /// Replaces the settings with what `f` reads or writes, one caller at a time.
+    pub fn change_settings(
+        &self,
+        f: impl FnOnce() -> comieye_core::Result<Settings>,
+    ) -> comieye_core::Result<Arc<Settings>> {
+        let mut now = self.settings.write().unwrap();
+        *now = Arc::new(f()?);
+        Ok(now.clone())
+    }
+
     /// The values that apply to one book.
     pub fn settings_for(&self, id: i64) -> comieye_core::Result<BookSettings> {
-        self.settings.for_stored(&self.db.overrides(id)?)
+        self.settings().for_stored(&self.db.overrides(id)?)
     }
 }
 

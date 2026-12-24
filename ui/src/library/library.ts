@@ -7,7 +7,7 @@ import { Rows, type Book, type Folder, type Sort } from "./rows.ts";
 import { details, shape, tile } from "./tile.ts";
 import { TOP, Virtual } from "./virtual.ts";
 
-interface About { settings: string; login: boolean; roots: { id: number; name: string }[] }
+interface About { settings: string; can_change_settings: boolean; login: boolean; roots: { id: number; name: string }[] }
 interface Job { running: boolean; done: number; total: number; changes: number; error: string | null }
 interface Jobs extends Job { thumbs: Job }
 
@@ -26,7 +26,7 @@ const kept = { rows: new Rows(), position: TOP, folders: TOP, selected: null as 
 
 class Library {
   #rows = kept.rows;
-  #about: About = { settings: "", login: false, roots: [] };
+  #about: About = { settings: "", can_change_settings: false, login: false, roots: [] };
   #jobs: Jobs | null = null;
   #ended = new AbortController();
   #timer = 0;
@@ -43,6 +43,7 @@ class Library {
   #state = el("output", { className: "state" });
   #scan = el("button", { type: "button" }, "Scan now");
   #logOut = el("button", { type: "button", hidden: true }, "Log out");
+  #settings = el("a", { className: "button", href: "#/settings", hidden: true }, "Settings");
   #notice = el("div", { className: "notice", hidden: true });
   #list: Virtual<Book>;
   #folders = new Folders((to) => this.#open(to));
@@ -69,7 +70,7 @@ class Library {
     this.#toggle.addEventListener("click", () => root.classList.toggle("folders-open"));
     root.classList.add("library");
     root.append(el("header", {}, this.#toggle, this.#crumbs, this.#search, this.#sort, this.#count, this.#state, this.#scan,
-      el("a", { className: "button", href: "#/history" }, "History"), this.#logOut), this.#folders.element, el("section", {}, list, this.#notice));
+      el("a", { className: "button", href: "#/history" }, "History"), this.#settings, this.#logOut), this.#folders.element, el("section", {}, list, this.#notice));
 
     const { query } = this.#rows, { signal } = this.#ended;
     this.#search.value = query.search;
@@ -158,7 +159,10 @@ class Library {
     if (query.search || query.folder) this.#notice.replaceChildren(query.search ? "No book matches." : "No books in this folder.");
     else if (scanning) this.#notice.replaceChildren("Looking for books…");
     else if (this.#about.roots.length) this.#notice.replaceChildren("There are no books in the library folders yet.");
-    else {
+    else if (this.#about.can_change_settings) {
+      this.#notice.replaceChildren(el("p", {}, "The library is empty."),
+        el("a", { className: "button", href: "#/settings" }, "Add your book folders"));
+    } else {
       this.#notice.replaceChildren(el("p", {}, "The library is empty. Add your book folders to this file:"),
         el("p", {}, el("code", {}, this.#about.settings)),
         el("pre", {}, '[library]\nroots = ["/path/to/books"]'),
@@ -170,6 +174,7 @@ class Library {
     get<About>("/library", this.#ended.signal).then((about) => {
       this.#about = about;
       this.#logOut.hidden = !about.login;
+      this.#settings.hidden = !about.can_change_settings;
       this.#showCount();
       const { folder } = this.#rows.query, parts = folder?.path.split("/").filter(Boolean) ?? [];
       const way: { label: string; to: Folder | null }[] = [{ label: "Library", to: null }];
