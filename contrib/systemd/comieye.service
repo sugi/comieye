@@ -1,0 +1,7 @@
+[Unit]
+Description=comieye for web browsers
+
+[Service]
+# The full path of the program. %h is your home folder.
+ExecStart=%h/comieye/target/release/comieye serve
+NoNewPrivileges=yes

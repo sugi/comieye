@@ -3,7 +3,9 @@ import { bench } from "../bench.ts";
 import { el } from "../dom.ts";
 import { Decoder } from "./decoder.ts";
 import { Pace } from "./hold.ts";
-import { Loader } from "./loader.ts";
+import { FrameReader } from "./frames.ts";
+import { Loader, type Ready } from "./loader.ts";
+import { isLoopback, Network } from "./network.ts";
 import { parts, type ReaderPart } from "./parts.ts";
 import { advance, clamp, place, start, type Offset, type Size } from "./scroll.ts";
 import { Toolbar } from "./toolbar.ts";
@@ -20,6 +22,8 @@ export interface ViewSettings {
 const HOLD_MS = 300;
 const FITS: Fit[] = ["both", "width", "height", "original"];
 const NONE: Size = { w: 0, h: 0 };
+/** The reader rests on a page after this time. */
+const REST_MS = 300;
 
 export class Reader {
   settings: ViewSettings;
@@ -27,7 +31,7 @@ export class Reader {
   /** First page of the unit that is on screen, or will be once it is ready. */
   page = 0;
 
-  #root: HTMLElement;
+  element: HTMLElement;
   #canvas = el("canvas");
   #context = this.#canvas.getContext("bitmaprenderer")!;
   #stage = el("div", { className: "stage" }, this.#canvas);
@@ -35,6 +39,9 @@ export class Reader {
   #toolbar: Toolbar;
   #decoder = new Decoder();
   #loader: Loader;
+  #network: Network | null = null;
+  /** Ends the loading of a better image for the page on screen. */
+  #sharper: AbortController | null = null;
   #ended = new AbortController();
 
   #units: number[][] = [];
@@ -59,19 +66,26 @@ export class Reader {
   #parts: ReaderPart[] = [];
 
   constructor(root: HTMLElement, book: Opened) {
-    this.#root = root;
+    this.element = root;
     this.book = book;
     this.page = Math.min(book.start, book.pages - 1);
     const { view, reading } = book.settings;
     this.settings = { fit: view.fit, upscale: view.allow_upscale, spread: view.spread, shift: view.shift,
       rtl: view.direction === "rtl", pagesPerSecond: reading.pages_per_second };
+    if (!isLoopback(location.hostname)) {
+      this.#network = new Network({
+        shortest: () => 1000 * (this.#units[this.#target]?.length ?? 1) / this.settings.pagesPerSecond,
+        changed: () => this.#loader.restart(),
+      });
+    }
     this.#loader = new Loader({
-      open: (unit, forward, signal) => stream(this.#streamPath(unit, forward), signal),
+      open: (unit, forward, signal) => stream(this.#streamPath(unit, forward, this.#network?.level), signal),
       decode: (image) => this.#decoder.decode(image),
       changed: (e) => (e ? this.#fail(e) : this.#showIfReady()),
       ahead: 4,
       keep: 64 << 20,
       idle: 10_000,
+      ...(this.#network && { network: this.#network }),
     });
     this.#toolbar = new Toolbar(this);
     root.classList.add("reader");
@@ -92,9 +106,10 @@ export class Reader {
     this.#release();
     this.#ended.abort();
     this.#listing.abort();
+    this.#sharper?.abort();
     this.#loader.reset();
     this.#decoder.close();
-    this.#root.classList.remove("reader");
+    this.element.classList.remove("reader");
   }
 
   /** A key is held down to turn pages. */
@@ -143,7 +158,22 @@ export class Reader {
     else if (forward && !this.#complete) this.#queued = [() => this.turn(forward, enterAtEnd)];
   }
 
+  /** Whether the page goes on to the left (below 0) or right, outside the window. */
+  canScroll(dx: number) {
+    return clamp({ x: this.#offset.x + Math.sign(dx), y: 0 }, this.#size, this.#view).x !== this.#offset.x;
+  }
+
+  /** In screen pixels. */
+  scrollBy(dx: number, dy: number) {
+    this.#scroll({ x: this.#offset.x + dx, y: this.#offset.y + dy });
+  }
+
+  toggleToolbar() {
+    this.#toolbar.toggle();
+  }
+
   #move(unit: number, forward: boolean, enterAtEnd: boolean) {
+    this.#sharper?.abort();
     this.#target = unit;
     this.page = this.#units[unit]![0]!;
     this.#forward = forward;
@@ -157,17 +187,19 @@ export class Reader {
     return this.#units.findIndex((u) => u.includes(page));
   }
 
-  #streamPath(unit: number, forward: boolean) {
+  #streamPath(unit: number, forward: boolean, more: object = {}) {
     const { fit, upscale, spread, shift, rtl } = this.settings, { w, h } = this.#view;
-    const q = { w, h, fit, upscale, spread, shift, rtl, unit, forward };
+    const q = { w, h, fit, upscale, spread, shift, rtl, unit, forward, ...more };
     return `/books/${this.book.id}/stream?${new URLSearchParams(Object.entries(q).map(([k, v]) => [k, String(v)]))}`;
   }
 
   #watchSize() {
     let timer = 0;
+    // Exact also on scaled desktops, where the window size in CSS pixels is rounded. Safari does not have it.
+    const isExact = "devicePixelContentBoxSize" in ResizeObserverEntry.prototype;
     const observer = new ResizeObserver(([e]) => {
-      // Exact also on scaled desktops, where the window size in CSS pixels is rounded.
-      const box = e!.devicePixelContentBoxSize[0]!, view = { w: box.inlineSize, h: box.blockSize };
+      const box = (isExact ? e!.devicePixelContentBoxSize : e!.contentBoxSize)[0]!, r = isExact ? 1 : devicePixelRatio;
+      const view = { w: Math.round(box.inlineSize * r), h: Math.round(box.blockSize * r) };
       if (!view.w || !view.h || (view.w === this.#view.w && view.h === this.#view.h)) return;
       const first = this.#view === NONE;
       this.#view = view;
@@ -175,12 +207,13 @@ export class Reader {
       clearTimeout(timer);
       timer = window.setTimeout(() => this.#prepareAgain(first), first ? 0 : 150);
     });
-    observer.observe(this.#root, { box: "device-pixel-content-box" });
+    observer.observe(this.element, { box: isExact ? "device-pixel-content-box" : "content-box" });
     this.#ended.signal.addEventListener("abort", () => { observer.disconnect(); clearTimeout(timer); });
   }
 
   #prepareAgain(pairing: boolean) {
     if (this.#view === NONE) return;
+    this.#sharper?.abort();
     this.#loader.reset();
     this.#shown = -1;
     if (pairing || this.#queued) return void this.#list().catch((e: Error) => this.#fail(e));
@@ -221,14 +254,11 @@ export class Reader {
     if (this.#shown === this.#target) return;
     const r = this.#loader.take(this.#target);
     if (!r) return;
-    const { header, bitmap } = r;
+    const { header } = r;
     const first = this.#shown < 0;
     this.#shown = this.#target;
     this.#size = { w: header.w, h: header.h };
-    if (this.#canvas.width !== header.w || this.#canvas.height !== header.h) {
-      Object.assign(this.#canvas, { width: header.w, height: header.h });
-    }
-    this.#context.transferFromImageBitmap(bitmap);
+    this.#put(r);
     this.#notice.hidden = true;
     if (!this.#stay) this.#offset = start(this.#size, this.#view, this.settings.rtl, !this.#enterAtEnd);
     this.#stay = false;
@@ -239,9 +269,33 @@ export class Reader {
     this.#toolbar.update();
     for (const p of this.#parts) p.shown?.(header.pages.map((q) => q.page));
     this.#loader.move(this.#target, this.#forward, this.#units.length);
+    if (header.reduced) void this.#sharpen().catch(() => {});
     if (!bench) return;
     bench.onShown(this.#shown, header.pages, this.#canvas);
     if (first && this.#complete) this.#attachBench();
+  }
+
+  #put({ header, bitmap }: Ready) {
+    const { width, height } = bitmap ?? { width: header.w, height: header.h };
+    if (this.#canvas.width !== width || this.#canvas.height !== height) Object.assign(this.#canvas, { width, height });
+    if (this.#network) this.#canvas.style.imageRendering = width === header.w ? "" : "auto";
+    this.#context.transferFromImageBitmap(bitmap);
+  }
+
+  /** Loads the page on screen in full quality once the reader rests on it and the next pages are here. */
+  async #sharpen() {
+    const { signal } = (this.#sharper = new AbortController()), unit = this.#shown, t = { bytes: 0, ms: 0 };
+    do await new Promise((ok) => setTimeout(ok, REST_MS));
+    while (!signal.aborted && !this.#loader.isComplete);
+    if (signal.aborted) return;
+    const frames = new FrameReader(await stream(this.#streamPath(unit, true, { count: 1 }), signal),
+      (bytes, ms) => { t.bytes += bytes; t.ms += ms; });
+    const f = await frames.next();
+    const bitmap = f && await this.#decoder.decode(f.image);
+    if (!bitmap || signal.aborted) return bitmap?.close();
+    this.#put({ header: f.header, bitmap });
+    this.#loader.keep(f);
+    this.#network?.sharpened(f.image.length, t);
   }
 
   #broken(p: Placed) {

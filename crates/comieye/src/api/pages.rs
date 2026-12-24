@@ -4,7 +4,7 @@ use axum::{
     Json, Router,
     body::Body,
     extract::{Path, Query, State},
-    http::header,
+    http::{StatusCode, header},
     response::{IntoResponse, Response},
     routing::get,
 };
@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     correction::Correction,
-    error::{ApiResult, blocking},
+    error::{ApiError, ApiResult, blocking},
     server::Shared,
 };
 
@@ -94,6 +94,37 @@ pub struct StreamQuery {
     unit: usize,
     /// Send later units (true) or earlier ones.
     forward: bool,
+    /// Units to send, instead of all to the end.
+    count: Option<usize>,
+    /// JPEG quality, and pixels of the image per pixel on screen. Both are lowered on slow networks.
+    #[serde(default = "full_quality")]
+    quality: u8,
+    #[serde(default = "full_scale")]
+    scale: f32,
+}
+
+fn full_quality() -> u8 {
+    90
+}
+
+fn full_scale() -> f32 {
+    1.0
+}
+
+impl StreamQuery {
+    fn check(&self) -> ApiResult<()> {
+        if (30..=full_quality()).contains(&self.quality) && (0.25..=full_scale()).contains(&self.scale) {
+            return Ok(());
+        }
+        Err(ApiError(
+            StatusCode::BAD_REQUEST,
+            "quality must be from 30 to 90, and scale from 0.25 to 1".into(),
+        ))
+    }
+
+    fn is_reduced(&self) -> bool {
+        self.quality < full_quality() || self.scale < full_scale()
+    }
 }
 
 #[derive(Serialize)]
@@ -101,6 +132,9 @@ struct FrameHeader {
     unit: usize,
     w: u32,
     h: u32,
+    /// The image is not in full quality.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    reduced: bool,
     pages: Vec<FramePage>,
 }
 
@@ -116,11 +150,11 @@ struct FramePage {
 }
 
 /// Header length, header as JSON, image length, image. Lengths are 32 bits, little endian.
-fn frame(unit: usize, r: Rendered) -> Vec<u8> {
+fn frame(unit: usize, reduced: bool, r: Rendered) -> Vec<u8> {
     let pages = r.pages.into_iter().zip(&r.layout.pages);
     let pages =
         pages.map(|((page, error), p)| FramePage { page, x: p.x, y: p.y, w: p.w, h: p.h, error }).collect();
-    let header = FrameHeader { unit, w: r.layout.w, h: r.layout.h, pages };
+    let header = FrameHeader { unit, w: r.layout.w, h: r.layout.h, reduced, pages };
     let header = serde_json::to_vec(&header).expect("plain values");
     let mut out = Vec::with_capacity(header.len() + r.jpeg.len() + 8);
     for part in [&header, &r.jpeg] {
@@ -143,9 +177,9 @@ fn prepare(
     let last = pages.last().map_or(0, |p| p + 1);
     let sizes = book.wait_for_sizes(last, cancel)?;
     let view = View { w: q.w.clamp(1, 16384), h: q.h.clamp(1, 16384), fit: q.fit, allow_upscale: q.upscale };
-    let spec = RenderSpec { view, rtl: q.rtl, quality: 90 };
+    let spec = RenderSpec { view, rtl: q.rtl, quality: q.quality, scale: q.scale };
     let correct = |_, px: &Pixels| correction.for_page(px);
-    render_unit(book, pages, &sizes, &spec, &correct, cancel).map(|r| Some(frame(unit, r)))
+    render_unit(book, pages, &sizes, &spec, &correct, cancel).map(|r| Some(frame(unit, q.is_reduced(), r)))
 }
 
 /// Units in order, a few of them prepared ahead. Dropping the stream stops the work.
@@ -158,6 +192,7 @@ fn prepared(
     let cancel = stop.0.clone();
     let order =
         (0..).map_while(move |i| if q.forward { q.unit.checked_add(i) } else { q.unit.checked_sub(i) });
+    let order = order.take(q.count.unwrap_or(usize::MAX));
     let cpus = std::thread::available_parallelism().map_or(4, |n| n.get());
     let at_once = (PAGES_AT_ONCE.min(cpus) / if q.spread { 2 } else { 1 }).max(1);
     let correction = Arc::new(correction);
@@ -184,6 +219,7 @@ async fn pages(
     Path(id): Path<i64>,
     Query(q): Query<StreamQuery>,
 ) -> ApiResult<Response> {
+    q.check()?;
     let (book, correction) = blocking(move || {
         let open = s.books.open(&s.db, id)?;
         let correction = Correction::new(s.settings_for(id)?.enhance, &open, &s.db);

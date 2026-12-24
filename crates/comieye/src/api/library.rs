@@ -32,12 +32,15 @@ pub fn router() -> Router<Shared> {
 struct About {
     /// The settings file, which exists only after the owner has written it.
     settings: String,
+    /// The browser had to log in.
+    login: bool,
     roots: Vec<Root>,
 }
 
 async fn about(State(s): State<Shared>) -> ApiResult<Json<About>> {
     blocking(move || {
-        Ok(Json(About { settings: s.places.settings.display().to_string(), roots: search::roots(&s.db)? }))
+        let settings = s.places.settings.display().to_string();
+        Ok(Json(About { settings, login: s.access.needs_login()?, roots: search::roots(&s.db)? }))
     })
     .await
 }

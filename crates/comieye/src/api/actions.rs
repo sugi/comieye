@@ -127,7 +127,10 @@ mod tests {
             {
                 settings.commands.push(Command { name: name.into(), run: run.map(String::from).into() });
             }
-            let state = Arc::new(AppState::new(places, settings, "secret".into(), books).unwrap());
+            let state = Arc::new(
+                AppState::new(places, settings, crate::caller::Access::Desktop("secret".into()), books)
+                    .unwrap(),
+            );
             let book = dir.path().join("book.zip");
             std::fs::write(&book, "not really a book").unwrap();
             assert_eq!(state.db.book_at(&book).unwrap(), 1);

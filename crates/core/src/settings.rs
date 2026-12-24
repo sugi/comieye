@@ -1,6 +1,10 @@
 //! The settings file, and values that a single book replaces.
 
-use std::{collections::BTreeMap, path::PathBuf};
+use std::{
+    collections::BTreeMap,
+    net::{Ipv4Addr, SocketAddr},
+    path::PathBuf,
+};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -14,6 +18,7 @@ pub struct Settings {
     pub view: View,
     pub reading: Reading,
     pub library: Library,
+    pub web: Web,
     pub commands: Vec<Command>,
 }
 
@@ -98,6 +103,22 @@ pub struct Library {
     pub allow_delete_from_web: bool,
 }
 
+/// For `comieye serve`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Web {
+    pub address: SocketAddr,
+    /// Names that browsers may use for comieye. IP addresses and `localhost` always work.
+    pub hosts: Vec<String>,
+    pub idle_exit_minutes: u32,
+}
+
+impl Default for Web {
+    fn default() -> Self {
+        Self { address: (Ipv4Addr::LOCALHOST, 8424).into(), hosts: vec![], idle_exit_minutes: 30 }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Command {
@@ -129,6 +150,14 @@ impl Settings {
         }
         if let Some(c) = s.commands.iter().find(|c| c.run.is_empty()) {
             return Err(bad(format!("the command \"{}\" has nothing to run", c.name)));
+        }
+        if let Some(h) = s.web.hosts.iter().find(|h| h.is_empty() || h.contains([':', '/', '*', ' '])) {
+            return Err(bad(format!(
+                "write only the name in hosts, such as \"comics.example.org\", not \"{h}\""
+            )));
+        }
+        if !(1..=1440).contains(&s.web.idle_exit_minutes) {
+            return Err(bad("idle_exit_minutes must be from 1 to 1440".into()));
         }
         Ok(s)
     }
@@ -273,6 +302,9 @@ mod tests {
             "[library]\nroots = [\"/a/b\", \"/a\"]",
             "[enhance]\ngamma = 99.0",
             "[[commands]]\nname = \"x\"\nrun = []",
+            "[web]\naddress = \"192.168.1.20\"",
+            "[web]\nhosts = [\"http://comics.example.org\"]",
+            "[web]\nidle_exit_minutes = 0",
         ] {
             std::fs::write(&path, text).unwrap();
             let e = Settings::load(&path).unwrap_err().to_string();

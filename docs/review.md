@@ -74,7 +74,19 @@ Most important first. Each entry says what was decided, why, how to undo it and 
 - **Unverified:** real PDF books, and text in Japanese fonts that are not inside the file.
 - Numbers: [evidence/p8](plans/evidence/p8/README.md).
 
-## 9. Choices the design left open
+## 9. Reading on your phone
+
+- **To do:** follow [web.md](web.md) up to step 4, open a book on the phone, then tap, swipe, and hold the phone in both directions.
+- **Choices to confirm:** port 8424, a login that ends 90 days after its last use, the end of the program after 30 minutes without use,
+  and no password when only this computer can connect. The first and third are settings. The login time is `LOGIN_ENDS_MS` in `crates/comieye/src/auth.rs`.
+- **Known limit:** the number of open connections without a login is not limited, so keep the port inside your home network.
+- **On a slow network** pages come with fewer pixels while you turn quickly, and the page you stop at becomes sharp.
+  To always send full quality, remove `this.#network = new Network(…)` in `ui/src/reader/reader.ts`.
+- **Verified:** login, taps, swipes and logout in Chromium with a phone-sized screen (`ui/test/web.spec.ts`), and start on demand
+  with `systemd-socket-activate` (`crates/comieye/tests/systemd.rs`). Pictures and rough times: [evidence/p13](plans/evidence/p13/README.md).
+- **Unverified:** a real phone, Safari, HTTPS through a real proxy, and the systemd units in your own session.
+
+## 10. Choices the design left open
 
 | Choice | Why | How to undo |
 |---|---|---|

@@ -17,12 +17,12 @@ use comieye_core::{
 use crate::{
     api,
     books::Books,
-    caller,
+    caller::{self, Access},
     jobs::{self, Job},
 };
 
 pub struct AppState {
-    pub token: String,
+    pub access: Access,
     pub places: Places,
     pub settings: Settings,
     pub db: Arc<Db>,
@@ -36,7 +36,7 @@ impl AppState {
     pub fn new(
         places: Places,
         settings: Settings,
-        token: String,
+        access: Access,
         books: Books,
     ) -> comieye_core::Result<Self> {
         let db = Arc::new(Db::library(&places.data)?);
@@ -45,7 +45,7 @@ impl AppState {
         let after = make_thumbs.clone();
         // Also when nothing changed, because an earlier run may not have finished.
         let scan = Job::new("scan", move |_| after.request());
-        Ok(Self { token, places, settings, db, thumbs, books, scan, make_thumbs })
+        Ok(Self { access, places, settings, db, thumbs, books, scan, make_thumbs })
     }
 
     pub fn start_scans(&self) {
@@ -65,16 +65,20 @@ pub type Shared = Arc<AppState>;
 
 #[derive(RustEmbed)]
 #[folder = "../../ui/dist"]
-struct Ui;
+pub struct Ui;
 
 const CSP: &str = "default-src 'self'; img-src 'self' blob:; object-src 'none'; base-uri 'none'; \
                    form-action 'self'; frame-ancestors 'none'";
 
 async fn ui(uri: Uri) -> Response {
-    let path = match uri.path() {
-        "/" => "index.html",
-        p => p.trim_start_matches('/'),
-    };
+    match uri.path() {
+        "/" => file("index.html"),
+        p => file(p.trim_start_matches('/')),
+    }
+}
+
+/// A file of the UI.
+pub fn file(path: &str) -> Response {
     let Some(file) = Ui::get(path) else { return StatusCode::NOT_FOUND.into_response() };
     let kind = match path.rsplit('.').next() {
         Some("html") => "text/html; charset=utf-8",
@@ -91,14 +95,20 @@ async fn headers(req: axum::extract::Request, next: middleware::Next) -> Respons
     let h = res.headers_mut();
     h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(CSP));
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    // Other websites cannot show covers from here.
+    h.insert("cross-origin-resource-policy", HeaderValue::from_static("same-origin"));
     h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
     h.entry(header::CACHE_CONTROL).or_insert(HeaderValue::from_static("no-store"));
     res
 }
 
 pub fn router(state: Shared) -> Router {
+    let mut api = api::router();
+    if let Access::Web(web) = &state.access {
+        api = api.merge(web.router());
+    }
     Router::new()
-        .nest("/api", api::router())
+        .nest("/api", api)
         .fallback(ui)
         .layer(middleware::from_fn_with_state(state.clone(), caller::identify))
         .layer(middleware::from_fn(headers))

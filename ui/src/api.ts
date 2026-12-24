@@ -1,7 +1,8 @@
 export type Fit = "width" | "height" | "both" | "original";
 
 export interface Placed { page: number; x: number; y: number; w: number; h: number; error?: string }
-export interface Header { unit: number; w: number; h: number; pages: Placed[] }
+/** `reduced` pages were made smaller for a slow network. */
+export interface Header { unit: number; w: number; h: number; reduced?: boolean; pages: Placed[] }
 
 /** The values that apply to one book, named as in the settings file. */
 export interface BookSettings {
@@ -35,6 +36,8 @@ export class ApiError extends Error {}
 async function call(path: string, init?: RequestInit): Promise<Response> {
   const r = await fetch(`/api${path}`, init);
   if (r.ok) return r;
+  // The login has ended. The page now shows the form for it.
+  if (r.status === 401) location.reload();
   const message = await r.json().then((b: { error?: string }) => b.error, () => undefined);
   throw new ApiError(message ?? `The request failed (${r.status})`);
 }

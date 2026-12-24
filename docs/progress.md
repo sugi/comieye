@@ -18,7 +18,7 @@ Points for the owner: [review.md](review.md).
 | P8 PDF | merged. Speed in `bench/run` not measured yet |
 | P5 delete the spike | waits for M1 |
 | P12 trash and commands | merged |
-| P13 web access | in progress on `p13-web` in its own worktree |
+| P13 web access | merged. A real phone and speed on a quiet machine are open |
 
-Next action: merge P13. Speed is measured when no agent works, for each merge commit against P6
-(1494 ms and 16.0 s of processor time for 200 pages), and a slower merge is fixed or taken back. Then M1, P5, M2 and M3. Try M1 again from time to time.
+Next action: speed of the present `main` against P6 (1494 ms and 16.0 s of processor time for 200 pages), with no agent working.
+A slower merge is fixed or taken back. Then M1, P5, M2 and M3. Try M1 again from time to time.

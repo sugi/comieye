@@ -8,7 +8,7 @@ import { test as base, expect, type Page } from "@playwright/test";
 export { expect };
 
 const repository = join(import.meta.dirname, "../..");
-export const program = join(repository, "target/debug/comieye");
+export const program = process.env.COMIEYE_BIN ?? join(repository, "target/debug/comieye");
 export const testBook = (name: string) => join(repository, "testbooks/out/set", name);
 
 export const isRunning = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
@@ -66,6 +66,11 @@ export class ReaderPage {
 /** Makes the page act as the desktop window. */
 export async function signIn(page: Page, { url, token }: Address) {
   await page.context().addCookies([{ name: "comieye", value: token, url: new URL(url).origin, httpOnly: true }]);
+  await watch(page);
+}
+
+/** Notes the pages that are shown, for `ReaderPage`. */
+export async function watch(page: Page) {
   await page.addInitScript({ path: join(repository, "bench/page.js") });
   await page.addInitScript(() => { (globalThis as any).comieyeBench.check = true; });
 }
