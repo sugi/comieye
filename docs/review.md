@@ -39,7 +39,6 @@ Nobody but you can do these. Start with `./trial.sh`, which uses generated books
   for 200 pages, at each opening. Turning pages one by one is not affected.
 - **Why:** 7z data of this kind can only be unpacked from the start, on one processor core.
 - **Possible change:** keep unpacked books between openings. That costs disk space.
-- **To do:** `./run.sh scan --print-estimate FOLDER` also counts how many of your RAR and 7z books are solid.
 - **Close to the limit:** compressed RAR5 books prepare 51 pages per second, because the UnRAR library can do one thing at a time.
 - Numbers: 200 pages with a held key take 7.9 s, and 3.9 s in other RAR and 7z books ([evidence/m3](plans/evidence/m3/README.md)).
 - **Unverified:** archives made by WinRAR or 7-Zip.
@@ -80,7 +79,7 @@ Nobody but you can do these. Start with `./trial.sh`, which uses generated books
 - **Change from the plan:** the `trash` crate is not used. When the folder of a book is read-only, it copies the book to the
   home trash and deletes the pages from the drive. comieye does one rename instead, so it can neither copy, delete nor overwrite a book.
   To undo, replace `Trash::take` in `crates/core/src/trash.rs`.
-- **Also to do:** if you add `[[commands]]`, start one from the desktop window. New commands need a restart of comieye.
+- **Also to do:** if you add `[[commands]]`, start one from the desktop window. After editing the file, open "Settings" once or restart comieye.
 - **Trials:** `COMIEYE_DATA` does not move the trash. Set `XDG_DATA_HOME` as well.
 
 ## 8. PDF files from sources you do not trust
