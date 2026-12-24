@@ -531,3 +531,13 @@ fn quality_and_size_of_images_have_limits() {
         assert_eq!(s.get(&format!("{STREAM}&count=1&{bad}"), "").status, 400, "{bad}");
     }
 }
+
+#[test]
+fn a_logged_in_browser_gets_no_trash_and_no_commands_by_default() {
+    let s = start(with_password(), &[], LONG);
+    let cookie = s.log_in(PASSWORD).cookie();
+    let post = |path: &str| s.send("POST", path, &[("Cookie", &cookie), ("Origin", &s.origin())], "").status;
+    assert_eq!(s.get("/api/actions", &cookie).body, r#"{"trash":false,"commands":[]}"#);
+    assert_eq!(post("/api/books/1/trash"), 403);
+    assert_eq!(post("/api/books/1/commands/0"), 403);
+}

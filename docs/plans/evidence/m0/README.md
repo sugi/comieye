@@ -4,7 +4,7 @@ Run on 2026-12-24 from 10:13 to 10:14, in the container, on the owner's landscap
 The one-minute load average was 2.05 before the batch, shortly after a build. The machine has 24 threads.
 
 `hold.jsonl` holds 9 runs: `jpeg-hold50`, `spread-hold50` and `portrait-hold50`, in that order, 3 times.
-To repeat it, copy `spike/`, replace `tauri-app/ui/main.js` with `main.js` and `electron-app/main.js` with
+To repeat it, take `spike/` from commit `97be634`, replace `tauri-app/ui/main.js` with `main.js` and `electron-app/main.js` with
 `electron-main.js`, and build `web-app` in release mode. Then run each mode alone:
 
 ```bash

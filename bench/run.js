@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, loadavg, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -12,6 +12,7 @@ const CASES = {
   prepare: "read and decode every page with no pacing and no drawing",
   hold: "hold Space from the first page to the last",
   check: "hold Space and compare the page number drawn in each image with the expected page",
+  click: "click a known book in the library and wait until its first page is drawn",
 };
 const HELP = `bench/run CASE [options]
 
@@ -78,6 +79,22 @@ for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { stop(); p
 
 async function once() {
   const temp = mkdtempSync(join(tmpdir(), "comieye-bench-"));
+  try {
+    if (kase === "click") {
+      mkdirSync(join(temp, "data/books"), { recursive: true });
+      linkSync(o.book, join(temp, "data/books/book.zip"));
+      writeFileSync(join(temp, "data/settings.toml"), `[library]\nroots = [${JSON.stringify(join(temp, "data/books"))}]\n`);
+      // The first opening stores what comieye learns about the book.
+      await launch(temp);
+    }
+    return await launch(temp);
+  } finally {
+    rmSync(temp, { recursive: true, force: true, maxRetries: 5 });
+  }
+}
+
+async function launch(temp) {
+  const books = kase === "click" ? [] : [o.book];
   const env = { ...process.env, COMIEYE_DATA: join(temp, "data") };
   const start = (cmd, args, stdio) => {
     const c = spawn(cmd, args, { stdio, env, detached: true });
@@ -91,7 +108,7 @@ async function once() {
     if (o.electron) {
       env.XDG_RUNTIME_DIR ??= "/run/user/1000";
       const e = start("electron/node_modules/electron/dist/electron",
-        ["--ozone-platform=wayland", "--remote-debugging-port=0", "electron", o.book], ["ignore", "inherit", "pipe"]);
+        ["--ozone-platform=wayland", "--remote-debugging-port=0", "electron", ...books], ["ignore", "inherit", "pipe"]);
       page = await connect(await devtoolsPort(e.stderr), (u) => u.startsWith("http"));
       await page.send("Page.enable");
       await page.send("Page.addScriptToEvaluateOnNewDocument", { source: injected });
@@ -101,7 +118,7 @@ async function once() {
       await page.send("Page.navigate", { url: url.href });
     } else {
       const [cmd, ...args] = o.server ? o.server.split(" ") : ["target/release/comieye", "app"];
-      const line = await firstLine(start(cmd, [...args, o.book], ["pipe", "pipe", "inherit"]).stdout);
+      const line = await firstLine(start(cmd, [...args, ...books], ["pipe", "pipe", "inherit"]).stdout);
       const { url, token } = line.startsWith("{") ? JSON.parse(line) : { url: line };
       const [w, h] = VIEWS[o.view];
       const b = start(chromium(), ["--remote-debugging-port=0", `--user-data-dir=${temp}/profile`, "--no-first-run",
@@ -131,6 +148,20 @@ async function once() {
       const u = usage(roots);
       return { ...result, cpu_s: round(u.cpu - cpu), mem_mb: round(u.memory) };
     }
+    if (kase === "click") {
+      const tile = `document.querySelector(".tile img")`;
+      await wait("the book in the list", `${tile}?.complete`);
+      await sleep(1500);
+      const [x, y] = await page.evaluate(`(() => { const r = ${tile}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      await page.evaluate(`addEventListener("click", (e) => { comieyeBench.clicked = e.timeStamp; }, { capture: true, once: true }); 0`);
+      for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+      // The page is on screen when the frame after the one that drew it begins.
+      const drawn = "comieyeBench.ticks.filter((t) => t > comieyeBench.shown[0]?.[1])[1]";
+      await wait("the first page", drawn);
+      const total = round(await page.evaluate(`${drawn} - comieyeBench.clicked`));
+      await sleep(500);
+      return { ...result, total_ms: total };
+    }
     await wait("the first page", "comieyeBench.units && comieyeBench.shown.length > 0");
     if (o.electron) await sleep(1500);
     // A window that is still growing to full screen shows the first page more than once.
@@ -159,7 +190,6 @@ async function once() {
     page?.close();
     stop();
     await sleep(300);
-    rmSync(temp, { recursive: true, force: true, maxRetries: 5 });
   }
 }
 

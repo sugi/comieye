@@ -2,13 +2,16 @@
 
 Most important first. Each entry says what was decided, why, how to undo it and how to check it.
 
-## 1. The speed on the real screen is not measured yet (M1)
+## 1. The held key on your portrait screen
 
-- **What:** the window was not drawn on 2026-12-24 at 13:30, so the screen was probably locked or asleep. That is neither a pass nor a failure.
-- **To do:** unlock the screen and run `bench/milestone m1`. It opens full-screen windows for about 80 seconds.
-- **So far (headless Chromium, verified):** 200 single pages in 3.95 s with a longest wait of 34 to 35 ms, and as spreads
-  in 3.92 s with 52 ms. See [evidence/p3](plans/evidence/p3/README.md).
-- **Unverified:** the same on your screen, in landscape and portrait.
+- **To do:** turn the screen to portrait and run `bench/milestone portrait`. It opens full-screen windows for about two minutes.
+  Then run `bench/run hold --electron --runs 1 --book testbooks/out/bench/large.zip` once.
+- **Verified in landscape, by your run of `bench/milestone m1`:** 200 single pages in 3.95 s with a longest wait of 34 ms, and as
+  spreads in 3.92 s with 53 ms. Memory 584 and 913 MB. All limits passed. See [evidence/m1](plans/evidence/m1/README.md).
+- **Close to the limit:** one run with spreads used 978 MB, and the limit is 1000 MB.
+- **Unverified:** portrait on the real screen. Without a window it passed: 3.95 s and 35 ms ([evidence/p3](plans/evidence/p3/README.md)).
+- **Also to do:** open `testbooks/out/set/pixel-pattern.zip` in original size (`./run.sh testbooks/out/set/pixel-pattern.zip`).
+  The lines must be even, without grey bands. A screenshot cannot show this.
 
 ## 2. Time for the first import
 
