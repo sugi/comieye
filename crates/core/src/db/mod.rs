@@ -20,13 +20,20 @@ use crate::{Error, Result};
 const LIBRARY: &[&str] = &[include_str!("schema.sql")];
 
 /// Thumbnails can be made again, so they are kept apart from the file that is copied before an upgrade.
-const THUMBS: &[&str] = &["CREATE TABLE thumbs (
+const THUMBS: &[&str] = &[
+    "CREATE TABLE thumbs (
     book_id INTEGER PRIMARY KEY,
     size INTEGER NOT NULL,
     mtime INTEGER NOT NULL,
     -- NULL when the first page cannot be shown.
     image BLOB
-);"];
+);",
+    // Books that start with a BMP image can be shown now.
+    FORGET_BROKEN,
+];
+
+/// Add this to `THUMBS` again when more images can be shown than before.
+const FORGET_BROKEN: &str = "DELETE FROM thumbs WHERE image IS NULL";
 
 /// Kept apart because only the owner of the file may read it.
 const WEB: &[&str] = &["
@@ -193,6 +200,18 @@ mod tests {
         assert_eq!(version(&copy).unwrap(), 1);
         assert_eq!(copy.query_row("SELECT a FROM t", [], |r| r.get::<_, i64>(0)).unwrap(), 1);
         assert!(copy.prepare("SELECT b FROM t").is_err());
+    }
+
+    #[test]
+    fn first_pages_that_could_not_be_shown_are_tried_again_after_an_upgrade() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = Db::open(dir.path(), "thumbs.db", &THUMBS[..1], false).unwrap();
+        old.write(|c| Ok(c.execute("INSERT INTO thumbs VALUES (1, 1, 1, NULL), (2, 1, 1, x'ff')", [])?))
+            .unwrap();
+        let ids = Db::thumbs(dir.path()).unwrap().with(|c| {
+            Ok(c.query_row("SELECT group_concat(book_id) FROM thumbs", [], |r| r.get::<_, String>(0))?)
+        });
+        assert_eq!(ids.unwrap(), "2");
     }
 
     #[test]

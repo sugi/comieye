@@ -63,6 +63,8 @@ fn every_page_of_every_kind_is_the_expected_one() {
         ("jpeg-grey.zip", 9),
         ("jpeg-color.cbz", 8),
         ("png.zip", 6),
+        ("bmp-grey.zip", 6),
+        ("bmp-color.zip", 6),
         ("webp-lossless.zip", 6),
         ("webp-lossy.zip", 6),
         ("wide-page.zip", 10),

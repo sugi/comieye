@@ -20,7 +20,7 @@ Done means every item under [Acceptance](#acceptance) has been checked on a real
 - PDF is handled like an archive. Pages made of embedded images are required, text pages are welcome.
 - No permanently running daemon. Separate processes while in use are fine.
 - Fit to width, height, both, or original size, and a flag that allows enlarging.
-- ZIP, RAR and 7z archives, with PNG, JPEG and WebP images.
+- ZIP, RAR and 7z archives, with PNG, JPEG, WebP and BMP images.
 - Speed over visual effects.
 - A two-page spread that can be switched on and off. While it is on, each turn moves by one spread.
 - Books can be moved to the trash from the library. comieye changes book files in no other way.

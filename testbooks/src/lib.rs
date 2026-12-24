@@ -17,6 +17,7 @@ pub const CODE_CELLS: usize = 16;
 
 #[derive(Clone, Copy)]
 pub enum Format {
+    Bmp,
     Jpeg,
     Png,
     WebpLossless,
@@ -122,6 +123,11 @@ fn draw(page: usize, a: Art) -> Vec<u8> {
 pub fn encode(px: &[u8], w: usize, h: usize, channels: usize, f: Format) -> Vec<u8> {
     let mut out = Vec::new();
     match f {
+        Format::Bmp => {
+            let ty =
+                if channels == 1 { image::ExtendedColorType::L8 } else { image::ExtendedColorType::Rgb8 };
+            image::codecs::bmp::BmpEncoder::new(&mut out).encode(px, w as u32, h as u32, ty).unwrap();
+        }
         Format::Jpeg => {
             let ty = if channels == 1 { jpeg_encoder::ColorType::Luma } else { jpeg_encoder::ColorType::Rgb };
             jpeg_encoder::Encoder::new(&mut out, 88).encode(px, w as u16, h as u16, ty).unwrap();
@@ -218,6 +224,8 @@ pub fn write_set(dir: &Path) -> Result<()> {
     save("jpeg-grey.zip", &numbered(9, SMALL, Format::Jpeg, "jpg"), false)?;
     save("jpeg-color.cbz", &numbered(8, SMALL.color(), Format::Jpeg, "jpg"), true)?;
     save("png.zip", &numbered(6, SMALL, Format::Png, "png"), false)?;
+    save("bmp-grey.zip", &numbered(6, SMALL, Format::Bmp, "bmp"), true)?;
+    save("bmp-color.zip", &numbered(6, SMALL.color(), Format::Bmp, "bmp"), true)?;
     save("webp-lossless.zip", &numbered(6, SMALL.color(), Format::WebpLossless, "webp"), false)?;
     save("webp-lossy.zip", &numbered(6, SMALL, Format::WebpLossy, "webp"), false)?;
 

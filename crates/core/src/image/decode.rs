@@ -1,5 +1,6 @@
 use std::io::Cursor;
 
+use image::{ImageDecoder, codecs::bmp::BmpDecoder};
 use zune_jpeg::zune_core::{colorspace::ColorSpace, options::DecoderOptions};
 
 use super::Pixels;
@@ -8,6 +9,8 @@ use crate::{Error, Result};
 pub const MAX_PIXELS: u64 = 100_000_000;
 /// Resizing needs memory for each row and column, however few pixels they have.
 const MAX_SIDE: u32 = 1 << 20;
+
+const BMP: &[u8] = b"BM";
 
 pub(crate) fn check_size(w: u32, h: u32) -> Result<()> {
     if w == 0 || h == 0 {
@@ -21,11 +24,17 @@ pub(crate) fn check_size(w: u32, h: u32) -> Result<()> {
 
 /// Width and height from the start of an image file.
 pub fn size(head: &[u8]) -> Result<(u32, u32)> {
-    let s = imagesize::blob_size(head).map_err(Error::broken)?;
-    if s.width == 0 || s.height == 0 {
+    let (w, h) = if head.starts_with(BMP) {
+        // `imagesize` does not know images stored from top to bottom, nor the oldest header.
+        BmpDecoder::new(Cursor::new(head)).map_err(Error::broken)?.dimensions()
+    } else {
+        let s = imagesize::blob_size(head).map_err(Error::broken)?;
+        (s.width.try_into().map_err(Error::broken)?, s.height.try_into().map_err(Error::broken)?)
+    };
+    if w == 0 || h == 0 {
         return Err(Error::Broken("the image is empty".into()));
     }
-    Ok((s.width.try_into().map_err(Error::broken)?, s.height.try_into().map_err(Error::broken)?))
+    Ok((w, h))
 }
 
 /// The type is decided by content. The size is checked before memory is set aside for the pixels.
@@ -37,6 +46,7 @@ pub fn decode(bytes: &[u8]) -> Result<Pixels> {
         [0xff, 0xd8, ..] => jpeg(bytes),
         [0x89, b'P', b'N', b'G', ..] => png(bytes),
         [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => webp(bytes),
+        _ if bytes.starts_with(BMP) => bmp(bytes),
         _ => match imagesize::image_type(bytes) {
             Ok(t) => Err(Error::Unsupported(format!("{t:?}"))),
             Err(_) => Err(Error::Broken("this is not an image".into())),
@@ -77,6 +87,20 @@ fn webp(bytes: &[u8]) -> Result<Pixels> {
     let image = webp::Decoder::new(bytes).decode().ok_or_else(damaged)?;
     let samples = if image.is_alpha() { 4 } else { 3 };
     Ok(without_alpha(image.width(), image.height(), samples, image.to_vec()))
+}
+
+fn bmp(bytes: &[u8]) -> Result<Pixels> {
+    let d = BmpDecoder::new(Cursor::new(bytes)).map_err(Error::broken)?;
+    let (w, h) = d.dimensions();
+    check_size(w, h)?;
+    let samples = d.color_type().channel_count() as usize;
+    let mut data = vec![0; w as usize * h as usize * samples];
+    d.read_image(&mut data).map_err(Error::broken)?;
+    // Some programs declare transparency and leave it at zero everywhere.
+    if samples == 4 && data.chunks_exact(4).all(|p| p[3] == 0) {
+        data.chunks_exact_mut(4).for_each(|p| p[3] = 255);
+    }
+    Ok(without_alpha(w, h, samples, data))
 }
 
 /// Lossy formats turn grey into colours that differ by a step or two.
@@ -132,6 +156,71 @@ mod tests {
         assert!(size(&file).is_err());
         let e = decode(&file).err().unwrap();
         assert!(matches!(e, Error::TooLarge(_)), "{e}");
+    }
+
+    fn bmp_file(w: i32, h: i32, bits: u16, compression: u32, extra: &[u8], pixels: &[u8]) -> Vec<u8> {
+        let start = 54 + extra.len() as u32;
+        let header = 40 + if compression == 3 { extra.len() as u32 } else { 0 };
+        [
+            &b"BM"[..],
+            &[0; 8],
+            &start.to_le_bytes(),
+            &header.to_le_bytes(),
+            &w.to_le_bytes(),
+            &h.to_le_bytes(),
+            &1u16.to_le_bytes(),
+            &bits.to_le_bytes(),
+            &compression.to_le_bytes(),
+            &[0; 20],
+            extra,
+            pixels,
+        ]
+        .concat()
+    }
+
+    #[test]
+    fn every_kind_of_bmp_is_shown_the_right_way_up() {
+        let black_and_white = [0, 0, 0, 0, 255, 255, 255, 0];
+        let masks = |alpha: u32| -> Vec<u8> {
+            [0xff_0000, 0xff00, 0xff, alpha].iter().flat_map(|m: &u32| m.to_le_bytes()).collect()
+        };
+        let oldest = [
+            &b"BM"[..],
+            &[0; 8],
+            &26u32.to_le_bytes(),
+            &12u32.to_le_bytes(),
+            &[1, 0, 2, 0, 1, 0, 24, 0],
+            &[255, 255, 255, 0, 0, 0, 0, 0],
+        ]
+        .concat();
+        for (name, file) in [
+            ("bottom to top", bmp_file(1, 2, 24, 0, &[], &[255, 255, 255, 0, 0, 0, 0, 0])),
+            ("top to bottom", bmp_file(1, -2, 24, 0, &[], &black_and_white)),
+            ("32 bits", bmp_file(1, -2, 32, 0, &[], &black_and_white)),
+            ("empty transparency", bmp_file(1, -2, 32, 3, &masks(0xff00_0000), &black_and_white)),
+            ("oldest header", oldest),
+        ] {
+            assert_eq!(size(&file).unwrap(), (1, 2), "{name}");
+            let px = decode(&file).unwrap();
+            assert_eq!((px.w, px.h, px.channels, px.data), (1, 2, 1, vec![0, 255]), "{name}");
+            assert!(decode(&file[..file.len() - 5]).is_err(), "{name}");
+        }
+        let transparent = [9, 9, 9, 0, 0, 0, 0, 255];
+        let file = bmp_file(1, -2, 32, 3, &masks(0xff00_0000), &transparent);
+        assert_eq!(decode(&file).unwrap().data, [255, 0]);
+        // Run lengths: one black, end of line, one white, end of image.
+        let palette = [&[0, 0, 0, 0, 255, 255, 255, 0][..], &[0; 254 * 4]].concat();
+        let file = bmp_file(1, 2, 8, 1, &palette, &[1, 1, 0, 0, 1, 0, 0, 1]);
+        assert_eq!(decode(&file).unwrap().data, [0, 255]);
+    }
+
+    #[test]
+    fn a_huge_bmp_is_refused_before_memory_is_set_aside() {
+        for h in [60_000, -60_000] {
+            let file = bmp_file(60_000, h, 24, 0, &[], &[]);
+            assert!(matches!(decode(&file), Err(Error::TooLarge(_))));
+            assert!(matches!(bmp(&file), Err(Error::TooLarge(_))));
+        }
     }
 
     /// The marker inside the second start of image hides the first frame from the parser that reads only the size.
