@@ -36,7 +36,7 @@ for (const [book, paper, ink] of [["faded.zip", 205, 85], ["dark-paper.zip", 160
       expect(off(t.ink, 0), `ink of page ${p}`).toBeLessThanOrEqual(5);
       await page.keyboard.press("PageDown");
     }
-    await page.keyboard.press("b");
+    await page.keyboard.press("a");
     await page.getByRole("checkbox", { name: "Adjust images" }).uncheck();
     await expect.poll(async () => off((await tones(page)).paper, paper)).toBeLessThanOrEqual(5);
     expect(off((await tones(page)).ink, ink)).toBeLessThanOrEqual(5);
@@ -66,7 +66,7 @@ test("the panel changes one book, shows its own values and puts them back", asyn
     await r.expectPages(1);
     await expect.poll(async () => off(await paper(), 250)).toBeLessThanOrEqual(3);
 
-    await page.keyboard.press("b");
+    await page.keyboard.press("a");
     const white = page.getByRole("slider", { name: "Paper white" }), black = page.getByRole("slider", { name: "Ink black" });
     await expect(white).toHaveValue("250");
     await expect(page.getByRole("button", { name: "Reset Paper white" })).toBeHidden();
@@ -81,7 +81,7 @@ test("the panel changes one book, shows its own values and puts them back", asyn
     await page.reload();
     await r.expectPages(1);
     await expect.poll(async () => off(await paper(), 220)).toBeLessThanOrEqual(3);
-    await page.keyboard.press("b");
+    await page.keyboard.press("a");
     await expect(white).toHaveValue("220");
     await page.getByRole("button", { name: "Reset Paper white" }).click();
     await expect.poll(async () => off(await paper(), 250)).toBeLessThanOrEqual(3);
@@ -109,7 +109,7 @@ test("dragging a slider prepares the pages once, and keys turn pages again after
   const { y } = await r.box();
   expect(y).toBeLessThan(0);
 
-  await page.keyboard.press("b");
+  await page.keyboard.press("a");
   const slider = page.getByRole("slider", { name: "Gamma" }), box = (await slider.boundingBox())!;
   const streams: string[] = [], changes: string[] = [];
   page.on("request", (q) => {
@@ -132,7 +132,7 @@ test("dragging a slider prepares the pages once, and keys turn pages again after
 test("a slider reached with the Tab key moves with the arrow keys", async ({ read, page }) => {
   const r = await read("jpeg-grey.zip");
   await r.expectPages(0);
-  await page.keyboard.press("b");
+  await page.keyboard.press("a");
   const slider = page.getByRole("slider", { name: "Contrast" }), before = Number(await slider.inputValue());
   await slider.focus();
   await page.keyboard.press("ArrowRight");
@@ -169,7 +169,7 @@ test("in a narrow window the panel does not cover the button that closes it", as
   await page.setViewportSize({ width: 390, height: 600 });
   const r = await read("jpeg-grey.zip");
   await r.expectPages(0);
-  await page.keyboard.press("b");
+  await page.keyboard.press("a");
   await expect(page.locator(".adjust")).toBeVisible();
   await page.getByRole("button", { name: "Reset all" }).scrollIntoViewIfNeeded();
   await page.getByRole("button", { name: "Image adjustments", exact: true }).click({ timeout: 3000 });

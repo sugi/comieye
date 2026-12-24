@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use axum::{
     Json, Router,
@@ -81,7 +81,7 @@ fn wait_for_units(book: &Book, pairing: Pairing, count: usize, cancel: &Cancel) 
     }
 }
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct StreamQuery {
     w: u32,
     h: u32,
@@ -101,6 +101,25 @@ pub struct StreamQuery {
     quality: u8,
     #[serde(default = "full_scale")]
     scale: f32,
+    /// Pages that the reader has turned, with their quarter turns to the right, such as `4:1,9:3`.
+    #[serde(default)]
+    turned: Turned,
+}
+
+#[derive(Clone, Default, Deserialize)]
+#[serde(try_from = "String")]
+struct Turned(HashMap<usize, u8>);
+
+impl TryFrom<String> for Turned {
+    type Error = std::num::ParseIntError;
+
+    fn try_from(text: String) -> std::result::Result<Self, Self::Error> {
+        let one = |s: &str| {
+            let (page, turns) = s.split_once(':').unwrap_or((s, ""));
+            Ok((page.parse()?, turns.parse()?))
+        };
+        text.split(',').filter(|s| !s.is_empty()).map(one).collect::<std::result::Result<_, _>>().map(Self)
+    }
 }
 
 fn full_quality() -> u8 {
@@ -177,7 +196,8 @@ fn prepare(
     let last = pages.last().map_or(0, |p| p + 1);
     let sizes = book.wait_for_sizes(last, cancel)?;
     let view = View { w: q.w.clamp(1, 16384), h: q.h.clamp(1, 16384), fit: q.fit, allow_upscale: q.upscale };
-    let spec = RenderSpec { view, rtl: q.rtl, quality: q.quality, scale: q.scale };
+    let turns = pages.iter().find_map(|p| q.turned.0.get(p)).copied().unwrap_or(0);
+    let spec = RenderSpec { view, rtl: q.rtl, quality: q.quality, scale: q.scale, turns };
     let correct = |_, px: &Pixels| correction.for_page(px);
     render_unit(book, pages, &sizes, &spec, &correct, cancel).map(|r| Some(frame(unit, q.is_reduced(), r)))
 }
@@ -190,15 +210,16 @@ fn prepared(
 ) -> impl Stream<Item = std::io::Result<Bytes>> {
     let stop = CancelOnDrop(Cancel::default());
     let cancel = stop.0.clone();
-    let order =
-        (0..).map_while(move |i| if q.forward { q.unit.checked_add(i) } else { q.unit.checked_sub(i) });
+    let q = Arc::new(q);
+    let (first, forward) = (q.unit, q.forward);
+    let order = (0..).map_while(move |i| if forward { first.checked_add(i) } else { first.checked_sub(i) });
     let order = order.take(q.count.unwrap_or(usize::MAX));
     let cpus = std::thread::available_parallelism().map_or(4, |n| n.get());
     let at_once = (PAGES_AT_ONCE.min(cpus) / if q.spread { 2 } else { 1 }).max(1);
     let correction = Arc::new(correction);
     stream::iter(order)
         .map(move |unit| {
-            let (book, correction, cancel) = (book.clone(), correction.clone(), cancel.clone());
+            let (book, q, correction, cancel) = (book.clone(), q.clone(), correction.clone(), cancel.clone());
             tokio::task::spawn_blocking(move || prepare(&book, &q, &correction, unit, &cancel))
         })
         .buffered(at_once)

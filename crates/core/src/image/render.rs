@@ -1,6 +1,6 @@
 use fast_image_resize::{FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer, images::Image};
 
-use super::{Layout, Levels, Manual, Pixels, View, adjust, layout};
+use super::{Fit, Layout, Levels, Manual, Pixels, Placed, View, adjust, layout};
 use crate::{
     Error, Result,
     book::{Book, PageSize},
@@ -15,6 +15,8 @@ pub struct RenderSpec {
     pub quality: u8,
     /// Below 1, the image has fewer pixels than its place on screen.
     pub scale: f32,
+    /// Quarter turns to the right, for all pages shown together.
+    pub turns: u8,
 }
 
 pub struct Rendered {
@@ -60,8 +62,8 @@ pub fn render_unit(
         order.reverse();
     }
     let page_sizes: Vec<PageSize> = order.iter().map(|&p| sizes[p]).collect();
-    let layout = layout(&page_sizes, spec.view);
-    let image = layout.scaled(spec.scale);
+    let upright = layout(&page_sizes, before_turning(spec.view, spec.turns));
+    let image = upright.scaled(spec.scale);
     let draw = |i: usize| -> Result<Pixels> {
         let (page, at) = (order[i], image.pages[i]);
         let px = book.pixels(page, (at.w, at.h), cancel)?;
@@ -85,7 +87,46 @@ pub fn render_unit(
         [Ok(only)] => std::mem::replace(only, Pixels { w: 0, h: 0, channels: 1, data: vec![] }),
         all => join(&image, all),
     };
-    Ok(Rendered { jpeg: encode(&px, spec.quality)?, layout, pages })
+    let jpeg = encode(&turn(px, spec.turns), spec.quality)?;
+    Ok(Rendered { jpeg, layout: turned(upright, spec.turns), pages })
+}
+
+/// The window as an upright page has to fill it, so that the page fits once it is turned.
+fn before_turning(view: View, turns: u8) -> View {
+    if turns.is_multiple_of(2) {
+        return view;
+    }
+    let fit = match view.fit {
+        Fit::Width => Fit::Height,
+        Fit::Height => Fit::Width,
+        other => other,
+    };
+    View { w: view.h, h: view.w, fit, ..view }
+}
+
+fn turned(layout: Layout, turns: u8) -> Layout {
+    (0..turns % 4).fold(layout, |l, _| {
+        let place = |p: &Placed| Placed { x: l.h - p.y - p.h, y: p.x, w: p.h, h: p.w };
+        Layout { w: l.h, h: l.w, pages: l.pages.iter().map(place).collect() }
+    })
+}
+
+fn turn(px: Pixels, turns: u8) -> Pixels {
+    let (w, h, n) = (px.w as usize, px.h as usize, px.channels);
+    let from: Box<dyn Fn(usize, usize) -> usize> = match turns % 4 {
+        0 => return px,
+        1 => Box::new(|x, y| (h - 1 - x) * w + y),
+        2 => Box::new(|x, y| (h - 1 - y) * w + w - 1 - x),
+        _ => Box::new(|x, y| x * w + w - 1 - y),
+    };
+    let (to_w, to_h) = if turns.is_multiple_of(2) { (w, h) } else { (h, w) };
+    let mut data = Vec::with_capacity(px.data.len());
+    for y in 0..to_h {
+        for x in 0..to_w {
+            data.extend_from_slice(&px.data[from(x, y) * n..][..n]);
+        }
+    }
+    Pixels { w: to_w as u32, h: to_h as u32, channels: n, data }
 }
 
 fn join(layout: &Layout, pages: &[Result<Pixels>]) -> Pixels {

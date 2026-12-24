@@ -15,6 +15,7 @@ export const ACTIONS = {
   spread: "Spread",
   shift_pairs: "Shift the pairs",
   direction: "Reading direction",
+  rotate: "Rotate the page",
   image_adjustments: "Image adjustments",
   book_settings: "Book settings",
   full_screen: "Full screen",

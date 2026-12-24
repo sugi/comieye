@@ -60,6 +60,8 @@ export class Reader {
   #target = 0;
   #forward = true;
   #enterAtEnd = false;
+  /** Quarter turns to the right by page. They end with the reader. */
+  #turned = new Map<number, number>();
   /** The unit is prepared again and keeps this place, given as parts of the way through the page. */
   #kept: Offset | null = null;
 
@@ -148,6 +150,17 @@ export class Reader {
     this.change({ fit: FITS[(FITS.indexOf(this.settings.fit) + 1) % FITS.length]! });
   }
 
+  /** Turns what is on screen to the right. A spread turns as one. */
+  rotate() {
+    const pages = this.#units[this.#target];
+    if (!pages || this.#queued) return;
+    const turns = ((pages.map((p) => this.#turned.get(p)).find(Boolean) ?? 0) + 1) % 4;
+    for (const p of pages) this.#turned.delete(p);
+    if (turns) this.#turned.set(pages[0]!, turns);
+    this.#kept = null;
+    this.#prepareAgain(false);
+  }
+
   goTo(page: number) {
     const to = Math.min(Math.max(page, 0), this.book.pages - 1), unit = this.#unitOf(to);
     // A jump replaces what was waiting.
@@ -219,7 +232,8 @@ export class Reader {
 
   #streamPath(unit: number, forward: boolean, more: object = {}) {
     const { fit, upscale, spread, shift, rtl } = this.settings, { w, h } = this.#view;
-    const q = { w, h, fit, upscale, spread, shift, rtl, unit, forward, ...more };
+    const q = { w, h, fit, upscale, spread, shift, rtl, unit, forward,
+      ...(this.#turned.size && { turned: [...this.#turned].map(([page, turns]) => `${page}:${turns}`).join() }), ...more };
     return `/books/${this.book.id}/stream?${new URLSearchParams(Object.entries(q).map(([k, v]) => [k, String(v)]))}`;
   }
 
@@ -415,6 +429,7 @@ export class Reader {
       case "spread": once(() => this.change({ spread: !spread })); break;
       case "shift_pairs": once(() => this.change({ shift: !shift })); break;
       case "direction": once(() => this.change({ rtl: !rtl })); break;
+      case "rotate": once(() => this.rotate()); break;
       case "image_adjustments": case "book_settings": once(() => this.#toolbar.openPanel(action)); break;
       case "full_screen":
         if (!document.fullscreenEnabled || isBrowserFullScreen()) return;
