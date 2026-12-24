@@ -80,11 +80,17 @@ impl State {
         ];
     }
 
-    /// Where a rectangle ends up, unless it is turned or mirrored.
+    /// Where a rectangle ends up, unless it is turned.
     fn place(&self, x: f64, y: f64, w: f64, h: f64) -> Option<Rect> {
         let [a, b, c, d, e, f] = self.matrix;
-        let upright = a > 0.0 && d > 0.0 && b.abs() < a * 1e-4 && c.abs() < d * 1e-4;
-        upright.then_some(Rect { x0: a * x + e, y0: d * y + f, x1: a * (x + w) + e, y1: d * (y + h) + f })
+        let level = b.abs() < a.abs() * 1e-4 && c.abs() < d.abs() * 1e-4;
+        if level { Rect::new(&[a * x + e, d * y + f, a * (x + w) + e, d * (y + h) + f]) } else { None }
+    }
+
+    /// Whether an image drawn now is the page, neither turned nor mirrored.
+    fn fills(&self, page: &Rect) -> bool {
+        let upright = self.matrix[0] > 0.0 && self.matrix[3] > 0.0;
+        self.plain && upright && self.place(0.0, 0.0, 1.0, 1.0).is_some_and(|r| r.matches(page))
     }
 }
 
@@ -108,7 +114,7 @@ pub fn page_image(objects: &Objects, page: &Dict) -> Option<PageImage> {
     }
     let bounds = bounds(objects, page)?;
     let resources = objects.dict(page, "Resources")?;
-    let image = last_image(objects, &content(objects, page)?, &resources, &bounds)?;
+    let image = last_image(objects, &content(objects, page, MAX_CONTENT)?, &resources, &bounds)?;
     let (w, h) = bounds.size();
     let stretch = (image.w as f64 / image.h as f64) / (w / h) - 1.0;
     (stretch.abs() <= STRETCH).then_some(image)
@@ -148,17 +154,17 @@ fn bounds(objects: &Objects, page: &Dict) -> Option<Rect> {
     (w > 0.0 && h > 0.0).then_some(shown)
 }
 
-pub fn content(objects: &Objects, page: &Dict) -> Option<Vec<u8>> {
+pub fn content(objects: &Objects, page: &Dict, limit: u64) -> Option<Vec<u8>> {
     let parts = match objects.entry(page, "Contents")? {
         Object::Array(a) => a,
         _ => vec![page.get("Contents")?.clone()],
     };
     let mut content = Vec::new();
     for p in &parts {
-        let data = objects.unpack(&objects.stream(p)?, MAX_CONTENT)?;
+        let data = objects.unpack(&objects.stream(p)?, limit)?;
         content.extend(data.bytes);
         content.push(b'\n');
-        if data.filter.is_some() || content.len() as u64 > MAX_CONTENT {
+        if data.filter.is_some() || content.len() as u64 > limit {
             return None;
         }
     }
@@ -209,9 +215,8 @@ fn last_image(objects: &Objects, content: &[u8], resources: &Dict, page: &Rect) 
             "Do" => {
                 let images = objects.dict(resources, "XObject")?;
                 let stream = objects.stream(images.get(operands.first()?.name()?)?)?;
-                let covers = state.plain && state.place(0.0, 0.0, 1.0, 1.0).is_some_and(|r| r.matches(page));
                 let image = match objects.entry(&stream.dict, "Subtype")?.name()? {
-                    "Image" if covers => opaque(objects, stream, resources),
+                    "Image" if state.fills(page) => opaque(objects, stream, resources),
                     _ => None,
                 };
                 if image.is_none() && found.is_some() {

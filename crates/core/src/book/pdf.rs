@@ -149,26 +149,24 @@ impl Drop for Document {
 pub struct PdfBook {
     names: Vec<String>,
     document: Document,
-    file: File,
     structure: OnceLock<Option<(Objects, Vec<objects::Page>)>>,
 }
 
 pub fn open(path: &Path, _: &OpenOptions) -> Result<Arc<dyn PageSource>> {
-    let file = File::open(path)?;
-    let document = Document::open(file.try_clone()?)?;
+    let document = Document::open(File::open(path)?)?;
     let count = document.with(|pages| Ok(pages.len()))?;
     if count < 1 {
         return Err(Error::NotABook);
     }
     let names = (1..=count).map(|n| format!("{n:04}")).collect();
-    Ok(Arc::new(PdfBook { names, document, file, structure: OnceLock::new() }))
+    Ok(Arc::new(PdfBook { names, document, structure: OnceLock::new() }))
 }
 
 impl PdfBook {
     /// What can be read without PDFium. It is missing for encrypted files and for many damaged ones.
     fn entries(&self, page: usize) -> Option<(&Objects, objects::Dict)> {
         let read = || {
-            let objects = Objects::open(self.file.try_clone().ok()?)?;
+            let objects = Objects::open(self.document.file.try_clone().ok()?)?;
             let pages = objects.pages()?;
             (pages.len() == self.names.len()).then_some((objects, pages))
         };
@@ -283,4 +281,23 @@ fn within_limits((w, h): (u32, u32)) -> (u32, u32) {
     let shrink = (MAX_PIXELS as f64 / (w as f64 * h as f64)).sqrt().min(1.0);
     let fit = |v: u32| ((v as f64 * shrink) as u32).max(1);
     if shrink < 1.0 { (fit(w), fit(h)) } else { (w, h) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drawn_pages_stay_within_the_limits() {
+        for (target, want) in
+            [((0, 0), (1, 1)), ((2160, 3840), (2160, 3840)), ((10_000, 10_000), (10_000, 10_000))]
+        {
+            assert_eq!(within_limits(target), want);
+        }
+        for target in [(u32::MAX, u32::MAX), (20_000, 10_000), (10_001, 10_000)] {
+            let (w, h) = within_limits(target);
+            let pixels = w as u64 * h as u64;
+            assert!(pixels <= MAX_PIXELS && pixels > MAX_PIXELS / 100 * 99, "{w}x{h}");
+        }
+    }
 }

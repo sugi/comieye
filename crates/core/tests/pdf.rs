@@ -185,6 +185,7 @@ fn a_page_with_more_than_the_image_is_drawn() {
     let visible = "{} BT /F1 90 Tf 5 5 Td (HHHH) Tj ET";
     let clipped = "0 0 144 211.2 re W n {}";
     let around = "q 0 0 288 422.4 re W n {} Q";
+    let flipped = "0.5 0 0 -0.5 0 422.4 cm 0 0 576 844.8 re W n 2 0 0 -2 0 844.8 cm {}";
     let left = &format!("{{}} {red}");
     let covered = &format!("{red} {{}}");
     let case = |page, resources, content| Case { page, resources, content };
@@ -193,6 +194,7 @@ fn a_page_with_more_than_the_image_is_drawn() {
         ("link", case(link, "", ""), false),
         ("invisible text", case("", "", invisible), false),
         ("clip around the page", case("", "", around), false),
+        ("clip in coordinates from the top", case("", "", flipped), false),
         ("harmless parameters", case("", &plain, "/G gs {}"), false),
         ("covered rectangle", case("", "", covered), false),
         ("rectangle", case("", "", left), true),
@@ -302,7 +304,7 @@ fn a_broken_image_reports_an_error_and_the_others_still_show() {
 }
 
 #[test]
-fn a_page_that_claims_a_huge_size_is_refused_or_drawn_small() {
+fn huge_pages_and_extreme_shapes() {
     let huge = |pdf: &mut Pdf| {
         let entries =
             "/Width 200000 /Height 293333 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode";
@@ -315,9 +317,9 @@ fn a_page_that_claims_a_huge_size_is_refused_or_drawn_small() {
     pdf.text_page(1, 14400.0, 14400.0);
     let book = open(&pdf.finish()).unwrap();
     assert!(matches!(book.pixels(0, SHEET, &NOW()), Err(Error::TooLarge(_))));
-    let px = book.pixels(1, (u32::MAX, u32::MAX), &NOW()).unwrap();
-    assert!(px.w as u64 * px.h as u64 <= comieye_core::image::MAX_PIXELS);
-    assert_eq!(book.pixels(1, (0, 0), &NOW()).unwrap().data.len(), 1);
+    let size = |target| book.pixels(1, target, &NOW()).map(|px| (px.w, px.h)).unwrap();
+    assert_eq!(size((0, 0)), (1, 1));
+    assert_eq!((size((9, u32::MAX)), size((u32::MAX, 9))), ((9, 1 << 15), (1 << 15, 9)));
 }
 
 #[test]
@@ -471,8 +473,10 @@ fn files_made_to_do_harm() {
         b"/X Do /X Do".to_vec(),
     );
     let resources = format!("/XObject << /X {next} 0 R >>");
-    pdf.page(Page { w: 9.0, h: 9.0, entries: "", resources: &resources, content: "/X Do" });
+    for content in ["/X Do".to_string(), " ".repeat(5 << 20) + "/X Do"] {
+        pdf.page(Page { w: 9.0, h: 9.0, entries: "", resources: &resources, content: &content });
+    }
     let entries = format!("/Contents {bomb} 0 R");
     pdf.page(Page { w: 9.0, h: 9.0, entries: &entries, resources: "", content: "" });
-    assert_eq!(read_all(&pdf.finish()), 2);
+    assert_eq!(read_all(&pdf.finish()), 3);
 }

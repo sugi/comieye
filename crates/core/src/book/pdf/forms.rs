@@ -17,7 +17,7 @@ pub fn are_drawable(objects: &Objects, page: &Dict) -> bool {
     if objects.dict(&resources, "XObject").is_none_or(|x| x.is_empty()) {
         return true;
     }
-    let Some(content) = super::images::content(objects, page) else { return true };
+    let Some(content) = super::images::content(objects, page, MAX_CONTENT) else { return true };
     Forms { objects, known: HashMap::new() }.size(&content, &resources, 0).is_some()
 }
 
