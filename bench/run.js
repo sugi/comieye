@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { appendFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, loadavg, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -82,7 +82,7 @@ async function once() {
   try {
     if (kase === "click") {
       mkdirSync(join(temp, "data/books"), { recursive: true });
-      linkSync(o.book, join(temp, "data/books/book.zip"));
+      copyFileSync(o.book, join(temp, "data/books/book.zip"));
       writeFileSync(join(temp, "data/settings.toml"), `[library]\nroots = [${JSON.stringify(join(temp, "data/books"))}]\n`);
       // The first opening stores what comieye learns about the book.
       await launch(temp);
