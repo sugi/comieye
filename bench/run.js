@@ -111,7 +111,7 @@ async function launch(temp) {
     if (o.electron) {
       env.XDG_RUNTIME_DIR ??= "/run/user/1000";
       const e = start("electron/node_modules/electron/dist/electron",
-        ["--ozone-platform=wayland", "--remote-debugging-port=0", "electron", ...books], ["ignore", "inherit", "pipe"]);
+        ["--ozone-platform=wayland", "--fullscreen", "--remote-debugging-port=0", "electron", ...books], ["ignore", "inherit", "pipe"]);
       page = await connect(await devtoolsPort(e.stderr), (u) => u.startsWith("http"));
       await page.send("Page.enable");
       await page.send("Page.addScriptToEvaluateOnNewDocument", { source: injected });
