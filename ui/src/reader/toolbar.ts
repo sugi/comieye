@@ -25,7 +25,7 @@ export class Toolbar {
   #pinned = false;
   #panels = new Map<string, HTMLButtonElement>();
 
-  constructor(reader: Reader) {
+  constructor(reader: Reader, ended: AbortSignal) {
     this.#reader = reader;
     const flag = (label: string, key: string, name: "upscale" | "spread" | "shift" | "rtl"): [HTMLButtonElement, () => boolean] =>
       [button(label, key, () => reader.change({ [name]: !reader.settings[name] })), () => reader.settings[name]];
@@ -41,9 +41,10 @@ export class Toolbar {
     let last = "";
     addEventListener("mousemove", (e) => {
       const at = `${e.screenX},${e.screenY}`;
-      if (at !== last && this.element.isConnected) this.#wake();
+      if (at !== last) this.#wake();
       last = at;
-    });
+    }, { signal: ended });
+    ended.addEventListener("abort", () => clearTimeout(this.#timer));
     this.update();
   }
 
@@ -77,16 +78,16 @@ export class Toolbar {
   toggle() {
     this.#pinned = !this.#pinned;
     clearTimeout(this.#timer);
-    this.element.parentElement!.classList.toggle("active", this.#pinned);
+    this.#reader.element.classList.toggle("active", this.#pinned);
   }
 
   #wake() {
     if (this.#pinned) return;
-    this.element.parentElement!.classList.add("active");
+    this.#reader.element.classList.add("active");
     clearTimeout(this.#timer);
     this.#timer = window.setTimeout(() => {
       if (this.element.querySelector(".bar:hover, :focus-visible, .panel:not([hidden])")) return this.#wake();
-      this.element.parentElement?.classList.remove("active");
+      this.#reader.element.classList.remove("active");
     }, HIDE_MS);
   }
 

@@ -7,7 +7,7 @@ export interface Ready { header: Header; bitmap: ImageBitmap | null }
 export interface LoaderOptions {
   open(unit: number, forward: boolean, signal: AbortSignal): Promise<ReadableStream<Uint8Array>>;
   decode(image: Uint8Array): Promise<ImageBitmap | null>;
-  /** Called when a unit becomes ready, and with an error when loading stops. */
+  /** Called when a unit becomes ready, and with an error when the one at the reading position cannot be loaded. */
   changed(error?: Error): void;
   /** Units decoded ahead of the one on screen. */
   ahead: number;
@@ -69,9 +69,14 @@ export class Loader {
     this.#update();
   }
 
-  /** Whether nothing is being waited for. */
+  /** Whether nothing is being loaded that is wanted now. */
   get isComplete() {
-    return this.#window().every((u) => this.#frames.has(u) || this.#ready.has(u));
+    return !this.#active || this.#window().every((u) => this.#frames.has(u));
+  }
+
+  /** Whether loading ended before this unit after a failure. It goes on at the next move. */
+  isStuckBefore(unit: number) {
+    return !this.#active && !this.#frames.has(unit) && this.#window().includes(unit);
   }
 
   /** Replaces a page for the next time it is shown. */
@@ -114,7 +119,7 @@ export class Loader {
     for (const u of wanted) this.#decode(u);
     this.#trim(wanted);
 
-    const missing = wanted.find((u) => !this.#frames.has(u) && !this.#ready.has(u));
+    const missing = wanted.find((u) => !this.#frames.has(u));
     if (missing === undefined) return;
     const a = this.#active;
     if (a && a.forward === this.#forward && this.#isComing(a, missing)) a.wake();
@@ -161,7 +166,7 @@ export class Loader {
     void this.#run(a).catch((e: unknown) => {
       if (this.#active !== a) return;
       this.#active = null;
-      this.#o.changed(e instanceof Error ? e : new Error(String(e)));
+      if (!this.#frames.has(this.#at)) this.#o.changed(e instanceof Error ? e : new Error(String(e)));
     });
   }
 
@@ -169,7 +174,7 @@ export class Loader {
     const { network } = this.#o;
     const frames = new FrameReader(await this.#o.open(a.next, a.forward, a.ctl.signal), network && ((...part) => network.received(...part)));
     while (this.#active === a) {
-      const needed = this.#window().some((u) => !this.#frames.has(u) && !this.#ready.has(u) && this.#isComing(a, u));
+      const needed = this.#window().some((u) => !this.#frames.has(u) && this.#isComing(a, u));
       if (!needed) {
         const woken = await new Promise<boolean>((ok) => {
           const timer = setTimeout(() => ok(false), this.#o.idle);
@@ -180,7 +185,7 @@ export class Loader {
       }
       const f = await frames.next();
       if (this.#active !== a) return;
-      if (!f) return void (this.#active = null);
+      if (!f) throw new Error("the page stream ended early");
       a.next += a.forward ? 1 : -1;
       this.#frames.set(f.header.unit, f);
       network?.finished(f.image.length);

@@ -36,8 +36,11 @@ export class ApiError extends Error {}
 async function call(path: string, init?: RequestInit): Promise<Response> {
   const r = await fetch(`/api${path}`, init);
   if (r.ok) return r;
-  // The login has ended. The page now shows the form for it.
-  if (r.status === 401) location.reload();
+  // The login has ended. The page now shows the form for it, so nobody needs an answer or tries again.
+  if (r.status === 401) {
+    location.reload();
+    return new Promise(() => {});
+  }
   const message = await r.json().then((b: { error?: string }) => b.error, () => undefined);
   throw new ApiError(message ?? `The request failed (${r.status})`);
 }

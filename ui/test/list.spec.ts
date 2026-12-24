@@ -314,3 +314,26 @@ test("a book has no menu while there is nothing in it", async ({ page, dir, open
   expect(await native).toBe(true);
   await expect(page.getByRole("link", { name: "History" })).toHaveAttribute("href", "#/history");
 });
+
+test("a right-click beside the books opens no menu, and the menu key opens that of the selected book", async ({ page, dir, open }) => {
+  fill(dir, "/nowhere", 5);
+  await page.route("**/api/actions", (r) => r.fulfill({ json: { trash: true, commands: [] } }));
+  await open();
+  await settled(page);
+  const menu = page.getByRole("menu"), box = (await list(page).boundingBox())!;
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  const chosen = await selected(page).textContent();
+  await page.mouse.click(box.x + box.width - 40, box.y + box.height - 40, { button: "right" });
+  await page.keyboard.press("ContextMenu");
+  await expect(menu).toBeVisible();
+  await expect(menu).toHaveCount(1);
+  await expect(selected(page)).toHaveText(chosen!);
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await page.mouse.click(box.x + box.width - 40, box.y + box.height - 40, { button: "right" });
+  await page.waitForTimeout(300);
+  await expect(menu).toHaveCount(0);
+  await page.locator(".tile").first().click({ button: "right" });
+  await expect(menu).toBeVisible();
+});

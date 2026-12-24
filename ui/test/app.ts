@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -49,6 +49,11 @@ export class ReaderPage {
     await expect.poll(() => this.drawn().catch(() => "nothing yet")).toEqual(pages);
   }
 
+  /** Every turn so far: its unit, and when it was shown in ms. */
+  async turns(): Promise<{ unit: number; at: number }[]> {
+    return this.page.evaluate(() => (globalThis as any).comieyeBench.shown.map(([unit, at]: number[]) => ({ unit, at })));
+  }
+
   /** Size and place of the image in screen pixels. */
   async box() {
     return this.page.evaluate(() => {
@@ -64,9 +69,13 @@ export class ReaderPage {
 }
 
 /** Makes the page act as the desktop window. */
-export async function signIn(page: Page, { url, token }: Address) {
-  await page.context().addCookies([{ name: "comieye", value: token, url: new URL(url).origin, httpOnly: true }]);
+export async function signIn(page: Page, address: Address) {
+  await authorize(page, address);
   await watch(page);
+}
+
+export async function authorize(page: Page, { url, token }: Address) {
+  await page.context().addCookies([{ name: "comieye", value: token, url: new URL(url).origin, httpOnly: true }]);
 }
 
 /** Notes the pages that are shown, for `ReaderPage`. */
@@ -77,15 +86,22 @@ export async function watch(page: Page) {
 
 interface Fixtures {
   start: (...args: string[]) => Promise<Started>;
+  startWith: (settings: string, ...args: string[]) => Promise<Started>;
   signIn: (to: Address) => Promise<void>;
-  read: (book: string) => Promise<ReaderPage>;
+  /** Opens a test book, with this text as the settings file. */
+  read: (book: string, settings?: string) => Promise<ReaderPage>;
 }
 
 export const test = base.extend<Fixtures>({
-  start: async ({}, use) => {
+  start: async ({ startWith }, use) => {
+    await use((...args) => startWith("", ...args));
+  },
+  startWith: async ({}, use) => {
     const running: Started[] = [];
-    await use(async (...args) => {
-      const s = await startProgram(args, mkdtempSync(join(tmpdir(), "comieye-test-")));
+    await use(async (settings, ...args) => {
+      const data = mkdtempSync(join(tmpdir(), "comieye-test-"));
+      writeFileSync(join(data, "settings.toml"), settings);
+      const s = await startProgram(args, data);
       running.push(s);
       return s;
     });
@@ -97,10 +113,10 @@ export const test = base.extend<Fixtures>({
   signIn: async ({ page }, use) => {
     await use((to) => signIn(page, to));
   },
-  read: async ({ page, start, signIn }, use) => {
+  read: async ({ page, startWith, signIn }, use) => {
     const readers: ReaderPage[] = [];
-    await use(async (book) => {
-      const s = await start(testBook(book));
+    await use(async (book, settings = "") => {
+      const s = await startWith(settings, testBook(book));
       await signIn(s);
       await page.goto(s.url);
       const r = new ReaderPage(page);

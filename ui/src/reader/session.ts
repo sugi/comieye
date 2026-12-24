@@ -61,7 +61,7 @@ export class SessionPart implements ReaderPart {
 
   shown(pages: number[]) {
     const now = Date.now(), last = this.#reader.book.pages - 1;
-    const page = pages.includes(last) ? last : Math.min(...pages);
+    const page = pages.includes(last) ? last : this.#reader.page;
     if (this.#returned && page !== this.#page) this.#beginAnother(now);
     this.#tally.show(pages, now, this.#reader.holding);
     this.#shownAt = now;

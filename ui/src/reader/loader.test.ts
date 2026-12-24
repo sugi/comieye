@@ -13,8 +13,8 @@ function frame(unit: number, bytes: number) {
   return out;
 }
 
-/** A server that sends units on request and remembers what it was asked for. */
-function setup({ count = 100, bytes = 10, keep = 1000, idle = 1000 } = {}) {
+/** A server that sends units on request and remembers what it was asked for. It breaks off before the unit `broken`. */
+function setup({ count = 100, bytes = 10, keep = 1000, idle = 1000, broken = -1 } = {}) {
   const measured: string[] = [];
   const network = {
     turned: () => { measured.push("turn"); },
@@ -22,11 +22,11 @@ function setup({ count = 100, bytes = 10, keep = 1000, idle = 1000 } = {}) {
     finished: (size: number) => { measured.push(`page ${size}`); },
   };
   const opened: string[] = [], sent: number[] = [], closed: number[] = [], errors: string[] = [];
-  let decoded = 0;
+  let decodes = 0;
   const loader = new Loader({
     ahead: 4, keep, idle, network,
     changed: (e) => { if (e) errors.push(e.message); },
-    decode: async () => { decoded++; return { close() {} } as ImageBitmap; },
+    decode: async () => { decodes++; return { close() {} } as ImageBitmap; },
     open: async (unit, forward, signal) => {
       opened.push(`${unit}${forward ? "+" : "-"}`);
       let next = unit;
@@ -34,6 +34,7 @@ function setup({ count = 100, bytes = 10, keep = 1000, idle = 1000 } = {}) {
         start(c) { signal.addEventListener("abort", () => { closed.push(unit); c.error(new Error("aborted")); }); },
         pull(c) {
           if (next < 0 || next >= count) return c.close();
+          if (next === broken) return c.error(new Error("lost"));
           sent.push(next);
           const f = frame(next, bytes);
           c.enqueue(f.slice(0, 7));
@@ -43,7 +44,7 @@ function setup({ count = 100, bytes = 10, keep = 1000, idle = 1000 } = {}) {
       }, { highWaterMark: 0 });
     },
   });
-  return { loader, opened, sent, closed, errors, decodes: () => decoded, count, measured };
+  return { loader, opened, sent, closed, errors, decodes: () => decodes, count, measured };
 }
 
 test("reads only the look-ahead window and goes on when the position moves", async () => {
@@ -191,4 +192,22 @@ test("a unit is decoded once while it is shown, and again when it is shown later
   await settle();
   assert.ok(s.loader.has(0));
   assert.equal(s.decodes(), 7);
+});
+
+/** Units that are ready to be shown. */
+const ready = (loader: Loader) => Array.from({ length: 100 }, (_, i) => i).filter((u) => loader.has(u));
+
+test("a failure is reported only when the unit at the position is missing, and the next move tries again", async () => {
+  const s = setup({ broken: 3 });
+  s.loader.move(0, true, s.count);
+  await settle();
+  assert.deepEqual([ready(s.loader), s.errors], [[0, 1, 2], []]);
+  assert.ok(s.loader.isStuckBefore(3) && !s.loader.isStuckBefore(2));
+  assert.ok(s.loader.isComplete);
+  s.loader.move(2, true, s.count);
+  await settle();
+  assert.deepEqual([s.opened, s.errors], [["0+", "3+"], []]);
+  s.loader.move(3, true, s.count);
+  await settle();
+  assert.deepEqual([s.opened, s.errors], [["0+", "3+", "3+"], ["lost"]]);
 });
