@@ -19,7 +19,8 @@ impl From<comieye_core::Error> for ApiError {
             NotABook | Encrypted | TooLarge(_) | Broken(_) | Unsupported(_) => {
                 StatusCode::UNPROCESSABLE_ENTITY
             }
-            Cancelled | Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
+            Settings(_) => StatusCode::BAD_REQUEST,
+            Cancelled | Io(_) | Database(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
         Self(status, e.to_string())
     }

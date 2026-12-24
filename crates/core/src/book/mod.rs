@@ -125,11 +125,15 @@ struct Sizes {
 
 impl Book {
     pub fn open(path: &Path, options: &OpenOptions) -> Result<Self> {
-        Ok(Self::new(open_source(path, options)?, None))
+        Ok(Self::new(open_source(path, options)?, None, |_| {}))
     }
 
-    /// `sizes` are the ones stored at an earlier opening.
-    pub fn new(source: Arc<dyn PageSource>, sizes: Option<Vec<PageSize>>) -> Self {
+    /// `sizes` are the ones stored at an earlier opening. Without them, `measured` gets the sizes once all are known.
+    pub fn new(
+        source: Arc<dyn PageSource>,
+        sizes: Option<Vec<PageSize>>,
+        measured: impl FnOnce(Vec<PageSize>) + Send + 'static,
+    ) -> Self {
         let count = source.names().len();
         let stored = sizes.filter(|s| s.len() == count);
         let missing = stored.is_none();
@@ -140,24 +144,35 @@ impl Book {
             closed: Cancel::default(),
         };
         if missing {
-            book.read_sizes();
+            book.read_sizes(measured);
         }
         book
     }
 
-    fn read_sizes(&self) {
+    fn read_sizes(&self, measured: impl FnOnce(Vec<PageSize>) + Send + 'static) {
+        let measured = Arc::new(Mutex::new(Some(measured)));
         let count = self.len();
         let threads = if self.source.is_sequential() { 1 } else { count.min(8) };
         for t in 0..threads {
             let (source, sizes, closed) = (self.source.clone(), self.sizes.clone(), self.closed.clone());
+            let measured = measured.clone();
             std::thread::spawn(move || {
                 for page in (t..count).step_by(threads) {
                     if closed.is_cancelled() {
                         return;
                     }
                     let size = source.size(page, &closed).unwrap_or(PageSize::Broken);
-                    sizes.known.lock().unwrap()[page] = Some(size);
+                    let mut known = sizes.known.lock().unwrap();
+                    known[page] = Some(size);
+                    let all: Option<Vec<PageSize>> = known.iter().copied().collect();
+                    drop(known);
                     sizes.changed.notify_all();
+                    // A size that failed because the book was closed is not a result.
+                    if let Some(all) = all.filter(|_| !closed.is_cancelled())
+                        && let Some(f) = measured.lock().unwrap().take()
+                    {
+                        f(all);
+                    }
                 }
             });
         }

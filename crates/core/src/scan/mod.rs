@@ -8,6 +8,7 @@ use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::mpsc,
+    time::{Duration, Instant},
 };
 
 use rusqlite::{Connection, params};
@@ -29,6 +30,7 @@ const ANALYZER: i64 = 1;
 const THREADS: usize = 4;
 /// Books stored in one transaction. Small, so that a page turn never waits long to store its position.
 const BATCH: usize = 50;
+const LONGEST_BATCH: Duration = Duration::from_millis(300);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Summary {
@@ -283,7 +285,13 @@ fn analyze_all(
         drop(tx);
         let mut done = 0;
         while let Ok(first) = rx.recv() {
-            let batch: Vec<_> = std::iter::once(first).chain(rx.try_iter().take(BATCH - 1)).collect();
+            let mut batch = vec![first];
+            let until = Instant::now() + LONGEST_BATCH;
+            while batch.len() < BATCH
+                && let Ok(next) = rx.recv_timeout(until.saturating_duration_since(Instant::now()))
+            {
+                batch.push(next);
+            }
             db.write(|c| batch.iter().try_for_each(|(j, a)| store(c, j, a)))?;
             for (j, _) in &batch {
                 *(if j.id.is_some() { &mut sum.changed } else { &mut sum.added }) += 1;

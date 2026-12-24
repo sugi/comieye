@@ -13,13 +13,14 @@ use comieye_core::{
     Result,
     book::Book,
     error::Cancel,
-    image::{Fit, Levels, Manual, RenderSpec, Rendered, View, render_unit},
+    image::{Fit, Pixels, RenderSpec, Rendered, View, render_unit},
     units::{Pairing, Units, units},
 };
 use futures_util::{Stream, StreamExt, stream};
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    correction::Correction,
     error::{ApiResult, blocking},
     server::Shared,
 };
@@ -57,13 +58,14 @@ struct UnitList {
 
 async fn list(
     State(s): State<Shared>,
-    Path(id): Path<u64>,
+    Path(id): Path<i64>,
     Query(q): Query<ListQuery>,
 ) -> ApiResult<Json<UnitList>> {
     let stop = CancelOnDrop(Cancel::default());
     let cancel = stop.0.clone();
     let pairing = Pairing { spread: q.spread, shift: q.shift };
-    let u = blocking(move || Ok(wait_for_units(&*s.books.get(id)?, pairing, q.have + 1, &cancel)?)).await?;
+    let u = blocking(move || Ok(wait_for_units(&*s.books.get(&s.db, id)?, pairing, q.have + 1, &cancel)?))
+        .await?;
     Ok(Json(UnitList { units: u.list, complete: u.complete }))
 }
 
@@ -129,29 +131,40 @@ fn frame(unit: usize, r: Rendered) -> Vec<u8> {
 }
 
 /// One unit, or `None` after the last one.
-fn prepare(book: &Book, q: &StreamQuery, unit: usize, cancel: &Cancel) -> Result<Option<Vec<u8>>> {
+fn prepare(
+    book: &Book,
+    q: &StreamQuery,
+    correction: &Correction,
+    unit: usize,
+    cancel: &Cancel,
+) -> Result<Option<Vec<u8>>> {
     let u = wait_for_units(book, Pairing { spread: q.spread, shift: q.shift }, unit + 1, cancel)?;
     let Some(pages) = u.list.get(unit) else { return Ok(None) };
     let last = pages.last().map_or(0, |p| p + 1);
     let sizes = book.wait_for_sizes(last, cancel)?;
     let view = View { w: q.w.clamp(1, 16384), h: q.h.clamp(1, 16384), fit: q.fit, allow_upscale: q.upscale };
     let spec = RenderSpec { view, rtl: q.rtl, quality: 90 };
-    let fixed = |_, _: &_| (Levels::FIXED, Manual::default());
-    render_unit(book, pages, &sizes, &spec, &fixed, cancel).map(|r| Some(frame(unit, r)))
+    let correct = |page, px: &Pixels| correction.for_page(page, px);
+    render_unit(book, pages, &sizes, &spec, &correct, cancel).map(|r| Some(frame(unit, r)))
 }
 
 /// Units in order, a few of them prepared ahead. Dropping the stream stops the work.
-fn prepared(book: Arc<Book>, q: StreamQuery) -> impl Stream<Item = std::io::Result<Bytes>> {
+fn prepared(
+    book: Arc<Book>,
+    q: StreamQuery,
+    correction: Correction,
+) -> impl Stream<Item = std::io::Result<Bytes>> {
     let stop = CancelOnDrop(Cancel::default());
     let cancel = stop.0.clone();
     let order =
         (0..).map_while(move |i| if q.forward { q.unit.checked_add(i) } else { q.unit.checked_sub(i) });
     let cpus = std::thread::available_parallelism().map_or(4, |n| n.get());
     let at_once = (PAGES_AT_ONCE.min(cpus) / if q.spread { 2 } else { 1 }).max(1);
+    let correction = Arc::new(correction);
     stream::iter(order)
         .map(move |unit| {
-            let (book, cancel) = (book.clone(), cancel.clone());
-            tokio::task::spawn_blocking(move || prepare(&book, &q, unit, &cancel))
+            let (book, correction, cancel) = (book.clone(), correction.clone(), cancel.clone());
+            tokio::task::spawn_blocking(move || prepare(&book, &q, &correction, unit, &cancel))
         })
         .buffered(at_once)
         .map(move |r| {
@@ -168,10 +181,14 @@ fn prepared(book: Arc<Book>, q: StreamQuery) -> impl Stream<Item = std::io::Resu
 
 async fn pages(
     State(s): State<Shared>,
-    Path(id): Path<u64>,
+    Path(id): Path<i64>,
     Query(q): Query<StreamQuery>,
 ) -> ApiResult<Response> {
-    let book = blocking(move || s.books.get(id)).await?;
-    let body = Body::from_stream(prepared(book, q));
+    let (book, correction) = blocking(move || {
+        let book = s.books.get(&s.db, id)?;
+        Ok((book, Correction::new(s.settings_for(id)?.enhance)))
+    })
+    .await?;
+    let body = Body::from_stream(prepared(book, q, correction));
     Ok(([(header::CONTENT_TYPE, "application/octet-stream")], body).into_response())
 }

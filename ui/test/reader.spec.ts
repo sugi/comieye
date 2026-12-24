@@ -1,4 +1,4 @@
-import { expect, ReaderPage, signIn, startProgram, test, testBook } from "./app.ts";
+import { expect, isRunning, ReaderPage, signIn, startProgram, test, testBook } from "./app.ts";
 import { spawn } from "node:child_process";
 
 test("arrow keys follow the reading direction", async ({ read, page }) => {
@@ -210,8 +210,6 @@ test("a file that is not a book shows the reason", async ({ start, page }) => {
   await page.goto(s.url);
   await expect(page.locator(".notice")).toContainText("not a book");
 });
-
-const isRunning = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
 test("the program ends when its pipe closes", async ({}, info) => {
   const s = await startProgram([testBook("jpeg-grey.zip")], info.outputDir);

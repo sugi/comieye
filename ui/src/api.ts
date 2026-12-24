@@ -2,7 +2,25 @@ export type Fit = "width" | "height" | "both" | "original";
 
 export interface Placed { page: number; x: number; y: number; w: number; h: number; error?: string }
 export interface Header { unit: number; w: number; h: number; pages: Placed[] }
-export interface Opened { id: number; title: string; pages: number }
+
+/** The values that apply to one book, named as in the settings file. */
+export interface BookSettings {
+  enhance: {
+    enabled: boolean; auto_level: boolean; target_white: number; target_black: number; page_adapt: number;
+    color_pages: boolean; gamma: number; brightness: number; contrast: number; saturation: number; sharpness: number;
+  };
+  view: { fit: Fit; allow_upscale: boolean; spread: boolean; direction: "rtl" | "ltr"; shift: boolean };
+  reading: { open_at: "resume" | "start"; pages_per_second: number };
+}
+/** `own` holds the values set for this book only, by name, such as `view.fit`. */
+export interface Applied { settings: BookSettings; own: Record<string, unknown> }
+export interface Opened extends Applied { id: number; title: string; pages: number; start: number }
+
+/** Sets a value for one book. `undefined` goes back to the global value. */
+export function setForBook(id: number, key: string, value: unknown): Promise<Applied> {
+  const path = `/books/${id}/settings/${key}`;
+  return value === undefined ? send("DELETE", path) : send("PUT", path, value);
+}
 
 export class ApiError extends Error {}
 

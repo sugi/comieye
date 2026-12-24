@@ -11,6 +11,8 @@ const repository = join(import.meta.dirname, "../..");
 export const program = join(repository, "target/debug/comieye");
 export const testBook = (name: string) => join(repository, "testbooks/out/set", name);
 
+export const isRunning = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
 export interface Address { url: string; token: string }
 export interface Started extends Address { process: ChildProcess; data: string }
 

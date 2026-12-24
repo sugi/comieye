@@ -1,12 +1,14 @@
-import { el } from "./dom.ts";
+import { historyScreen } from "./history/history.ts";
+import { libraryScreen } from "./library/library.ts";
 import { readerScreen } from "./reader/reader.ts";
 
-/** Fills the root element and returns a function that ends the screen. */
+/** Fills the root element and returns a function that ends the screen. `id` is the number in the address, if any. */
 export type Screen = (root: HTMLElement, id: number) => () => void;
 
 const screens: [RegExp, Screen][] = [
   [/^#\/read\/(\d+)$/, readerScreen],
-  [/^/, (root) => { root.append(el("p", { className: "notice" }, "Start comieye with a book.")); return () => {}; }],
+  [/^#\/history$/, historyScreen],
+  [/^/, libraryScreen],
 ];
 
 const root = document.querySelector<HTMLElement>("#app")!;

@@ -273,7 +273,7 @@ fn a_folder_that_cannot_be_read_marks_nothing_below_it() {
     l.write("b", &pages(3, 201));
     l.scan();
     let folder = l.root().join("locked");
-    fs::set_permissions(&folder, fs::Permissions::from_mode(0)).unwrap();
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o000)).unwrap();
     if fs::read_dir(&folder).is_err() {
         assert_eq!(l.scan(), Summary { unchanged: 1, ..Default::default() });
     }

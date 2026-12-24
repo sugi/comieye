@@ -5,7 +5,9 @@ use axum::{
 };
 use serde::Serialize;
 
+use super::settings::{Applied, applied};
 use crate::{
+    books::row,
     error::{ApiResult, blocking},
     server::Shared,
 };
@@ -16,18 +18,20 @@ pub fn router() -> Router<Shared> {
 
 #[derive(Serialize)]
 struct Opened {
-    id: u64,
+    id: i64,
     title: String,
     pages: usize,
+    /// Page to show first.
+    start: usize,
+    #[serde(flatten)]
+    settings: Applied,
 }
 
-async fn open(State(s): State<Shared>, Path(id): Path<u64>) -> ApiResult<Json<Opened>> {
+async fn open(State(s): State<Shared>, Path(id): Path<i64>) -> ApiResult<Json<Opened>> {
     blocking(move || {
-        let book = s.books.get(id)?;
-        let path = s.books.path(id)?;
-        let name = if path.is_dir() { path.file_name() } else { path.file_stem() };
-        let title = name.unwrap_or_default().to_string_lossy().into_owned();
-        Ok(Json(Opened { id, title, pages: book.len() }))
+        let title = row(&s.db, id)?.display_title();
+        let book = s.books.get(&s.db, id)?;
+        Ok(Json(Opened { id, title, pages: book.len(), start: 0, settings: applied(&s, id)? }))
     })
     .await
 }

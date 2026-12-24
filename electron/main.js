@@ -29,7 +29,8 @@ app.on("web-contents-created", (_, contents) => {
 });
 
 app.whenReady().then(async () => {
-  const { url, token } = await address;
+  const { url, token, error } = await address;
+  if (error) return fail(error);
   session.defaultSession.setPermissionRequestHandler((_, permission, done) => done(permission === "fullscreen"));
   await session.defaultSession.cookies.set({ url, name: "comieye", value: token, httpOnly: true, sameSite: "strict" });
   const w = new BrowserWindow({ width: 1280, height: 800, fullscreen: true, backgroundColor: "#000", autoHideMenuBar: true });
