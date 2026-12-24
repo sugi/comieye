@@ -304,9 +304,11 @@ test("a thumbnail is kept by the browser only under its own version", async ({ p
 
 test("a book has no menu while there is nothing in it", async ({ page, dir, open }) => {
   fill(dir, "/nowhere", 5);
+  await page.route("**/api/actions", (r) => r.fulfill({ json: { trash: false, commands: [] } }));
   await open();
   await settled(page);
-  await expect(page.locator(".more")).toHaveCount(0);
+  await page.locator(".tile").first().hover();
+  await expect(page.locator(".more").first()).toBeHidden();
   const native = page.evaluate(() => new Promise((ok) => addEventListener("contextmenu", (e) => ok(!e.defaultPrevented))));
   await page.locator(".tile").first().click({ button: "right" });
   expect(await native).toBe(true);

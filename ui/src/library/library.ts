@@ -1,7 +1,7 @@
 import { get, send } from "../api.ts";
 import { el } from "../dom.ts";
 import { Folders } from "./folders.ts";
-import { menu } from "./menu.ts";
+import { loadMenu, menu } from "./menu.ts";
 import { message, openMenu } from "./popups.ts";
 import { Rows, type Book, type Folder, type Sort } from "./rows.ts";
 import { details, shape, tile } from "./tile.ts";
@@ -95,6 +95,8 @@ class Library {
     this.#list.start(this.#rows.total ?? 0, kept.position);
     list.focus();
     this.#showCount();
+    this.#showMenu();
+    loadMenu(signal).then(() => this.#showMenu(), (e: Error) => { if (!signal.aborted) this.#fail(e); });
     this.#loadFolders();
     // The first answer always differs from what is known, so it loads the list.
     this.#poll();
@@ -108,7 +110,7 @@ class Library {
     this.#rows.stop();
     this.#folders.stop();
     this.#list.stop();
-    this.#root.classList.remove("library", "folders-open");
+    this.#root.classList.remove("library", "folders-open", "has-menu");
   }
 
   // What the list shows
@@ -129,6 +131,10 @@ class Library {
     }
     this.#list.set(this.#rows.total!, isNew ? TOP : { index: at.index + moved, hidden: at.hidden });
     this.#showCount();
+  }
+
+  #showMenu() {
+    this.#root.classList.toggle("has-menu", menu.length > 0);
   }
 
   #showCount() {
@@ -238,7 +244,7 @@ class Library {
   #read(b: Book | undefined) {
     if (!b) return;
     const open = () => { location.hash = `#/read/${b.id}`; };
-    if (b.error) message(b.title, b.error, { label: "Open anyway", run: open });
+    if (b.error) message(b.title, b.error, "Open anyway").then((yes) => { if (yes) open(); });
     else open();
   }
 
@@ -246,7 +252,7 @@ class Library {
     this.#select(at);
     const book = this.#rows.get(at);
     if (!book) return;
-    openMenu(x, y, (item) => {
+    openMenu(menu, x, y, (item) => {
       item.run(book).catch((e: Error) => message(item.label, e.message)).finally(() => this.#rows.refresh());
     });
   }

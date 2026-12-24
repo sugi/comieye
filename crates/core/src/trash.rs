@@ -54,7 +54,7 @@ pub fn contents(db: &Db, id: i64) -> Result<Contents> {
 }
 
 /// Moves a book to the trash and marks it as missing. Its history stays. `home` is the trash of the desktop.
-/// Returns the ids of all books that are gone, because a folder can hold others.
+/// Returns its id and those of the books inside it.
 pub fn move_book(db: &Db, id: i64, home: &Path) -> Result<Vec<i64>> {
     let row = listed(db, id)?;
     if scan::examine(&row.path).ok() != Some(row.stamp) {
@@ -81,8 +81,9 @@ pub fn move_book(db: &Db, id: i64, home: &Path) -> Result<Vec<i64>> {
     })?;
     Trash::find(&path, home).and_then(|t| t.take(&path, &date)).map_err(refused)?;
     db.write(|c| {
-        let sql = "UPDATE books SET missing_since = ?3
-                   WHERE missing_since IS NULL AND (id = ?1 OR instr(path, ?2) = 1) RETURNING id";
+        // A scan can have noticed it already.
+        let sql = "UPDATE books SET missing_since = ifnull(missing_since, ?3)
+                   WHERE id = ?1 OR instr(path, ?2) = 1 RETURNING id";
         let mut q = c.prepare(sql)?;
         let ids = q.query_map(params![id, inside(&row.path), now()], |r| r.get(0))?;
         Ok(ids.collect::<rusqlite::Result<_>>()?)

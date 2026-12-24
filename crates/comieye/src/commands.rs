@@ -54,32 +54,38 @@ fn fill(entry: &str, values: &[(&str, &OsStr)]) -> OsString {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        fs::{self, File},
+        io::Read,
+        os::fd::FromRawFd,
+        time::{Duration, Instant},
+    };
+
     use comieye_core::db::Stamp;
 
     use super::*;
 
+    fn command(run: &[&str]) -> settings::Command {
+        settings::Command { name: "test".into(), run: run.iter().map(|a| a.to_string()).collect() }
+    }
+
+    fn book(path: &str, title: &str) -> BookRow {
+        let name = path.rsplit('/').next().unwrap().into();
+        BookRow { id: 1, path: path.into(), name, title: title.into(), stamp: Stamp { size: 0, mtime: 0 } }
+    }
+
     /// What a command gets, from a program that writes its arguments with a zero byte after each.
     fn received(path: &str, title: &str, run: &[&str]) -> Vec<String> {
+        const SCRIPT: &str = r#"out=$1; shift; printf '%s\0' "$@" >"$out.part"; mv "$out.part" "$out""#;
         let dir = tempfile::tempdir().unwrap();
-        let (script, out) = (dir.path().join("script"), dir.path().join("out"));
-        std::fs::write(
-            &script,
-            "out=$1; shift; printf '%s\\0' \"$@\" >\"$out.part\"; mv \"$out.part\" \"$out\"",
-        )
-        .unwrap();
-        let first = ["/bin/sh", script.to_str().unwrap(), out.to_str().unwrap()];
-        let command = settings::Command {
-            name: "test".into(),
-            run: first.iter().chain(run).map(|a| a.to_string()).collect(),
-        };
-        let name = path.rsplit('/').next().unwrap().into();
-        let stamp = Stamp { size: 0, mtime: 0 };
-        start(&command, &BookRow { id: 1, path: path.into(), name, title: title.into(), stamp }).unwrap();
+        let out = dir.path().join("out");
+        let first = ["/bin/sh", "-c", SCRIPT, "sh", out.to_str().unwrap()];
+        start(&command(&[&first, run].concat()), &book(path, title)).unwrap();
         for _ in 0..1000 {
-            if let Ok(all) = std::fs::read_to_string(&out) {
+            if let Ok(all) = fs::read_to_string(&out) {
                 return all.strip_suffix('\0').unwrap().split('\0').map(String::from).collect();
             }
-            std::thread::sleep(std::time::Duration::from_millis(10));
+            std::thread::sleep(Duration::from_millis(10));
         }
         panic!("the command did not run");
     }
@@ -110,10 +116,20 @@ mod tests {
     }
 
     #[test]
+    fn a_command_does_not_hold_a_pipe_of_comieye_open() {
+        let mut pipe = [0; 2];
+        assert_eq!(unsafe { libc::pipe(pipe.as_mut_ptr()) }, 0);
+        let [mut read, write] = pipe.map(|fd| unsafe { File::from_raw_fd(fd) });
+        let begin = Instant::now();
+        start(&command(&["/bin/sleep", "20"]), &book("/a.zip", "")).unwrap();
+        drop(write);
+        assert_eq!(read.read(&mut [0]).unwrap(), 0);
+        assert!(begin.elapsed() < Duration::from_secs(10));
+    }
+
+    #[test]
     fn a_command_that_does_not_exist_is_an_error() {
-        let command = settings::Command { name: "x".into(), run: vec!["/no/such/program".into()] };
-        let stamp = Stamp { size: 0, mtime: 0 };
-        let book = BookRow { id: 1, path: "/a.zip".into(), name: "a.zip".into(), title: "".into(), stamp };
-        assert_eq!(start(&command, &book).unwrap_err().kind(), io::ErrorKind::NotFound);
+        let e = start(&command(&["/no/such/program"]), &book("/a.zip", "")).unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::NotFound);
     }
 }

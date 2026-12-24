@@ -40,6 +40,7 @@
 .tile a:hover .cover { outline: 1px solid #666 }
 .tile[aria-selected="true"] .cover { outline: 3px solid var(--accent) }
 .tile .more { position: absolute; top: 12px; right: 12px; padding: 0 8px; opacity: 0 }
+.library:not(.has-menu) .more { display: none }
 .tile:hover .more, .tile[aria-selected="true"] .more { opacity: 1 }
 
 .menu { margin: 0; inset: auto; padding: 4px; background: #222; color: inherit; border: 1px solid var(--line); border-radius: 6px }

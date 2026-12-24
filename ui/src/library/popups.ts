@@ -1,22 +1,22 @@
 import { el } from "../dom.ts";
-import { menu, type MenuItem } from "./menu.ts";
+import type { MenuItem } from "./menu.ts";
 
-/** Shows a message until it is closed. `action` adds a second button. */
-export function message(title: string, text: string, action?: { label: string; run(): void }) {
-  const button = (label: string, act?: () => void) => {
+/** Shows a message until it is closed. `action` adds a second button. Tells whether that one was pressed. */
+export function message(title: string, text: string, action?: string, close = "Close"): Promise<boolean> {
+  const button = (label: string, value: string) => {
     const b = el("button", { type: "button" }, label);
-    b.addEventListener("click", () => { box.close(); act?.(); });
+    b.addEventListener("click", () => box.close(value));
     return b;
   };
   const box: HTMLDialogElement = el("dialog", { className: "message" }, el("strong", {}, title), el("p", {}, text));
-  box.append(el("div", {}, button("Close"), ...(action ? [button(action.label, action.run)] : [])));
-  box.addEventListener("close", () => box.remove());
+  box.append(el("div", {}, button(close, ""), ...(action ? [button(action, "action")] : [])));
   document.querySelector("#app")!.append(box);
   box.showModal();
+  return new Promise((ok) => box.addEventListener("close", () => { box.remove(); ok(box.returnValue === "action"); }));
 }
 
 /** The menu of a book, at a place in the window. */
-export function openMenu(x: number, y: number, choose: (item: MenuItem) => void) {
+export function openMenu(menu: MenuItem[], x: number, y: number, choose: (item: MenuItem) => void) {
   const box = el("div", { className: "menu", role: "menu", popover: "auto" });
   for (const item of menu) {
     const b = el("button", { type: "button", role: "menuitem" }, item.label);

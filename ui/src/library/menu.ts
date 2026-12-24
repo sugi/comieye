@@ -1,3 +1,5 @@
+import { get, send } from "../api.ts";
+import { message } from "./popups.ts";
 import type { Book } from "./rows.ts";
 
 export interface MenuItem {
@@ -6,6 +8,24 @@ export interface MenuItem {
   run(book: Book): Promise<void>;
 }
 
-/** One line per feature. While it is empty, books have no menu button and no right-click menu. */
-export const menu: MenuItem[] = [
-];
+interface Actions { trash: boolean; commands: string[] }
+interface Contents { folder: boolean; link: boolean; books: number }
+
+/** What this window may do. While it is empty, books have no menu button and no right-click menu. */
+export let menu: MenuItem[] = [];
+
+export async function loadMenu(signal: AbortSignal) {
+  const { trash, commands } = await get<Actions>("/actions", signal);
+  menu = commands.map((label, number) => ({ label, run: (b) => send("POST", `/books/${b.id}/commands/${number}`) }));
+  if (trash) menu.push({ label: "Move to trash…", run: moveToTrash });
+}
+
+async function moveToTrash({ id, name }: Book) {
+  const { folder, link, books } = await get<Contents>(`/books/${id}/trash`);
+  const others = books === 1 ? "another book" : `${books.toLocaleString("en")} other books`;
+  const what = link ? `This is a link. Only the link is moved, and what it leads to stays. ${books ? `The library also loses ${others} found through it. ` : ""}`
+    : folder ? `The whole folder is moved${books ? `, with ${others} inside it` : ""}. ` : "";
+  if (await message(`Move “${name}” to the trash?`, `${what}The reading history is kept.`, "Move to trash", "Cancel")) {
+    await send("POST", `/books/${id}/trash`);
+  }
+}
