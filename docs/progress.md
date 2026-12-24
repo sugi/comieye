@@ -25,5 +25,6 @@ Points for the owner: [review.md](review.md).
 | Window by default, full screen only while reading | merged. Asked for by the owner after M3 |
 | The window remembers its size | merged |
 | Settings screen | merged |
+| "Open with…" in the menu of a book | merged |
 
 Next action: the owner names the new keys for the reader and goes on with the checklist at the top of [review.md](review.md).

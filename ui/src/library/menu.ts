@@ -8,15 +8,16 @@ export interface MenuItem {
   run(book: Book): Promise<void>;
 }
 
-interface Actions { trash: boolean; commands: string[] }
+interface Actions { trash: boolean; open_with: boolean; commands: string[] }
 interface Contents { folder: boolean; link: boolean; books: number }
 
 /** What this window may do. While it is empty, books have no menu button and no right-click menu. */
 export let menu: MenuItem[] = [];
 
 export async function loadMenu(signal: AbortSignal) {
-  const { trash, commands } = await get<Actions>("/actions", signal);
+  const { trash, open_with, commands } = await get<Actions>("/actions", signal);
   menu = commands.map((label, number) => ({ label, run: (b) => send("POST", `/books/${b.id}/commands/${number}`) }));
+  if (open_with) menu.unshift({ label: "Open with…", run: (b) => send("POST", `/books/${b.id}/open-with`) });
   if (trash) menu.push({ label: "Move to trash…", run: moveToTrash });
 }
 
