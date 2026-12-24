@@ -1,0 +1,32 @@
+import { el } from "../dom.ts";
+import { menu, type MenuItem } from "./menu.ts";
+
+/** Shows a message until it is closed. `action` adds a second button. */
+export function message(title: string, text: string, action?: { label: string; run(): void }) {
+  const button = (label: string, act?: () => void) => {
+    const b = el("button", { type: "button" }, label);
+    b.addEventListener("click", () => { box.close(); act?.(); });
+    return b;
+  };
+  const box: HTMLDialogElement = el("dialog", { className: "message" }, el("strong", {}, title), el("p", {}, text));
+  box.append(el("div", {}, button("Close"), ...(action ? [button(action.label, action.run)] : [])));
+  box.addEventListener("close", () => box.remove());
+  document.querySelector("#app")!.append(box);
+  box.showModal();
+}
+
+/** The menu of a book, at a place in the window. */
+export function openMenu(x: number, y: number, choose: (item: MenuItem) => void) {
+  const box = el("div", { className: "menu", role: "menu", popover: "auto" });
+  for (const item of menu) {
+    const b = el("button", { type: "button", role: "menuitem" }, item.label);
+    b.addEventListener("click", () => { box.hidePopover(); choose(item); });
+    box.append(b);
+  }
+  box.addEventListener("toggle", (e) => { if (e.newState === "closed") box.remove(); });
+  document.querySelector("#app")!.append(box);
+  box.showPopover();
+  box.style.left = `${Math.max(0, Math.min(x, innerWidth - box.offsetWidth))}px`;
+  box.style.top = `${Math.max(0, Math.min(y, innerHeight - box.offsetHeight))}px`;
+  box.querySelector("button")!.focus();
+}

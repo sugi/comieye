@@ -1,9 +1,9 @@
 //! Work in short-lived processes of its own, so that its memory is returned when it ends.
 
 use std::{
-    io::{BufRead, BufReader},
+    io::{BufRead, BufReader, Write},
     path::PathBuf,
-    process::{Command, Stdio},
+    process::{ChildStdin, Command, Stdio},
     sync::{Arc, Mutex, mpsc},
     time::{Duration, Instant},
 };
@@ -50,13 +50,20 @@ pub struct Status {
 pub struct Job {
     command: &'static str,
     status: Mutex<Status>,
+    /// The child ends when this pipe closes, also when this process is killed.
+    child: Mutex<Option<ChildStdin>>,
     /// Called after each run with whether there were changes.
     finished: Box<dyn Fn(bool) + Send + Sync>,
 }
 
 impl Job {
     pub fn new(command: &'static str, finished: impl Fn(bool) + Send + Sync + 'static) -> Arc<Self> {
-        Arc::new(Self { command, status: Mutex::default(), finished: Box::new(finished) })
+        Arc::new(Self {
+            command,
+            status: Mutex::default(),
+            child: Mutex::default(),
+            finished: Box::new(finished),
+        })
     }
 
     pub fn status(&self) -> Status {
@@ -89,13 +96,13 @@ impl Job {
 
     fn run(&self) -> Result<bool, String> {
         let failed = |e: std::io::Error| format!("cannot run comieye {}: {e}", self.command);
-        // The child ends when this pipe closes, also when this process is killed.
         let mut child = Command::new(std::env::current_exe().map_err(failed)?)
             .args([self.command, "--child"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
             .map_err(failed)?;
+        *self.child.lock().unwrap() = child.stdin.take();
         let mut result = Err(format!("comieye {} ended early", self.command));
         for line in BufReader::new(child.stdout.take().expect("piped")).lines().map_while(Result::ok) {
             let mut s = self.status.lock().unwrap();
@@ -113,15 +120,32 @@ impl Job {
                 Err(_) => eprintln!("{line}"),
             }
         }
+        *self.child.lock().unwrap() = None;
         let _ = child.wait();
         result
+    }
+
+    /// Sends one line to the child. Does nothing when none is running.
+    pub fn tell(&self, line: &str) {
+        if let Some(c) = &mut *self.child.lock().unwrap() {
+            let _ = writeln!(c, "{line}");
+        }
     }
 }
 
 /// Ends this process when standard input closes, which the system does even if the parent is killed.
 pub fn end_with_parent() {
-    std::thread::spawn(|| {
-        let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
+    listen_to_parent(|_| {});
+}
+
+/// The same, and calls `heard` with each line that the parent sends.
+pub fn listen_to_parent(heard: impl Fn(&str) + Send + 'static) {
+    std::thread::spawn(move || {
+        let mut line = Vec::new();
+        while std::io::stdin().lock().read_until(b'\n', &mut line).is_ok_and(|n| n > 0) {
+            heard(&String::from_utf8_lossy(&line));
+            line.clear();
+        }
         std::process::exit(0);
     });
 }

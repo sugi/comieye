@@ -20,7 +20,7 @@ use crate::{
 };
 
 /// Largest size in pixels.
-const SIZE: (u32, u32) = (300, 400);
+const SIZE: (u32, u32) = (300, 430);
 const QUALITY: u8 = 80;
 
 /// The first page as a small JPEG. A solid archive is unpacked no further than that page.

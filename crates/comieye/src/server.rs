@@ -23,10 +23,13 @@ use crate::{
 
 pub struct AppState {
     pub token: String,
+    pub places: Places,
     pub settings: Settings,
     pub db: Arc<Db>,
+    pub thumbs: Arc<Db>,
     pub books: Books,
     pub scan: Arc<Job>,
+    pub make_thumbs: Arc<Job>,
 }
 
 impl AppState {
@@ -37,7 +40,12 @@ impl AppState {
         books: Books,
     ) -> comieye_core::Result<Self> {
         let db = Arc::new(Db::library(&places.data)?);
-        Ok(Self { token, settings, db, books, scan: Job::new("scan", |_| {}) })
+        let thumbs = Arc::new(Db::thumbs(&places.data)?);
+        let make_thumbs = Job::new("thumbs", |_| {});
+        let after = make_thumbs.clone();
+        // Also when nothing changed, because an earlier run may not have finished.
+        let scan = Job::new("scan", move |_| after.request());
+        Ok(Self { token, places, settings, db, thumbs, books, scan, make_thumbs })
     }
 
     pub fn start_scans(&self) {

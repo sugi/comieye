@@ -48,7 +48,7 @@ test("a request during a scan causes one more scan, and nothing is left after th
   const s = await startProgram([], dir);
   await expect.poll(async () => (await call(s, "/scan")).body.running).toBe(true);
   const child = () => {
-    try { return Number(execFileSync("pgrep", ["-P", String(s.process.pid)], { encoding: "utf8" })); } catch { return 0; }
+    try { return Number(execFileSync("pgrep", ["-P", String(s.process.pid), "-f", "scan --child"], { encoding: "utf8" })); } catch { return 0; }
   };
   await expect.poll(child).toBeGreaterThan(0);
   copyFileSync(testBook("png.zip"), join(dir, "books/late.zip"));
@@ -68,14 +68,14 @@ test("a killed scan ends with the same rows after the next one, while another pr
   const dir = info.outputDir, whole = join(dir, "whole"), parts = join(dir, "parts");
   library(whole, 3000);
   library(parts, 3000);
-  scan(whole);
-  const c = spawn(program, ["scan"], { env: { ...process.env, COMIEYE_DATA: parts }, stdio: "ignore" });
+  scan(whole, "--no-thumbnails");
+  const c = spawn(program, ["scan", "--no-thumbnails"], { env: { ...process.env, COMIEYE_DATA: parts }, stdio: "ignore" });
   await expect.poll(() => { try { return rows(parts).length; } catch { return 0; } }, { intervals: [2] }).toBeGreaterThan(0);
   c.kill("SIGKILL");
   await new Promise((ok) => c.once("exit", ok));
   const stored = rows(parts).length;
   expect(stored).toBeLessThan(3000);
-  expect(scan(parts)).toContain(`${3000 - stored} added`);
+  expect(scan(parts, "--no-thumbnails")).toContain(`${3000 - stored} added`);
   const plain = (d: string) => rows(d).map(({ id: _, ...r }) => r);
   expect(plain(parts)).toEqual(plain(whole));
 });

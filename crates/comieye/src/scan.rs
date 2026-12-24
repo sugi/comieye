@@ -10,7 +10,10 @@ use comieye_core::{
     settings::Settings,
 };
 
-use crate::jobs::{self, Report};
+use crate::{
+    jobs::{self, Report},
+    thumbs,
+};
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -20,6 +23,9 @@ pub struct Args {
     /// Folders to measure instead of the ones in the settings file.
     #[arg(requires = "print_estimate")]
     folders: Vec<PathBuf>,
+    /// Only look for books, and leave missing thumbnails for later.
+    #[arg(long)]
+    no_thumbnails: bool,
     /// Used by comieye itself: report in JSON, wait for a running scan, and end with the parent process.
     #[arg(long, hide = true)]
     child: bool,
@@ -48,7 +54,7 @@ pub fn run(args: Args) -> Result<()> {
     if s.skipped > 0 {
         println!("{} files skipped, because their names are not UTF-8", s.skipped);
     }
-    Ok(())
+    if args.no_thumbnails { Ok(()) } else { thumbs::after_scan() }
 }
 
 pub fn options(places: &Places) -> OpenOptions {

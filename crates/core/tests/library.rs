@@ -260,7 +260,7 @@ fn thumbnails_of_every_kind_of_book() {
         assert_eq!(state, want, "{name}");
     }
     let (_, jpeg) = thumbs::read(&l.thumbs, l.id("jpeg-grey")).unwrap().unwrap();
-    assert_eq!(size(&jpeg).unwrap(), (273, 400));
+    assert_eq!(size(&jpeg).unwrap(), (293, 430));
     assert!(thumbs::read(&l.thumbs, l.id("broken first")).unwrap().is_none());
     assert!(!l.make_thumbs(&[], &Cancel::default(), &mut |_, _| panic!("everything was made")));
 }

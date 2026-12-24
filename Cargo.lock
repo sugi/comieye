@@ -279,6 +279,7 @@ dependencies = [
  "comieye-core",
  "futures-util",
  "getrandom",
+ "libc",
  "notify",
  "rust-embed",
  "serde",
