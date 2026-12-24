@@ -10,6 +10,7 @@ blake3 = "1.8.9"
 fast_image_resize = "6.2.0"
 imagesize = "0.15.0"
 jpeg-encoder = { version = "0.7.1", features = ["simd"] }
+memchr = "2.8.4"
 png = "0.18.1"
 roxmltree = "0.21.3"
 rusqlite = { version = "0.44.0", features = ["bundled"] }

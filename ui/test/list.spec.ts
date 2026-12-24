@@ -102,16 +102,15 @@ test("100,000 books: scroll to the end, search, read a book and come back, while
   await scrollTo(page, 0.4);
   await settled(page);
   const before = await view(page);
-  const chosen = page.locator(".tile", { hasText: before.titles.at(-1)! });
-  await chosen.click();
+  // Not through Playwright's own click, which scrolls to show the whole book.
+  const box = (await page.locator(".tile", { hasText: before.titles.at(-1)! }).boundingBox())!;
+  await page.mouse.click(box.x + 40, box.y + 20);
   await expect(page.locator(".stage[data-pages]")).toBeVisible();
   await expect(page).toHaveTitle(before.titles.at(-1)!);
   await page.keyboard.press("Escape");
   await settled(page);
   const after = await view(page);
-  // The chosen book was only partly in view, so opening it may have scrolled by less than a row.
-  expect(Math.abs(after.scroll - before.scroll)).toBeLessThan(400);
-  expect(after.titles).toContain(before.titles.at(-1));
+  expect(after).toEqual(before);
   await expect(selected(page)).toHaveText(before.titles.at(-1)!);
   await expect(search(page)).toHaveValue("ﾄﾞﾗｺﾞﾝ 真夜中 -第01巻 zip");
   await expect(page.getByRole("combobox")).toHaveValue("1");
@@ -193,6 +192,49 @@ test("folders, sort orders and keys", async ({ page, dir, open }) => {
   await expect.poll(async () => (await titles(page))[0]).toBe("[Mori Ken 2] Lost 猫 6 第01巻");
 });
 
+test("the folder list stays at the folder that was opened", async ({ page, dir, open }) => {
+  fill(dir, "/nowhere", 8000);
+  await open();
+  await expect(count(page)).toHaveText("8,000 books");
+  const { folder: last } = row(7900), author = last.split("/")[0]!;
+  await expect(folder(page, "Ａ．Ｋｉｍ 7")).toBeVisible();
+  await page.locator(".library > .virtual").evaluate((e) => { e.scrollTop = e.scrollHeight; });
+  await expect(folder(page, "Ａ．Ｋｉｍ 7")).toHaveCount(0);
+  await expect(folder(page, author)).toBeInViewport();
+  await folder(page, author).click();
+  await expect(crumbs(page)).toHaveText(`Library›${author}`);
+  await page.getByRole("button", { name: "↑ Library" }).click();
+  await expect(crumbs(page)).toHaveText("Library");
+  await expect(folder(page, author)).toBeInViewport();
+  await page.getByRole("link", { name: "History" }).click();
+  await expect(list(page)).toHaveCount(0);
+  await page.evaluate(() => { location.hash = "#/"; });
+  await expect(folder(page, author)).toBeInViewport();
+});
+
+test("on a narrow screen the folders open over the books, and the last of 100,000 can be reached", async ({ browser, dir }) => {
+  fill(dir, "/nowhere", BOOKS);
+  const s = await startProgram([], dir);
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 });
+  try {
+    await signIn(page, s);
+    await page.goto(s.url);
+    await expect(count(page)).toHaveText("100,000 books");
+    await scrollTo(page, 1);
+    await settled(page);
+    expect((await titles(page)).at(-1)).toBe("[高橋葉 998] 真夜中のドラゴン 4987 第20巻");
+    await expect(folder(page, "Ａ．Ｋｉｍ 7")).toBeHidden();
+    await page.getByRole("button", { name: "Folders" }).click();
+    await folder(page, "Ａ．Ｋｉｍ 7").click();
+    await expect(count(page)).toHaveText("100 books");
+    await page.locator(".tile").nth(5).click();
+    await expect(page).toHaveURL(/#\/read\/\d+$/);
+  } finally {
+    s.process.kill("SIGKILL");
+    await page.close();
+  }
+});
+
 test("text of an input method is searched for once it is finished", async ({ page, dir, open }) => {
   fill(dir, "/nowhere", 100);
   await open();
@@ -231,8 +273,11 @@ test("an empty library explains the settings file, and a scan reads it", async (
   await open();
   await expect(page.getByText(join(dir, "settings.toml"))).toBeVisible();
   const root = join(dir, "books");
-  put(root, "first.zip");
+  mkdirSync(root);
   setRoots(dir, root);
+  await page.getByRole("button", { name: "Scan now" }).click();
+  await expect(page.getByText("There are no books in the library folders yet.")).toBeVisible();
+  put(root, "first.zip");
   await page.getByRole("button", { name: "Scan now" }).click();
   await expect(count(page)).toHaveText("1 book");
   await expect(page.locator(".tile img")).toBeVisible({ timeout: 10_000 });

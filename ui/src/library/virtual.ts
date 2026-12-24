@@ -14,6 +14,7 @@ interface Options<T> {
 
 /** First item of the first row in view, and how much of that row is scrolled out. */
 export interface Position { index: number; hidden: number }
+export const TOP: Position = { index: 0, hidden: 0 };
 
 const MORE_ROWS = 2;
 
@@ -36,7 +37,7 @@ export class Virtual<T extends object> {
   }
 
   /** Call this once the element is in the document. */
-  start(count: number, position: Position = { index: 0, hidden: 0 }) {
+  start(count: number, position = TOP) {
     this.#measure();
     this.set(count, position);
     this.#observer.observe(this.element);

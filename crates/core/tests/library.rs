@@ -173,6 +173,18 @@ fn sorted_in_every_order() {
 }
 
 #[test]
+fn books_added_by_one_scan_follow_each_other_by_name() {
+    let names: Vec<_> = (1..=60).map(|i| format!("books/{i}.zip")).collect();
+    let l = Lib::new(&["books"], &names.iter().map(String::as_str).collect::<Vec<_>>());
+    std::thread::sleep(std::time::Duration::from_millis(2));
+    l.write("books/later.zip", &pages(50));
+    l.scan();
+    let mut want: Vec<_> = (1..=60).map(|i| i.to_string()).collect();
+    want.insert(0, "later".into());
+    assert_eq!(l.names(&Query { sort: Sort::Added, descending: true, ..Default::default() }), want);
+}
+
+#[test]
 fn only_the_rows_asked_for_and_the_window_follows_its_anchor() {
     let names: Vec<_> = (1..=30).map(|i| format!("books/{i}.zip")).collect();
     let l = Lib::new(&["books"], &names.iter().map(String::as_str).collect::<Vec<_>>());
@@ -230,6 +242,8 @@ fn folders_count_the_books_below_them() {
     assert_eq!(inside(a), ["1", "2", "3"]);
     assert_eq!(inside(&Folder { root: a.root, path: "a/x".into() }), ["2", "3"]);
     assert_eq!(inside(&Folder { root: a.root, path: String::new() }).len(), 6);
+    let search = Query { folder: Some(a.clone()), search: "zip -x/3".into(), ..Default::default() };
+    assert_eq!(l.names(&search), ["1", "2"]);
     assert_eq!(l.folders(Some(&Folder { root: a.root, path: "a/x".into() })), []);
 }
 

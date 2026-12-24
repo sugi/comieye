@@ -16,7 +16,7 @@ use crate::{
     error::Cancel,
     image::{Fit, View, decode, encode, layout, resize},
     scan::examine,
-    search::{LISTED, Sort},
+    search::{BY_NAME, LISTED},
 };
 
 /// Largest size in pixels.
@@ -98,9 +98,8 @@ fn missing(db: &Db, thumbs: &Db) -> Result<Vec<BookRow>> {
     })?;
     db.with(|c| {
         let sql = format!(
-            "SELECT {} FROM books WHERE {LISTED} AND status = 0 ORDER BY {}",
-            BookRow::COLUMNS,
-            Sort::Name.order(false)
+            "SELECT {} FROM books WHERE {LISTED} AND status = 0 ORDER BY {BY_NAME}",
+            BookRow::COLUMNS
         );
         let mut q = c.prepare(&sql)?;
         let rows = q.query_map([], BookRow::read)?;

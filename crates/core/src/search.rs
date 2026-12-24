@@ -1,12 +1,13 @@
 //! The library list: folders, sort orders and search.
 
-use std::{collections::BTreeMap, fmt::Write, path::Path};
+use std::{collections::BTreeMap, path::Path};
 
-use rusqlite::{ToSql, params_from_iter};
+use memchr::memmem::Finder;
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Result,
+    Error, Result,
     db::{BookRow, Db},
     scan::{normalize, sort_key},
 };
@@ -53,18 +54,18 @@ pub enum Sort {
 }
 
 impl Sort {
-    /// Books with equal values follow each other by name. Books never read come last in both directions.
-    pub(crate) fn order(self, descending: bool) -> String {
-        let (first, column) = match self {
-            Self::Name => ("", "sort_key"),
-            Self::Added => ("", "added_at"),
-            Self::Read => ("last_read_at IS NULL, ", "last_read_at"),
-            Self::Size => ("", "size"),
-        };
-        let direction = if descending { "DESC" } else { "ASC" };
-        format!("{first}{column} {direction}, sort_key, folder, id")
+    fn column(self) -> &'static str {
+        match self {
+            Self::Name => "NULL",
+            Self::Added => "added_at",
+            Self::Read => "last_read_at",
+            Self::Size => "size",
+        }
     }
 }
+
+/// `books_by_name` holds all of it, so this needs no sorting.
+pub(crate) const BY_NAME: &str = "sort_key, folder, id";
 
 /// A folder below a library folder. An empty path is the library folder itself.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -80,7 +81,7 @@ impl Folder {
     }
 }
 
-const IN_FOLDER: &str = "root_id = ? AND instr(folder || '/', ?) = 1";
+const IN_FOLDER: &str = "root_id = ?1 AND instr(folder || '/', ?2) = 1";
 
 #[derive(Clone, Debug, Default)]
 pub struct Query {
@@ -121,25 +122,46 @@ pub struct Listed {
     pub books: Vec<Entry>,
 }
 
+/// Ids of the matching books in order. Books with equal values follow each other by name.
+/// Books never read come last in both directions.
+fn matching(c: &Connection, query: &Query) -> Result<Vec<i64>> {
+    let terms = terms(&query.search);
+    let terms: Vec<_> = terms.iter().map(|t| (Finder::new(&t.text), !t.exclude)).collect();
+    let sql = format!(
+        "SELECT id, {}, search_text FROM books WHERE {LISTED} AND (?1 IS NULL OR {IN_FOLDER})",
+        query.sort.column()
+    );
+    let mut q = c.prepare_cached(&sql)?;
+    let folder = query.folder.as_ref();
+    let mut rows = q.query((folder.map(|f| f.root), folder.map(Folder::prefix)))?;
+    // The value to sort by of each matching book, at the place of its id.
+    let mut keys: Vec<Option<(bool, i64)>> = Vec::new();
+    while let Some(r) = rows.next()? {
+        let text = r.get_ref(2)?.as_bytes().map_err(Error::broken)?;
+        if terms.iter().all(|(term, wanted)| term.find(text).is_some() == *wanted) {
+            let (id, value): (i64, Option<i64>) = (r.get(0)?, r.get(1)?);
+            let id = id as usize;
+            keys.resize(keys.len().max(id + 1), None);
+            keys[id] = Some((value.is_none(), value.map_or(0, |v| if query.descending { -v } else { v })));
+        }
+    }
+    let mut q = c.prepare_cached(&format!("SELECT id FROM books ORDER BY {BY_NAME}"))?;
+    let mut rows = q.query([])?;
+    let mut found = Vec::new();
+    while let Some(r) = rows.next()? {
+        let id: i64 = r.get(0)?;
+        found.extend(keys.get(id as usize).copied().flatten().map(|key| (key, id)));
+    }
+    if query.sort == Sort::Name && query.descending {
+        found.reverse();
+    }
+    found.sort_by_key(|(key, _)| *key);
+    Ok(found.into_iter().map(|(_, id)| id).collect())
+}
+
 pub fn list(db: &Db, query: &Query, window: &Window) -> Result<Listed> {
-    let mut sql = format!("SELECT id FROM books WHERE {LISTED}");
-    let mut values: Vec<Box<dyn ToSql>> = Vec::new();
-    if let Some(f) = &query.folder {
-        write!(sql, " AND {IN_FOLDER}").expect("a string");
-        values.push(Box::new(f.root));
-        values.push(Box::new(f.prefix()));
-    }
-    for t in terms(&query.search) {
-        // Not LIKE, where some characters have a meaning.
-        write!(sql, " AND instr(search_text, ?) {} 0", if t.exclude { "=" } else { ">" }).expect("a string");
-        values.push(Box::new(t.text));
-    }
-    write!(sql, " ORDER BY {}", query.sort.order(query.descending)).expect("a string");
     db.with(|c| {
-        let ids = c
-            .prepare_cached(&sql)?
-            .query_map(params_from_iter(values), |r| r.get(0))?
-            .collect::<rusqlite::Result<Vec<i64>>>()?;
+        let ids = matching(c, query)?;
         let anchor = window.anchor.and_then(|(id, _)| ids.iter().position(|i| *i == id));
         let moved = match (anchor, window.anchor) {
             (Some(now), Some((_, before))) => now as i64 - before as i64,

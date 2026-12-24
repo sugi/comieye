@@ -35,6 +35,7 @@ CREATE TABLE books (
     last_read_at INTEGER
 );
 CREATE INDEX books_by_hash ON books(size, hash);
+CREATE INDEX books_by_name ON books(sort_key, folder);
 
 CREATE TABLE page_info (
     book_id INTEGER PRIMARY KEY REFERENCES books(id) ON DELETE CASCADE,

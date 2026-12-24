@@ -55,19 +55,19 @@ export class Rows {
     Object.assign(this.query, query);
     this.#outdated = "new list";
     this.stop();
-    this.#load();
+    this.load();
   }
 
   /** Loads the rows in view again and keeps them in place. */
   refresh() {
     if (this.#outdated === "no") this.#outdated = "same list";
-    this.#load();
+    this.load();
   }
 
   /** `anchored` keeps the first row in view where it is when books are added before it. */
   view(first: number, end: number, anchored: boolean) {
     [this.#first, this.#end, this.#anchored] = [first, end, anchored];
-    this.#load();
+    this.load();
   }
 
   stop() {
@@ -80,7 +80,8 @@ export class Rows {
     return false;
   }
 
-  #load() {
+  /** Loads what is in view, unless it is there already. */
+  load() {
     const inView = this.#end - this.#first;
     if (this.#request || !inView) return;
     const outdated = this.#outdated, first = outdated === "new list" ? 0 : this.#first;
@@ -101,7 +102,7 @@ export class Rows {
       if (this.#outdated === outdated) this.#outdated = "no";
       this.#store(a, outdated !== "no");
       this.changed(anchor && a.anchor !== null ? a.anchor - first : 0, outdated === "new list");
-      this.#load();
+      this.load();
     }, (e: Error) => {
       if (request.signal.aborted) return;
       this.#request = null;

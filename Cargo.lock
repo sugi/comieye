@@ -298,6 +298,7 @@ dependencies = [
  "fast_image_resize",
  "imagesize",
  "jpeg-encoder",
+ "memchr",
  "png",
  "roxmltree",
  "rusqlite",

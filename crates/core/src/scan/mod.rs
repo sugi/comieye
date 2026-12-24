@@ -261,6 +261,8 @@ fn analyze_all(
     progress: &mut dyn FnMut(usize, usize),
 ) -> Result<()> {
     let (total, mut done) = (jobs.len(), 0);
+    // The same for all, so that books added together are listed by name.
+    let added_at = now();
     let mut jobs = jobs.into_iter();
     let work = |j: &Job| analyze(&j.path, j.stamp, options);
     batches::run(
@@ -268,7 +270,7 @@ fn analyze_all(
         work,
         cancel,
         |batch| {
-            db.write(|c| batch.iter().try_for_each(|(j, a)| store(c, j, a)))?;
+            db.write(|c| batch.iter().try_for_each(|(j, a)| store(c, j, a, added_at)))?;
             for (j, _) in batch {
                 *(if j.id.is_some() { &mut sum.changed } else { &mut sum.added }) += 1;
             }
@@ -279,7 +281,7 @@ fn analyze_all(
     )
 }
 
-fn store(c: &Connection, j: &Job, a: &Analysis) -> Result<()> {
+fn store(c: &Connection, j: &Job, a: &Analysis, added_at: i64) -> Result<()> {
     let name = j.path.file_name().unwrap_or_default().to_string_lossy();
     let i = &a.info;
     let text = analyze::search_text(&j.folder, &name, [&i.title, &i.series, &i.author, &i.tags]);
@@ -310,7 +312,7 @@ fn store(c: &Connection, j: &Job, a: &Analysis) -> Result<()> {
         a.status(),
         a.error,
         ANALYZER,
-        now(),
+        added_at,
     ])?;
     Ok(())
 }

@@ -5,7 +5,7 @@ import { menu } from "./menu.ts";
 import { message, openMenu } from "./popups.ts";
 import { Rows, type Book, type Folder, type Sort } from "./rows.ts";
 import { details, shape, tile } from "./tile.ts";
-import { Virtual, type Position } from "./virtual.ts";
+import { TOP, Virtual } from "./virtual.ts";
 
 interface About { settings: string; roots: { id: number; name: string }[] }
 interface Job { running: boolean; done: number; total: number; changes: number; error: string | null }
@@ -18,10 +18,9 @@ const SORTS: [string, Sort, boolean][] = [
   ["Size, largest first", "size", true], ["Size, smallest first", "size", false],
 ];
 const POLL_MS = { busy: 1000, idle: 3000 };
-const TOP: Position = { index: 0, hidden: 0 };
 
 /** Stays while a book is read, so that the reader leads back to the same place. */
-const kept = { rows: new Rows(), position: TOP, selected: null as { index: number; id: number | undefined } | null };
+const kept = { rows: new Rows(), position: TOP, folders: TOP, selected: null as { index: number; id: number | undefined } | null };
 
 class Library {
   #rows = kept.rows;
@@ -103,6 +102,7 @@ class Library {
 
   close() {
     kept.position = this.#list.position;
+    kept.folders = this.#folders.position;
     this.#ended.abort();
     clearTimeout(this.#timer);
     this.#rows.stop();
@@ -165,7 +165,7 @@ class Library {
         b.addEventListener("click", () => this.#open(to));
         return [b, "›"];
       }));
-      return this.#folders.load(folder, way.at(-2) ?? null);
+      return this.#folders.load(folder, way.at(-2) ?? null, kept.folders);
     }).then(() => { this.#toggle.hidden = this.#folders.element.hidden; }).catch((e: Error) => { if (!this.#ended.signal.aborted) this.#fail(e); });
   }
 
@@ -184,10 +184,13 @@ class Library {
   #follow(jobs: Jobs) {
     const before = this.#jobs, { thumbs } = jobs;
     this.#jobs = jobs;
-    if (jobs.changes !== before?.changes) {
+    // A scan without changes can still have found a new library folder.
+    if (jobs.changes !== before?.changes || (before.running && !jobs.running)) {
       this.#rows.refresh();
       if (before) this.#loadFolders();
     } else if (thumbs.changes !== before.thumbs.changes && this.#rows.isWaitingForThumbs()) this.#rows.refresh();
+    // An earlier request may have failed.
+    else this.#rows.load();
     const progress = (what: string, j: Job) => (j.total ? `${what} ${j.done.toLocaleString("en")} of ${j.total.toLocaleString("en")}` : `${what}…`);
     const error = jobs.error ?? thumbs.error;
     this.#state.textContent = jobs.running ? progress("Scanning", jobs) : thumbs.running && thumbs.total ? progress("Covers", thumbs) : error ?? "";
@@ -214,6 +217,11 @@ class Library {
 
   #select(index: number) {
     kept.selected = { index, id: this.#rows.get(index)?.id };
+    this.#list.render();
+  }
+
+  #moveTo(index: number) {
+    this.#select(index);
     this.#list.reveal(index);
   }
 
@@ -251,7 +259,7 @@ class Library {
       if (e.key !== "Enter" && e.key !== "ArrowDown") return;
       e.preventDefault();
       this.#list.element.focus();
-      if (this.#rows.total) this.#select(this.#list.position.index);
+      if (this.#rows.total) this.#moveTo(this.#list.position.index);
       return;
     }
     if (e.key === "/") {
@@ -272,11 +280,11 @@ class Library {
     const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[e.key];
     if (!step || last < 0) return;
     e.preventDefault();
-    if (!s || !this.#list.isInView(s.index)) return this.#select(Math.min(position.index, last));
+    if (!s || !this.#list.isInView(s.index)) return this.#moveTo(Math.min(position.index, last));
     const to = s.index + step;
     // Down from the last full row goes to the end of the row below it.
-    if (to > last && Math.floor(s.index / columns) < Math.floor(last / columns)) this.#select(last);
-    else if (to >= 0 && to <= last) this.#select(to);
+    if (to > last && Math.floor(s.index / columns) < Math.floor(last / columns)) this.#moveTo(last);
+    else if (to >= 0 && to <= last) this.#moveTo(to);
   }
 }
 
