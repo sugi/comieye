@@ -243,7 +243,7 @@ Speed is measured on the owner's desktop at 3840x2160, in landscape and portrait
 | Search in 100,000 books | 100 ms or less in the API |
 | Scan of 100,000 unchanged books on a local disk | 10 s or less |
 | Two real books scanned at different brightness | The owner judges them similar |
-| Memory while reading, all processes | 1.2 GB or less |
+| Memory while reading, all processes | 1.0 GB or less |
 | Desktop window closed or killed | No comieye process left after 5 s |
 | Added, edited, renamed and deleted files | Shown after the next scan, with history kept as described under Library |
 | `open_at` and brightness set for one book | Override the global value for that book only |
