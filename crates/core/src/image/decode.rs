@@ -71,7 +71,10 @@ fn png(bytes: &[u8]) -> Result<Pixels> {
 }
 
 fn webp(bytes: &[u8]) -> Result<Pixels> {
-    let image = webp::Decoder::new(bytes).decode().ok_or(Error::Broken("damaged WebP image".into()))?;
+    let damaged = || Error::Broken("damaged WebP image".into());
+    let found = webp::BitstreamFeatures::new(bytes).ok_or_else(damaged)?;
+    check_size(found.width(), found.height())?;
+    let image = webp::Decoder::new(bytes).decode().ok_or_else(damaged)?;
     let samples = if image.is_alpha() { 4 } else { 3 };
     Ok(without_alpha(image.width(), image.height(), samples, image.to_vec()))
 }
@@ -117,6 +120,16 @@ mod tests {
         file.extend(frame(65_000));
         file.extend(frame(16));
         file.extend([0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0, 0, 0xff, 0xd9]);
+        let e = decode(&file).err().unwrap();
+        assert!(matches!(e, Error::TooLarge(_)), "{e}");
+    }
+
+    /// Without the header of its chunk, the parser that reads only the size does not know the image.
+    #[test]
+    fn a_huge_webp_without_a_chunk_header_is_refused() {
+        // The sides are 16383 pixels each, stored as 14 bits less one.
+        let file = [&b"RIFF\x20\0\0\0WEBP\x2f"[..], &0x0fff_bffeu32.to_le_bytes(), &[0; 16]].concat();
+        assert!(size(&file).is_err());
         let e = decode(&file).err().unwrap();
         assert!(matches!(e, Error::TooLarge(_)), "{e}");
     }

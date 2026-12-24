@@ -86,11 +86,13 @@ Nobody but you can do these. Start with `./trial.sh`, which uses generated books
 ## 8. PDF files from sources you do not trust
 
 - **What:** PDF pages that are not one plain image are drawn by PDFium, a C++ library. Since 2026-12-24 it draws in a process
-  of its own, `comieye-pdf`, with at most 1 GB of memory besides the page and 20 seconds. At most four draw at once.
+  of its own, `comieye-pdf`, with at most 1 GB of memory besides the page and 20 seconds. At most four draw at once for the reader,
+  and four for the thumbnails.
   A page that needs more shows an error, and comieye goes on.
 - **Cost:** text pages come at 172 instead of 208 pages per second in landscape, and 91 instead of 107 in portrait (without a
   window, 8 threads, middle of 3 runs). The held key asks for 50. Pages that are one image do not need PDFium.
-- **Still in comieye itself:** PDFium opens the file there and tells the number and sizes of the pages.
+- **Still in comieye itself, without a limit:** PDFium opens the file there and tells the number and sizes of the pages.
+  No file is known that does harm with this, but it was not searched for.
 - **To change:** `MEMORY`, `LONGEST` and `AT_ONCE` in `crates/core/src/book/pdf/drawer.rs`.
 - PDFium is downloaded by `scripts/fetch-pdfium.sh` with a fixed version and checksum, for Linux on x86-64 only.
 - PDF images with an unusual colour profile are drawn at about 20 pages per second, so a held key shows waits there.
