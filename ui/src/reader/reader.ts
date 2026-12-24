@@ -195,9 +195,11 @@ export class Reader {
 
   #watchSize() {
     let timer = 0;
+    // Exact also on scaled desktops, where the window size in CSS pixels is rounded. Safari does not have it.
+    const isExact = "devicePixelContentBoxSize" in ResizeObserverEntry.prototype;
     const observer = new ResizeObserver(([e]) => {
-      // Exact also on scaled desktops, where the window size in CSS pixels is rounded.
-      const box = e!.devicePixelContentBoxSize[0]!, view = { w: box.inlineSize, h: box.blockSize };
+      const box = (isExact ? e!.devicePixelContentBoxSize : e!.contentBoxSize)[0]!, r = isExact ? 1 : devicePixelRatio;
+      const view = { w: Math.round(box.inlineSize * r), h: Math.round(box.blockSize * r) };
       if (!view.w || !view.h || (view.w === this.#view.w && view.h === this.#view.h)) return;
       const first = this.#view === NONE;
       this.#view = view;
@@ -205,7 +207,7 @@ export class Reader {
       clearTimeout(timer);
       timer = window.setTimeout(() => this.#prepareAgain(first), first ? 0 : 150);
     });
-    observer.observe(this.element, { box: "device-pixel-content-box" });
+    observer.observe(this.element, { box: isExact ? "device-pixel-content-box" : "content-box" });
     this.#ended.signal.addEventListener("abort", () => { observer.disconnect(); clearTimeout(timer); });
   }
 

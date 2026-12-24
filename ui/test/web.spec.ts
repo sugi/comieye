@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { devices, type Page } from "@playwright/test";
-import { expect, program, ReaderPage, test as base, watch } from "./app.ts";
+import { expect, program, ReaderPage, signIn, startProgram, test as base, watch } from "./app.ts";
 import { drag, library, limitNetwork, logIn, ownAddress, PASSWORD, serve, setPassword, tap, type Served } from "./web.ts";
 
 const BOOKS = { "海辺の猫 01.zip": "jpeg-grey.zip", "海辺の猫 02.zip": "long.zip", "Railway 01.zip": "wide-page.zip" };
@@ -191,6 +191,20 @@ test("a very slow network shows a small image first and then a sharp one", async
   await r.expectPages(0);
 });
 
+test("a browser that does not tell exact sizes, such as Safari, shows pages too", async ({ web, page }) => {
+  await page.addInitScript(() => {
+    delete (ResizeObserverEntry.prototype as any).devicePixelContentBoxSize;
+    const { observe } = ResizeObserver.prototype;
+    ResizeObserver.prototype.observe = function (e, o) {
+      if (o?.box === "device-pixel-content-box") throw new TypeError("not supported");
+      observe.call(this, e, o);
+    };
+  });
+  await logIn(page, await web());
+  const r = await read(page, "海辺の猫 01");
+  expect((await r.box()).w).toBe(page.viewportSize()!.width);
+});
+
 test("without a login a browser gets the form and nothing else", async ({ web, page }) => {
   const s = await web();
   const answers: string[] = [];
@@ -222,6 +236,32 @@ test("a login ends when the password changes, and with the button", async ({ web
   await expect(page.getByLabel("Password")).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("Password")).toBeVisible();
+});
+
+test("the desktop window and two browsers share one library", async ({ web, page, browser }) => {
+  const s = await web(), desktop = await startProgram([], s.data);
+  try {
+    await logIn(page, s);
+    const r = await read(page, "海辺の猫 01");
+    for (let i = 1; i <= 3; i++) { await tap(page, 0.1); await r.expectPages(i); }
+    await tap(page, 0.5);
+    const stored = page.waitForResponse((a) => a.request().method() === "PUT" && a.url().includes("/sessions/"));
+    await page.getByRole("button", { name: "Library" }).tap();
+    await stored;
+
+    const other = await (await browser.newContext(phone)).newPage(), window = await (await browser.newContext()).newPage();
+    await logIn(other, s);
+    await signIn(window, desktop);
+    await window.goto(desktop.url);
+    for (const p of [other, window]) {
+      await expect(p.getByRole("button", { name: "Log out" })).toBeVisible({ visible: p === other });
+      await book(p, "海辺の猫 01").click();
+      await new ReaderPage(p).expectPages(3);
+      await p.context().close();
+    }
+  } finally {
+    desktop.process.kill();
+  }
 });
 
 test("too many wrong passwords make the browser wait", async ({ web, page }) => {

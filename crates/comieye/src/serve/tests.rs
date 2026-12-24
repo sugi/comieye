@@ -1,6 +1,8 @@
 use std::{
     io::{Read, Write},
     net::TcpStream,
+    os::unix::fs::PermissionsExt,
+    path::PathBuf,
     thread::JoinHandle,
 };
 
@@ -201,6 +203,10 @@ fn a_login_lasts_over_a_restart_and_ends_with_a_new_password() {
     for server in [&s, &again] {
         assert_eq!(server.get("/api/library", &one.cookie()).status, 200);
     }
+    let mode = |p: PathBuf| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    let web_files = std::fs::read_dir(s.dir.path()).unwrap().flatten().map(|f| f.path());
+    let modes: Vec<_> = web_files.filter(|p| p.to_string_lossy().contains("web.db")).map(mode).collect();
+    assert_eq!(modes, [0o600; 3], "the database and its two side files");
     let id = one.cookie().split_once('=').unwrap().1.to_string();
     for file in std::fs::read_dir(s.dir.path()).unwrap().flatten().filter(|f| f.path().is_file()) {
         let bytes = std::fs::read(file.path()).unwrap();

@@ -3,3 +3,10 @@ html, body { overscroll-behavior: none }
 .reader { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent }
 .bar { touch-action: manipulation }
 .panel { touch-action: pan-y; overscroll-behavior: contain }
+
+@media (pointer: coarse) {
+  button, select, input[type="search"], .bar input[type="range"], .library a.button { min-height: 36px; box-sizing: border-box }
+  .library a.button { display: inline-flex; align-items: center }
+  /* Below 16px, an iPhone enlarges the page when the field gets the focus. */
+  input, select { font-size: 16px }
+}

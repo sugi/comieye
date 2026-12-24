@@ -5,7 +5,7 @@ cd "$(dirname "$0")" || exit 1
 program=target/release/comieye electron=electron/node_modules/electron/dist/electron
 [ -x "$program" ] && [ -x "$electron" ] || ./build.sh || exit 1
 case "${1:-}" in
-  help|page|scan|serve) exec "$program" "$@" ;;
+  help|page|password|scan|serve) exec "$program" "$@" ;;
 esac
 args=()
 for a in "$@"; do args+=("$(realpath -- "$a")"); done

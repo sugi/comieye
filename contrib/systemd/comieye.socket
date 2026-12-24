@@ -1,0 +1,9 @@
+[Unit]
+Description=Port of comieye, which starts when a browser connects
+
+[Socket]
+# Reachable for other devices, so set a password first. Use 127.0.0.1:8424 for this computer only.
+ListenStream=0.0.0.0:8424
+
+[Install]
+WantedBy=sockets.target
