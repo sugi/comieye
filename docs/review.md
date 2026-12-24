@@ -42,10 +42,11 @@ Nobody but you can do these. Start with `./trial.sh`, which uses generated books
 - **To do:** `./run.sh scan --print-estimate FOLDER` also counts how many of your RAR and 7z books are solid.
 - **Close to the limit:** compressed RAR5 books prepare 51 pages per second, because the UnRAR library can do one thing at a time.
 - Numbers: 200 pages with a held key take 7.9 s, and 3.9 s in other RAR and 7z books ([evidence/m3](plans/evidence/m3/README.md)).
-- **Unverified:** archives made by WinRAR or 7-Zip, and complete books in several volumes.
-- **Open, a fault in the crate `unrar` 0.5.8:** for a RAR book in several volumes it reads past the end of the name of the next volume.
-  The debug build stops at once with "unsafe precondition(s) violated". The release build has no such check, so it usually
-  goes on, but it could crash. The place is `UCM_CHANGEVOLUMEW` in `open_archive.rs` of the crate. Not fixed yet.
+- **Unverified:** archives made by WinRAR or 7-Zip.
+- **RAR books in several volumes** had two faults, both fixed on 2026-12-24. The crate `unrar` read past the end of a name, which could
+  end comieye. And in archives that are not solid, pages after one that spans two volumes were the wrong ones or could not be read.
+  Tested with generated volumes. Books that were scanned before keep their page list, which was right.
+- **Open:** "Move to trash" on such a book moves only the first volume. The other volumes stay in the folder and are not listed.
 
 ## 4. The licence of UnRAR
 
@@ -126,6 +127,7 @@ Nobody but you can do these. Start with `./trial.sh`, which uses generated books
 | The screens are in English | The design does not say | texts in `ui/src` |
 | At most 8 GiB are unpacked from one solid archive. Later pages show an error | Protects the disk from a damaged or hostile file | `MAX_UNPACKED_BYTES` in `crates/core/src/book/archive.rs` |
 | `ComicInfo.xml` deep inside a solid archive (after 32 MiB) is not read | Otherwise a scan would unpack whole books | `MAX_FOR_INFO` in the same file |
+| comieye uses its own copy of the crate `unrar` with one line changed | The newest release and the main branch of the original still have the fault | `vendor/unrar`, `[patch.crates-io]` in `Cargo.toml` |
 | Later parts of a RAR set are not listed as books | The first part opens the whole book | `Subsequent` in `crates/core/src/book/rar.rs` |
 | Active reading time stops 3 minutes after the last input | Otherwise a book left open counts for hours | `IDLE_MS` in `ui/src/reader/tally.ts` |
 | A page turned after 30 minutes without input starts a new session | A book left open overnight would count on the wrong day | `BREAK_MS` in `ui/src/reader/session.ts` |
