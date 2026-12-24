@@ -1,0 +1,9 @@
+#!/bin/bash
+# Builds everything that run.sh needs.
+set -euo pipefail
+cd "$(dirname "$0")"
+[ -d ui/node_modules ] || (cd ui && npm ci --no-fund --no-audit)
+[ -d electron/node_modules ] || (cd electron && npm ci --no-fund --no-audit)
+[ -x electron/node_modules/electron/dist/electron ] || (cd electron/node_modules/electron && node install.js)
+(cd ui && npm run --silent build)
+nice cargo build -q --release --workspace

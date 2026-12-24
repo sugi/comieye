@@ -4,7 +4,7 @@ const { join } = require("node:path");
 const { createInterface } = require("node:readline");
 
 const program = process.env.COMIEYE_BIN ?? join(__dirname, "../target/release/comieye");
-const args = process.argv.slice(app.isPackaged ? 1 : 2).filter((a) => !a.startsWith("--"));
+const args = process.argv.slice(1).filter((a) => !a.startsWith("--")).slice(app.isPackaged ? 0 : 1);
 
 // The program ends when this pipe closes, which happens even if this process is killed.
 const child = spawn(program, ["app", ...args], { stdio: ["pipe", "pipe", "inherit"] });
