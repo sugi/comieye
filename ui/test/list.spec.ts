@@ -164,6 +164,22 @@ test("rows in view stay when books are added before them a few at a time", async
   expect([after.titles, after.top]).toEqual([before.titles, before.top]);
 });
 
+test("the order is still there after the program was started again", async ({ page, dir, open }) => {
+  fill(dir, "/nowhere", 40);
+  const order = page.getByRole("combobox"), first = await open();
+  await expect(count(page)).toHaveText("40 books");
+  await order.selectOption({ label: "Name, Z to A" });
+  await settled(page);
+  const before = await titles(page);
+  first.process.kill("SIGKILL");
+  // At another port, as in the desktop window.
+  expect((await open()).url).not.toBe(first.url);
+  await expect(count(page)).toHaveText("40 books");
+  await settled(page);
+  await expect(order.locator("option:checked")).toHaveText("Name, Z to A");
+  expect(await titles(page)).toEqual(before);
+});
+
 test("folders, sort orders and keys", async ({ page, dir, open }) => {
   fill(dir, "/nowhere", 400);
   await open();

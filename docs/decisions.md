@@ -63,7 +63,7 @@ from the drive. comieye does one rename instead, so it can neither copy, delete 
 | `comieye page` uses the global brightness values | It does not open the database | `crates/comieye/src/page.rs` |
 | A folder also lists the books in its subfolders, and a search stays inside the folder | Finds more with fewer clicks | `IN_FOLDER` in `crates/core/src/search.rs` |
 | Books never read come last when sorted by last read, in both directions | They have no date | `matching` in the same file |
-| Order, folder and search are forgotten when the window closes | The design does not ask for more | `kept` in `ui/src/library/library.ts` |
+| The order of the library is remembered, separately for the desktop window and each browser. Folder and search are forgotten when the window closes | A phone can show another order than the desktop | `ui/src/library/order.ts`, `kept` in `ui/src/library/library.ts` |
 | Books that cannot be read are listed with their error | You see which files are damaged | `LISTED` in `crates/core/src/search.rs` |
 | Drives that cannot rename without replacing are refused, probably some network drives | Otherwise a file in the trash could be overwritten | `take` in `crates/core/src/trash.rs` |
 | When a book is a link, only the link goes to the trash | What it leads to may be used elsewhere | `without_links` in the same file |

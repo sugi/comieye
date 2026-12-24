@@ -2,6 +2,7 @@ import { get, send } from "../api.ts";
 import { el } from "../dom.ts";
 import { Folders } from "./folders.ts";
 import { loadMenu, menu } from "./menu.ts";
+import { orderIn, storeOrder } from "./order.ts";
 import { message, openMenu } from "./popups.ts";
 import { Rows, type Book, type Folder, type Sort } from "./rows.ts";
 import { details, shape, tile } from "./tile.ts";
@@ -23,6 +24,7 @@ const UNATTENDED_MS = 5 * 60_000;
 
 /** Stays while a book is read, so that the reader leads back to the same place. */
 const kept = { rows: new Rows(), position: TOP, folders: TOP, selected: null as { index: number; id: number | undefined } | null };
+Object.assign(kept.rows.query, orderIn(document.cookie));
 
 class Library {
   #rows = kept.rows;
@@ -73,6 +75,7 @@ class Library {
       el("a", { className: "button", href: "#/history" }, "History"), this.#settings, this.#logOut), this.#folders.element, el("section", {}, list, this.#notice));
 
     const { query } = this.#rows, { signal } = this.#ended;
+    storeOrder(query);
     this.#search.value = query.search;
     this.#sort.value = String(SORTS.findIndex(([, sort, descending]) => sort === query.sort && descending === query.descending));
     const search = () => { if (this.#search.value !== query.search) this.#rows.show({ search: this.#search.value }); };
@@ -81,6 +84,7 @@ class Library {
     this.#search.addEventListener("compositionend", search);
     this.#sort.addEventListener("change", () => {
       const [, sort, descending] = SORTS[+this.#sort.value]!;
+      storeOrder({ sort, descending });
       this.#rows.show({ sort, descending });
       list.focus();
     });
