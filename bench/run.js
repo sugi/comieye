@@ -72,8 +72,12 @@ const devtoolsPort = (stderr) => new Promise((ok, ng) => {
 
 const injected = `${readFileSync("bench/page.js", "utf8")};comieyeBench.check = ${kase === "check"};`;
 
+const children = [];
+const stop = () => { for (const c of children.splice(0)) try { process.kill(-c.pid, "SIGKILL"); } catch {} };
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { stop(); process.exit(1); });
+
 async function once() {
-  const children = [], temp = mkdtempSync(join(tmpdir(), "comieye-bench-"));
+  const temp = mkdtempSync(join(tmpdir(), "comieye-bench-"));
   const env = { ...process.env, COMIEYE_DATA: join(temp, "data") };
   const start = (cmd, args, stdio) => {
     const c = spawn(cmd, args, { stdio, env, detached: true });
@@ -119,6 +123,8 @@ async function once() {
       for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (await page.evaluate(expression)) return;
       throw new Error(`waited ${ms / 1000} s for ${what}`);
     };
+    const drawn = await page.evaluate("new Promise((ok) => { const n = comieyeBench.ticks.length; setTimeout(() => ok(comieyeBench.ticks.length - n), 1000); })");
+    if (drawn < 20) throw new Error("INCONCLUSIVE: the window is not being drawn. The screen is probably locked or asleep");
     if (kase === "prepare") {
       const cpu = usage(roots).cpu;
       result.total_ms = round(await page.evaluate("comieyeBench.prepareAll()"));
@@ -127,7 +133,8 @@ async function once() {
     }
     await wait("the first page", "comieyeBench.units && comieyeBench.shown.length > 0");
     if (o.electron) await sleep(1500);
-    await page.evaluate("comieyeBench.ticks.length = 0");
+    // A window that is still growing to full screen shows the first page more than once.
+    await page.evaluate("comieyeBench.ticks.length = 0; comieyeBench.shown.splice(0, comieyeBench.shown.length - 1); 0");
     const cpu = usage(roots).cpu;
     const key = { key: " ", code: "Space", windowsVirtualKeyCode: 32, text: " " };
     await page.send("Input.dispatchKeyEvent", { type: "keyDown", ...key });
@@ -150,7 +157,7 @@ async function once() {
       frame_ms: round(frames[frames.length >> 1]), cpu_s: round(u.cpu - cpu), mem_mb: round(u.memory) };
   } finally {
     page?.close();
-    for (const c of children) try { process.kill(-c.pid, "SIGKILL"); } catch {}
+    stop();
     await sleep(300);
     rmSync(temp, { recursive: true, force: true, maxRetries: 5 });
   }

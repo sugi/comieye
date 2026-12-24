@@ -9,7 +9,9 @@ Points for the owner: [review.md](review.md).
 | P1 workspace, checks, test books, benchmark | merged |
 | P2 book reading and image steps | merged |
 | P3 and P4 program, Electron shell, reader with spreads, fit modes and input | merged |
-| M1 speed gate | next |
-| P5 to P13 | not started |
+| M1 speed gate | inconclusive on 2026-12-24 at 13:30, because the screen was locked or asleep. Repeat with `bench/milestone m1` |
+| P6 database, scan, settings | in progress, branch `p6-library` |
+| P5 delete the spike | waits for M1 |
+| P7 to P13 | not started |
 
-Next action: M1 in Electron, then P5 and P6.
+Next action: finish P6. Try M1 again from time to time.
