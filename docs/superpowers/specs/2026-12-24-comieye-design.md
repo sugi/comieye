@@ -66,7 +66,7 @@ one page every 20 ms, median of 3 runs.
 | Tauri 2, XWayland | 37.8 | 128 ms | 175 ms | 20.0 s | 929 MB |
 
 A real 123-page book gave 49.8 pages/s in Electron with a longest wait of 34 ms.
-The raw results are in `spike/compare*.jsonl`. Portrait orientation has not been measured for Electron.
+The raw results are `compare*.jsonl` in [the spike evidence](../../plans/evidence/spike/README.md). Portrait orientation has not been measured for Electron.
 
 Tauri on native Wayland was slower still, because GTK3 only draws at whole-number scales.
 GPUI is lighter and shows the first page sooner, but needs a second UI beside the web one.
@@ -264,7 +264,7 @@ before a full import. RAR, 7z, WebP and PDF speeds are also measured first and g
 - Spread pairing is tested as a pure function: covers, wide pages, odd counts, shift, both directions.
 - Scan tests cover add, edit, rename, delete, and an unmounted folder.
 - The UI is tested in Chromium against the real program.
-- The benchmark from `spike/` becomes `bench/` and runs with one command.
+- The benchmark of the spike becomes `bench/` and runs with one command.
 
 ## Order of work
 
@@ -282,4 +282,4 @@ before a full import. RAR, 7z, WebP and PDF speeds are also measured first and g
 
 If step 2 misses its limits after two rounds of tuning, the choice of Electron is looked at again. Work that does not
 depend on it continues, as described in `docs/autonomous-run.md`.
-`spike/` is deleted once step 2 passes.
+The spike was deleted after step 2 passed.

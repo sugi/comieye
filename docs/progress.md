@@ -9,16 +9,16 @@ Points for the owner: [review.md](review.md).
 | P1 workspace, checks, test books, benchmark | merged |
 | P2 book reading and image steps | merged |
 | P3 and P4 program, Electron shell, reader with spreads, fit modes and input | merged |
-| M1 speed gate | inconclusive on 2026-12-24 at 13:30, because the screen was locked or asleep. Repeat with `bench/milestone m1` |
+| M1 speed gate | passed in landscape, run by the owner. Portrait is on the review list |
 | P6 database, scan, settings | merged |
 | P7 RAR and 7z | merged. Speed in `bench/run` not measured yet |
 | P11 history and settings per book | merged. Speed in `bench/run` not measured yet |
 | P9 brightness | merged. Speed in `bench/run` and `bench/open.js --first` not measured yet on a quiet machine |
 | P10 library list, search and thumbnails | merged. Speed of the reader, scan and search not measured yet on a quiet machine |
 | P8 PDF | merged. Speed in `bench/run` not measured yet |
-| P5 delete the spike | waits for M1 |
+| P5 delete the spike | merged |
 | P12 trash and commands | merged |
 | P13 web access | merged. A real phone and speed on a quiet machine are open |
 
 Next action: speed of the present `main` against P6 (1494 ms and 16.0 s of processor time for 200 pages), with no agent working.
-A slower merge is fixed or taken back. Then M1, P5, M2 and M3. Try M1 again from time to time.
+A slower merge is fixed or taken back. Then M2 and M3.
