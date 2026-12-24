@@ -109,17 +109,20 @@ pub fn book_levels(samples: &[PageTone], color_pages: bool) -> Option<Levels> {
     if found.is_empty() && color_pages {
         found = of(true);
     }
+    if found.is_empty() {
+        return None;
+    }
     let median = |value: fn(&Levels) -> f32| {
         let mut v: Vec<f32> = found.iter().map(value).collect();
         v.sort_by(f32::total_cmp);
-        Some((v.get((v.len().checked_sub(1)?) / 2)? + v[v.len() / 2]) / 2.0)
+        (v[(v.len() - 1) / 2] + v[v.len() / 2]) / 2.0
     };
-    Some(Levels { black: median(|l| l.black)?, white: median(|l| l.white)? })
+    Some(Levels { black: median(|l| l.black), white: median(|l| l.white) })
 }
 
 /// The levels to use for one page, or `None` to leave it as it is.
-/// `samples` is asked only when they matter, and gives `None` while the book is not measured.
-/// The page is then on its own.
+/// `samples` is asked only when they matter. It gives `None` while the book is not measured, and the page is then
+/// on its own.
 pub fn page_levels<'a>(
     samples: impl FnOnce() -> Option<&'a [PageTone]>,
     page: PageTone,

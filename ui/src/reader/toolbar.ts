@@ -56,6 +56,9 @@ export class Toolbar {
       for (const other of this.#panels.values()) other.ariaPressed = "false";
       element.hidden = !open;
       b.ariaPressed = String(open);
+      // The top bar takes several lines in a narrow window.
+      const top = this.element.querySelector<HTMLElement>(".bar.top")!.offsetHeight + 8;
+      Object.assign(element.style, { top: `${top}px`, maxHeight: `calc(100% - ${top + 56}px)` });
       this.#wake();
     });
     b.ariaPressed = "false";

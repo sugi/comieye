@@ -164,3 +164,14 @@ test("levels are stored at the first opening and later openings use them", async
     execFileSync("sqlite3", [join(info.outputDir, "library.db"), `UPDATE levels SET data = '${wrong}'`]);
   }
 });
+
+test("in a narrow window the panel does not cover the button that closes it", async ({ read, page }) => {
+  await page.setViewportSize({ width: 390, height: 600 });
+  const r = await read("jpeg-grey.zip");
+  await r.expectPages(0);
+  await page.keyboard.press("b");
+  await expect(page.locator(".adjust")).toBeVisible();
+  await page.getByRole("button", { name: "Reset all" }).scrollIntoViewIfNeeded();
+  await page.getByRole("button", { name: "Brightness", exact: true }).click({ timeout: 3000 });
+  await expect(page.locator(".adjust")).toBeHidden();
+});

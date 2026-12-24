@@ -38,7 +38,7 @@ export function adjustPanel(reader: Reader): ReaderPart {
   const rows = CONTROLS.map(([name, label, slider]) => {
     const input = el("input", { type: slider ? "range" : "checkbox", id: `adjust-${name}` });
     const value = el("output");
-    const reset = el("button", { type: "button", ariaLabel: `Reset ${label}` }, "Reset");
+    const reset = el("button", { type: "button", ariaLabel: `Reset ${label}`, title: "Back to the global value" }, "\u21ba");
     const read = () => (slider ? input.valueAsNumber : input.checked);
     const show = () => {
       const now = book.settings.enhance[name], own = key(name) in book.own;
@@ -57,7 +57,7 @@ export function adjustPanel(reader: Reader): ReaderPart {
       change([[name, read()]], slider ? PAUSE : 0);
     });
     reset.addEventListener("click", () => change([[name, undefined]], 0));
-    const row = el("div", { className: "row" }, el("label", { htmlFor: input.id }, label), input, value, reset);
+    const row = el("div", { className: slider ? "row" : "row switch" }, el("label", { htmlFor: input.id }, label), input, value, reset);
     return { name, row, show };
   });
   const element = el("div", { className: "adjust" },
