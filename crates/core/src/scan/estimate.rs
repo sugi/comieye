@@ -21,6 +21,7 @@ pub struct Estimate {
     pub list: Duration,
     /// Making their thumbnails, one after another.
     pub thumbnails: Duration,
+    /// Measured books and all RAR and 7z books that cannot be read, with the reason.
     pub failed: Vec<(PathBuf, String)>,
     /// All RAR and 7z books, not only the measured ones.
     pub archives: usize,
@@ -75,7 +76,12 @@ pub fn estimate(
             e.archives += 1;
             match book::open_source(&f.path, options) {
                 Ok(s) => e.solid += s.is_sequential() as usize,
-                Err(_) => e.unreadable_archives += 1,
+                Err(why) => {
+                    e.unreadable_archives += 1;
+                    if !e.failed.iter().any(|(p, _)| *p == f.path) {
+                        e.failed.push((f.path.clone(), why.to_string()));
+                    }
+                }
             }
         }
     }
