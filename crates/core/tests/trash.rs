@@ -242,10 +242,8 @@ fn books_that_are_not_as_expected_stay() {
     }
     lib.folder("pages", 3);
     lib.folder("locked/pages", 3);
-    // The library folder itself holds pages, so it is a book too.
-    lib.folder("", 2);
     lib.scan();
-    assert_eq!(lib.listed().len(), 8);
+    assert_eq!(lib.listed().len(), 7);
 
     fs::write(lib.root().join("changed.zip"), "new content").unwrap();
     let copy = lib.root().join("copy");
@@ -253,7 +251,7 @@ fn books_that_are_not_as_expected_stay() {
     fs::rename(copy, lib.root().join("replaced.zip")).unwrap();
     fs::remove_file(lib.root().join("gone.zip")).unwrap();
     fs::write(lib.root().join("pages/9.jpg"), image()).unwrap();
-    for n in ["changed.zip", "replaced.zip", "gone.zip", "pages", ""] {
+    for n in ["changed.zip", "replaced.zip", "gone.zip", "pages"] {
         lib.refuses(n);
     }
 
@@ -270,6 +268,23 @@ fn books_that_are_not_as_expected_stay() {
     lib.discard("locked/more.zip").unwrap();
     let again = trash::move_book(&lib.db, lib.id("locked/more.zip"), &lib.trash());
     assert!(matches!(again, Err(Error::Trash(_))), "{again:?}");
+}
+
+#[test]
+fn a_library_folder_stays_even_if_it_is_a_book() {
+    for is_link in [false, true] {
+        let lib = Lib::new();
+        if is_link {
+            fs::rename(lib.root(), lib.dir.path().join("real")).unwrap();
+            symlink("real", lib.root()).unwrap();
+        }
+        lib.folder("", 2);
+        lib.zip("book.zip");
+        lib.scan();
+        assert_eq!(lib.listed(), ["book.zip", "books"]);
+        lib.refuses("");
+        lib.discard("book.zip").unwrap();
+    }
 }
 
 #[test]
