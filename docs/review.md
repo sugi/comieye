@@ -63,7 +63,18 @@ Most important first. Each entry says what was decided, why, how to undo it and 
 - **Also to do:** if you add `[[commands]]`, start one from the desktop window. New commands need a restart of comieye.
 - **Trials:** `COMIEYE_DATA` does not move the trash. Set `XDG_DATA_HOME` as well.
 
-## 8. Choices the design left open
+## 8. PDF files from sources you do not trust
+
+- **What:** PDF pages that are not one plain image are drawn by PDFium, a C++ library, inside the comieye program.
+  12,000 randomly damaged files caused no crash. A file made on purpose could still use up memory or stop comieye.
+  Known tricks with small files are refused.
+- **To decide:** if you open PDFs from strangers, PDFium should run in a process of its own. That costs some speed. For your own books the present state is enough.
+- PDFium is downloaded by `scripts/fetch-pdfium.sh` with a fixed version and checksum, for Linux on x86-64 only.
+- PDF images with an unusual colour profile are drawn at about 20 pages per second, so a held key shows waits there.
+- **Unverified:** real PDF books, and text in Japanese fonts that are not inside the file.
+- Numbers: [evidence/p8](plans/evidence/p8/README.md).
+
+## 9. Choices the design left open
 
 | Choice | Why | How to undo |
 |---|---|---|
@@ -95,3 +106,5 @@ Most important first. Each entry says what was decided, why, how to undo it and 
 | Drives that cannot rename without replacing are refused, probably some network drives | Otherwise a file in the trash could be overwritten | `take` in `crates/core/src/trash.rs` |
 | When a book is a link, only the link goes to the trash | What it leads to may be used elsewhere | `without_links` in the same file |
 | `{dir}` of a book that is a folder means the folder around it | The same as for a file | `start` in `crates/comieye/src/commands.rs` |
+| PDF pages that are one image give that image without PDFium, read by code of our own | PDFium does one thing at a time and would reach only about 30 pages/s | `image` in `crates/core/src/book/pdf.rs` |
+| Text pages of a PDF count as 150 dots per inch in original size | PDF text has no pixels | `DOTS_PER_INCH` in the same file |

@@ -24,7 +24,7 @@ use crate::{
 };
 
 /// Raise this when more books can be read than before, so that books that failed are tried again.
-const ANALYZER: i64 = 2;
+const ANALYZER: i64 = 3;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Summary {

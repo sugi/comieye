@@ -7,7 +7,9 @@ publish.workspace = true
 [dependencies]
 anyhow = "1.0.105"
 crc32fast = "1.5.0"
+flate2 = "1.1.11"
 jpeg-encoder = "0.7.1"
+md5 = "0.8.1"
 png = "0.18.1"
 sevenz-rust2 = "0.30.0"
 webp = "0.3.1"

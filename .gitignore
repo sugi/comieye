@@ -1,5 +1,6 @@
 /target/
 node_modules/
+/lib/
 /ui/dist/
 /ui/test-results/
 /testbooks/out/

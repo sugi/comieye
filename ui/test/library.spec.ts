@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
-import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, isRunning, program, startProgram, test, testBook, type Started } from "./app.ts";
 
@@ -37,6 +37,25 @@ test("changes in the library folder are noticed while the program runs", async (
     await expect.poll(names, { timeout: 10_000 }).toEqual(["book 0.zip 9", "book 2.zip 9", "new.zip 5"]);
     renameSync(join(root, "new.zip"), join(root, "renamed.zip"));
     await expect.poll(names, { timeout: 10_000 }).toEqual(["book 0.zip 9", "book 2.zip 9", "renamed.zip 5"]);
+  } finally {
+    s.process.kill("SIGKILL");
+  }
+});
+
+test("scans go on after an update has replaced the program file", async ({}, info) => {
+  const dir = info.outputDir, file = join(dir, "comieye");
+  library(dir, 3);
+  copyFileSync(program, file);
+  chmodSync(file, 0o755);
+  const s = await startProgram([], dir, file);
+  try {
+    await expect.poll(async () => (await call(s, "/scan")).body.running).toBe(false);
+    rmSync(file);
+    writeFileSync(file, "another version");
+    copyFileSync(testBook("png.zip"), join(dir, "books/late.zip"));
+    await call(s, "/scan", { method: "POST" });
+    await expect.poll(() => rows(dir).length).toBe(4);
+    expect((await call(s, "/scan")).body.error).toBe(null);
   } finally {
     s.process.kill("SIGKILL");
   }

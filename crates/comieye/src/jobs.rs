@@ -2,6 +2,7 @@
 
 use std::{
     io::{BufRead, BufReader, Write},
+    os::unix::process::CommandExt,
     path::PathBuf,
     process::{ChildStdin, Command, Stdio},
     sync::{Arc, Mutex, mpsc},
@@ -102,7 +103,9 @@ impl Job {
 
     fn run(&self) -> Result<bool, String> {
         let failed = |e: std::io::Error| format!("cannot run comieye {}: {e}", self.command);
-        let mut child = Command::new(std::env::current_exe().map_err(failed)?)
+        // Still this program after an update has replaced its file.
+        let mut child = Command::new("/proc/self/exe")
+            .arg0("comieye")
             .args([self.command, "--child"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

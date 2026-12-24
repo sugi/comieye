@@ -34,7 +34,7 @@ fn main() -> anyhow::Result<()> {
                     std::fs::write(dir.join(name), bytes)?;
                 }
             }
-            Ok(())
+            testbooks::pdf::write_bench(&dir)
         }
         ["slow", file] => Ok(std::fs::write(file, sevenz::slow())?),
         _ => {

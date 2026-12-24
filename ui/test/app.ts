@@ -16,10 +16,10 @@ export const isRunning = (pid: number) => { try { process.kill(pid, 0); return t
 export interface Address { url: string; token: string }
 export interface Started extends Address { process: ChildProcess; data: string }
 
-export async function startProgram(args: string[], data: string): Promise<Started> {
+export async function startProgram(args: string[], data: string, file = program): Promise<Started> {
   // The trash is in here too, so that no test can reach the one of the person who runs it.
   const env = { ...process.env, COMIEYE_DATA: data, XDG_DATA_HOME: join(data, "share") };
-  const process_ = spawn(program, ["app", ...args], { stdio: ["pipe", "pipe", "inherit"], env });
+  const process_ = spawn(file, ["app", ...args], { stdio: ["pipe", "pipe", "inherit"], env });
   const line = await new Promise<string>((ok, ng) => {
     const lines = createInterface({ input: process_.stdout! });
     lines.once("line", ok);

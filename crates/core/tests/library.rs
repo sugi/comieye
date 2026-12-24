@@ -269,6 +269,8 @@ fn thumbnails_of_every_kind_of_book() {
     for (name, state) in l.states() {
         let want = match name.as_str() {
             "broken first" => State::Broken,
+            // They cannot be opened at all, and the list shows why.
+            "broken.pdf" | "password.pdf" => State::Missing,
             _ => State::Ready,
         };
         assert_eq!(state, want, "{name}");

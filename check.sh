@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 [ -d ui/node_modules ] || (cd ui && npm ci --no-fund --no-audit)
+scripts/fetch-pdfium.sh
 (cd ui && npm run --silent build)
 
 logs=$(mktemp -d)
