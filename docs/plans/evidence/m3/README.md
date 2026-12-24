@@ -22,7 +22,8 @@ Other programs on the same computer kept the load average near 3. Medians, with 
 | Phone browser | pass in Chromium with a phone-sized screen | | `ui/test/web.spec.ts` |
 | Held key from another computer in the LAN | **open**, needs the owner | 7 s | |
 | Two real books look alike | **open**, needs the owner | | generated books: `crates/core/tests/levels.rs` |
-| The desktop rows on a real portrait screen | **open**, needs the owner | as above | without a window: 3943 ms and 34 ms, spreads 3922 ms and 54 ms |
+| Held key in portrait | 3942 ms (3939 to 3951), longest wait 35 ms (34 to 35), 607 MB (558 to 635) | 4400 ms, 70 ms, 1000 MB | `electron-portrait.jsonl`, 5 runs by the owner |
+| The same as spreads | 3929 ms (3919 to 3934), longest wait 51 ms (50 to 53), 819 MB (794 to 870) | 4400 ms, 100 ms, 1000 MB | the same file |
 
 ## Other formats, held key without a window, 3 runs each (`headless.jsonl`)
 
@@ -35,6 +36,7 @@ Other programs on the same computer kept the load average near 3. Medians, with 
 | WebP, 100 pages | 1945 ms | 35 ms |
 | PNG, 100 pages | 1951 ms | 34 ms |
 | 2400x3467 pages, portrait, 1 run | 3948 ms | 36 ms |
+| 2400x3467 pages, landscape in Electron, 1 run (`large-landscape.jsonl`) | 3940 ms | 34 ms |
 
 `bench/run check` read the right number from all 200 pages, as single pages and as spreads.
 
