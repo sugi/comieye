@@ -1,5 +1,6 @@
 #!/bin/bash
 # Builds everything that run.sh needs.
+#   ./build.sh [OPTION...]    options for cargo that choose the packages. Default: --workspace
 set -euo pipefail
 cd "$(dirname "$0")"
 [ -d ui/node_modules ] || (cd ui && npm ci --no-fund --no-audit)
@@ -7,4 +8,4 @@ cd "$(dirname "$0")"
 [ -x electron/node_modules/electron/dist/electron ] || (cd electron/node_modules/electron && node install.js)
 scripts/fetch-pdfium.sh
 (cd ui && npm run --silent build)
-nice cargo build -q --release --workspace
+nice cargo build -q --release "${@:---workspace}"
