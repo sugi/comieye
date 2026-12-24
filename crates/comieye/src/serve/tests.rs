@@ -557,3 +557,28 @@ fn a_browser_can_neither_see_nor_change_the_settings_file() {
     assert!(!file.exists());
     assert!(s.get("/api/library", "").body.contains(r#""can_change_settings":false"#));
 }
+
+#[test]
+fn the_qr_code_leads_to_the_address() {
+    let url = "http://192.168.100.200:58424/";
+    let printed = qr_code(url).unwrap();
+    // Two rows of the code per line, in black on white.
+    let rows: Vec<Vec<bool>> = printed
+        .lines()
+        .flat_map(|l| {
+            let l = l.strip_prefix("\x1b[38;5;16;48;5;231m").unwrap().strip_suffix("\x1b[0m").unwrap();
+            ["▀█", "▄█"].map(|black| l.chars().map(|c| black.contains(c)).collect())
+        })
+        .collect();
+    const DOT: usize = 4;
+    let (w, h) = (rows[0].len() * DOT, rows.len() * DOT);
+    let mut image =
+        rqrr::PreparedImage::prepare_from_greyscale(
+            w,
+            h,
+            |x, y| if rows[y / DOT][x / DOT] { 0 } else { 255 },
+        );
+    let found = image.detect_grids();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].decode().unwrap().1, url);
+}

@@ -28,6 +28,8 @@ It ends by itself when nobody has used it for 30 minutes.
    ```
 
 4. Type the address that it prints into the browser of the phone, for example `http://192.168.1.20:8424/`.
+   Or scan the QR code below the address with the camera of the phone. The code holds only the address, not the password.
+   It is shown only in a terminal, and only when other devices can connect.
 
 Without step 2, only this computer can connect. Then a password is optional, and without one every user of this
 computer can open comieye.
