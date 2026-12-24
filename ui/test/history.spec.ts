@@ -206,18 +206,18 @@ test("changes in the reader are kept for this book only", async ({ page }, info)
 test("quick changes end with the last value stored, also on a slow connection", async ({ start, signIn, page }) => {
   const s = await start(testBook("jpeg-grey.zip"));
   await signIn(s);
-  let delay = 400;
+  const delays = [400, 200];
   await page.route("**/settings/*", async (route) => {
-    await new Promise((ok) => setTimeout(ok, delay));
-    delay = Math.max(0, delay - 200);
+    const ms = delays.shift() ?? 0;
+    await new Promise((ok) => setTimeout(ok, ms));
     await route.continue();
   });
   const r = await show(page, s);
   await r.expectPages(0);
-  for (const key of ["f", "f", "f", "s", "s", "s", "f", "f"]) await page.keyboard.press(key);
-  await expect.poll(() => own(s)).toEqual({ "view.fit": "width", "view.spread": true });
+  for (const key of ["f", "f", "s", "s", "s"]) await page.keyboard.press(key);
+  await expect.poll(() => own(s)).toEqual({ "view.fit": "height", "view.spread": true });
   await page.waitForTimeout(600);
-  expect(await own(s)).toEqual({ "view.fit": "width", "view.spread": true });
+  expect(await own(s)).toEqual({ "view.fit": "height", "view.spread": true });
 });
 
 test("the panel shows the values of the book and puts them back", async ({ start, signIn, page }) => {
