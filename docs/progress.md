@@ -27,6 +27,7 @@ Points for the owner: [review.md](review.md).
 | Settings screen | merged |
 | "Open with…" in the menu of a book | merged |
 | Keys of the reader in the settings screen | merged |
+| Rotate a page for as long as the book is open | merged |
 
 Open work:
 

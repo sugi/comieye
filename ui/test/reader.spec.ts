@@ -256,8 +256,34 @@ test("letter keys work with Caps Lock on", async ({ read, page }) => {
   await r.expectPages(2, 1);
   await page.keyboard.press("D");
   await r.expectPages(1, 2);
-  await page.keyboard.press("B");
+  await page.keyboard.press("A");
   await expect(page.getByRole("button", { name: "Image adjustments" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("a rotated page stays rotated until the book is closed", async ({ read, page }) => {
+  const r = await read("jpeg-grey.zip");
+  await r.expectPages(0);
+  await page.keyboard.press("ArrowLeft");
+  await r.expectPages(1);
+  const upright = await r.box(), shape = async () => { const { w, h } = await r.box(); return w > h ? "wide" : "tall"; };
+  expect(upright.h).toBeGreaterThan(upright.w);
+  // The number of a rotated page cannot be read.
+  await page.evaluate(() => { (globalThis as any).comieyeBench.check = false; });
+  await page.keyboard.press("r");
+  await expect.poll(shape).toBe("wide");
+  await page.keyboard.press("ArrowLeft");
+  await r.expectPages(2);
+  expect(await shape()).toBe("tall");
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(shape).toBe("wide");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("r");
+  await r.expectPages(1);
+  expect(await r.box()).toEqual(upright);
+  await page.keyboard.press("r");
+  await expect.poll(shape).toBe("wide");
+  await page.reload();
+  await r.expectPages(1);
+  expect(await r.box()).toEqual(upright);
 });
 
 test("closed books do not stay in memory, and leave nothing running", async ({ start, page }) => {
@@ -270,7 +296,7 @@ test("closed books do not stay in memory, and leave nothing running", async ({ s
     await expect(page.locator(".stage[data-pages]")).toBeVisible();
     await page.mouse.move(300, 300 + i);
     await page.keyboard.press("PageDown");
-    await page.keyboard.press("b");
+    await page.keyboard.press("a");
     await expect(page.locator(".panel:visible")).toHaveCount(1);
     await page.evaluate(() => {
       ((globalThis as any).canvases ??= []).push(new WeakRef(document.querySelector("canvas")!));

@@ -40,7 +40,8 @@ export class Toolbar {
     this.#slider.addEventListener("input", () => this.#showCount(+this.#slider.value));
     this.#slider.addEventListener("change", () => { reader.goTo(+this.#slider.value - 1); this.#slider.blur(); });
     this.element = el("div", { className: "toolbar" },
-      el("div", { className: "bar top" }, button("Library", keys.library, () => { location.hash = "#/"; }), this.#title, this.#fit, this.#full, ...this.#flags.map((f) => f[0])),
+      el("div", { className: "bar top" }, button("Library", keys.library, () => { location.hash = "#/"; }), this.#title, this.#fit, this.#full, ...this.#flags.map((f) => f[0]),
+        button("Rotate", keys.rotate, () => reader.rotate(), "Turn this page to the right until the book is closed")),
       el("div", { className: "bar bottom" }, this.#slider, this.#count));
     document.addEventListener("fullscreenchange", () => this.update(), { signal: ended });
     matchMedia("(display-mode: fullscreen)").addEventListener("change", () => this.update(), { signal: ended });

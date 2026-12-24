@@ -57,7 +57,7 @@ Nobody but you can do these. Start with `./trial.sh`, which uses generated books
 
 - **What:** all limits were set with generated pages. Four copies of the same pages with different paper and ink all end at
   white 255 and black 0. See [tones.png](plans/evidence/p9/tones.png): before in the upper row, after in the lower row.
-- **To do:** open two real books that look different and compare them. Press `b` ("Image adjustments") to change the values for one book.
+- **To do:** open two real books that look different and compare them. Press `a` ("Image adjustments") to change the values for one book.
   The global values are in `[enhance]` of the settings file. Say if pure white and pure black are too strong for you.
 - **Unverified:** real scans.
 
@@ -167,6 +167,9 @@ Nobody but you can do these. Start with `./trial.sh`, which uses generated books
 | A key does one thing in the reader. Giving it another action in "Settings" takes it away from the first | Otherwise one of the two would silently do nothing | `assign` in `ui/src/settings/keys.ts` |
 | Only the keys of the reader can be changed, not those of the library (`/`, arrows, Enter) | The owner asked for it while trying the reader | `ACTIONS` in `ui/src/reader/keys.ts` |
 | The button and the settings section are called "Image adjustments", not "Brightness". The switch for all of it is "Adjust images" | The owner found "Brightness" too narrow: contrast, saturation and sharpness are there too | `ui/src/reader/adjust-panel.ts`, `ui/src/settings/settings.ts` |
+| Pages and thumbnails are sent as JPEG, not WebP | Measured afterwards on 16 generated pages of 1495x2160: JPEG takes 19 ms to encode and 9 ms to decode at 1200 KB, the fastest WebP setting 102 ms and 50 ms at 880 KB. For thumbnails WebP would save about 5 to 30% | `encode` in `crates/core/src/image/render.rs` |
+| Thumbnails are in SQLite, not in files | The image and the stamp of its book are stored together, one query tells which covers in view exist, and there are no 100,000 small files. The speed was not compared | `crates/core/src/thumbs.rs` |
+| Rotating (`r`) turns what is on screen, a spread as one, and is forgotten when the book is closed | The owner asked for a turn that is not stored. The server draws it, so the page fits the window and stays sharp | `turn` in `crates/core/src/image/render.rs`, `rotate` in `ui/src/reader/reader.ts` |
 | "Open with…" in the menu of a book shows the program chooser of the desktop, only in the desktop window | It uses `xdg-desktop-portal`, which works on every desktop. The chosen program gets the real file and can change it | `crates/comieye/src/portal.rs` |
 | The window opens in its last size, maximized or not. The position is left to the desktop, and closing in full screen does not bring full screen back | The owner wants the last size. Wayland does not let a program place its window | `storeSize` in `electron/main.js` |
 | The speed checks still run in full screen, with the option `--fullscreen` | The results stay comparable with the recorded ones | `bench/run.js`, `electron/main.js` |

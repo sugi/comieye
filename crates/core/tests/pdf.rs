@@ -41,7 +41,7 @@ fn page_number(px: &Pixels) -> Option<usize> {
 
 fn shown(book: &Book, n: usize, w: u32, h: u32) -> Pixels {
     let view = View { w, h, fit: Fit::Both, allow_upscale: false };
-    let spec = RenderSpec { view, rtl: true, quality: 95, scale: 1.0 };
+    let spec = RenderSpec { view, rtl: true, quality: 95, scale: 1.0, turns: 0 };
     let none = |_, _: &_| (Levels::NONE, Manual::default());
     let r = render_unit(book, &[n], &sizes(book), &spec, &none, &NOW()).unwrap();
     assert_eq!(r.pages, [(n, None)]);

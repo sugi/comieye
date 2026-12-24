@@ -36,7 +36,8 @@ These are the defaults. "Settings" in the library changes them.
 | `u` | allow enlarging |
 | `s`, `x` | spread on or off, shift the pairing by one page |
 | `d` | reading direction |
-| `b`, `o` | image adjustments, other settings of this book |
+| `r` | rotate the page to the right, until the book is closed |
+| `a`, `o` | image adjustments, other settings of this book |
 | F11 | full screen on or off while reading, also with the button in the toolbar |
 | Esc | end full screen, then back to the library |
 
