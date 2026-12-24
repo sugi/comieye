@@ -8,11 +8,49 @@ use axum::{
 };
 use rust_embed::RustEmbed;
 
-use crate::{api, books::Books, caller};
+use comieye_core::{
+    db::Db,
+    places::Places,
+    settings::{BookSettings, Settings},
+};
+
+use crate::{
+    api,
+    books::Books,
+    caller,
+    jobs::{self, Job},
+};
 
 pub struct AppState {
     pub token: String,
+    pub settings: Settings,
+    pub db: Arc<Db>,
     pub books: Books,
+    pub scan: Arc<Job>,
+}
+
+impl AppState {
+    pub fn new(
+        places: Places,
+        settings: Settings,
+        token: String,
+        books: Books,
+    ) -> comieye_core::Result<Self> {
+        let db = Arc::new(Db::library(&places.data)?);
+        Ok(Self { token, settings, db, books, scan: Job::new("scan", |_| {}) })
+    }
+
+    pub fn start_scans(&self) {
+        if !self.settings.library.roots.is_empty() {
+            jobs::watch(self.settings.library.roots.clone(), self.scan.clone());
+            self.scan.request();
+        }
+    }
+
+    /// The values that apply to one book.
+    pub fn settings_for(&self, id: i64) -> comieye_core::Result<BookSettings> {
+        self.settings.for_book(&self.db.overrides(id)?)
+    }
 }
 
 pub type Shared = Arc<AppState>;

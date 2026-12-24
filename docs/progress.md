@@ -10,8 +10,9 @@ Points for the owner: [review.md](review.md).
 | P2 book reading and image steps | merged |
 | P3 and P4 program, Electron shell, reader with spreads, fit modes and input | merged |
 | M1 speed gate | inconclusive on 2026-12-24 at 13:30, because the screen was locked or asleep. Repeat with `bench/milestone m1` |
-| P6 database, scan, settings | in progress, branch `p6-library` |
+| P6 database, scan, settings | merged |
+| P7 RAR and 7z, P8 PDF, P9 brightness, P10 library, P11 history | in progress in parallel, one worktree and branch each (`p7-archives`, `p8-pdf`, `p9-brightness`, `p10-list`, `p11-history`) |
 | P5 delete the spike | waits for M1 |
-| P7 to P13 | not started |
+| P12, P13 | not started |
 
-Next action: finish P6. Try M1 again from time to time.
+Next action: merge P7 to P11 one at a time, with a speed check before each merge. Then P12. Try M1 again from time to time.

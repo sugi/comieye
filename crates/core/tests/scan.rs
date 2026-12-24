@@ -1,0 +1,330 @@
+use std::{
+    fs,
+    os::unix::fs::PermissionsExt,
+    path::{Path, PathBuf},
+};
+
+use comieye_core::{
+    Error,
+    book::{OpenOptions, PageSize},
+    db::{Db, Stamp},
+    error::Cancel,
+    scan::{self, Summary},
+};
+use rusqlite::OptionalExtension;
+use serde_json::json;
+use testbooks::{Art, Entry, Format, numbered};
+
+fn pages(count: usize, tone: u8) -> Vec<Entry> {
+    numbered(count, Art::new(60, 88).tones(tone, 10), Format::Jpeg, "jpg")
+}
+
+/// Every test runs with ZIP books and with folder books.
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Zip,
+    Folder,
+}
+
+struct Lib {
+    dir: tempfile::TempDir,
+    db: Db,
+    kind: Kind,
+}
+
+impl Lib {
+    fn new(kind: Kind) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("books")).unwrap();
+        let db = Db::library(&dir.path().join("data")).unwrap();
+        Self { dir, db, kind }
+    }
+
+    fn root(&self) -> PathBuf {
+        self.dir.path().join("books")
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.root().join(if self.kind == Kind::Zip { format!("{name}.zip") } else { name.into() })
+    }
+
+    fn write(&self, name: &str, entries: &[Entry]) {
+        let path = self.path(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        if self.kind == Kind::Zip {
+            return fs::write(path, testbooks::zip(entries, false)).unwrap();
+        }
+        let _ = fs::remove_dir_all(&path);
+        fs::create_dir(&path).unwrap();
+        for (n, b) in entries {
+            fs::write(path.join(n), b).unwrap();
+        }
+    }
+
+    fn remove(&self, name: &str) {
+        let p = self.path(name);
+        if p.is_dir() { fs::remove_dir_all(p) } else { fs::remove_file(p) }.unwrap();
+    }
+
+    fn rename(&self, from: &str, to: &str) {
+        fs::create_dir_all(self.path(to).parent().unwrap()).unwrap();
+        fs::rename(self.path(from), self.path(to)).unwrap();
+    }
+
+    fn scan(&self) -> Summary {
+        self.scan_roots(&[self.root()])
+    }
+
+    fn scan_roots(&self, roots: &[PathBuf]) -> Summary {
+        scan::scan(&self.db, roots, &OpenOptions::default(), &Cancel::default(), &mut |_, _| {}).unwrap()
+    }
+
+    /// Id and page count of a book, and whether it is missing.
+    fn row(&self, name: &str) -> Option<(i64, i64, bool)> {
+        let path = self.path(name).to_str().unwrap().to_string();
+        let sql = "SELECT id, pages, missing_since IS NOT NULL FROM books WHERE path = ?1";
+        self.db
+            .with(|c| Ok(c.query_row(sql, [path], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).optional()?))
+            .unwrap()
+    }
+
+    fn id(&self, name: &str) -> i64 {
+        self.row(name).unwrap().0
+    }
+
+    fn stamp(&self, name: &str) -> Stamp {
+        self.db.book(self.id(name)).unwrap().unwrap().stamp
+    }
+
+    /// Everything but ids and times, for comparing two databases.
+    fn dump(&self) -> Vec<(String, i64, i64, bool)> {
+        let root = self.root();
+        self.db
+            .with(|c| {
+                let mut q = c.prepare(
+                    "SELECT path, pages, status, missing_since IS NOT NULL FROM books ORDER BY path",
+                )?;
+                let rows =
+                    q.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
+                Ok(rows
+                    .map(|r| r.unwrap())
+                    .map(|r| {
+                        (Path::new(&r.0).strip_prefix(&root).unwrap().display().to_string(), r.1, r.2, r.3)
+                    })
+                    .collect())
+            })
+            .unwrap()
+    }
+}
+
+fn both(test: impl Fn(Lib)) {
+    test(Lib::new(Kind::Zip));
+    test(Lib::new(Kind::Folder));
+}
+
+#[test]
+fn added_then_unchanged() {
+    both(|l| {
+        l.write("a", &pages(3, 200));
+        l.write("sub/日本語 b", &pages(2, 210));
+        assert_eq!(l.scan(), Summary { added: 2, ..Default::default() });
+        assert_eq!(l.row("sub/日本語 b").unwrap().1, 2);
+        assert_eq!(l.scan(), Summary { unchanged: 2, ..Default::default() });
+    });
+}
+
+#[test]
+fn an_edited_book_keeps_its_id_and_settings_but_not_what_was_made_from_the_old_file() {
+    both(|l| {
+        l.write("a", &pages(3, 200));
+        l.scan();
+        let (id, old) = (l.id("a"), l.stamp("a"));
+        l.db.set_override(id, "view.spread", Some(&json!(true))).unwrap();
+        l.db.store_page_sizes(id, old, &[PageSize::Pixels { w: 1, h: 2 }; 3]).unwrap();
+        assert_eq!(l.db.page_sizes(id, old).unwrap().unwrap().len(), 3);
+
+        l.write("a", &pages(5, 200));
+        assert_eq!(l.scan(), Summary { changed: 1, ..Default::default() });
+        assert_eq!(l.row("a"), Some((id, 5, false)));
+        assert_eq!(l.db.page_sizes(id, l.stamp("a")).unwrap(), None);
+        assert_eq!(l.db.overrides(id).unwrap()["view.spread"], json!(true));
+    });
+}
+
+#[test]
+fn overwriting_one_page_in_a_folder_is_noticed() {
+    let l = Lib::new(Kind::Folder);
+    l.write("a", &pages(3, 200));
+    l.scan();
+    let page = l.path("a").join("002.jpg");
+    let same_size = vec![7; fs::metadata(&page).unwrap().len() as usize];
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    fs::write(page, same_size).unwrap();
+    assert_eq!(l.scan().changed, 1);
+}
+
+#[test]
+fn a_renamed_book_keeps_its_id_and_what_was_made_from_it() {
+    both(|l| {
+        l.write("a", &pages(3, 200));
+        l.write("b", &pages(3, 201));
+        l.scan();
+        let (id, stamp) = (l.id("a"), l.stamp("a"));
+        l.db.store_page_sizes(id, stamp, &[PageSize::Broken; 3]).unwrap();
+        l.rename("a", "x/c");
+        assert_eq!(l.scan(), Summary { moved: 1, unchanged: 1, ..Default::default() });
+        assert_eq!((l.row("a"), l.id("x/c")), (None, id));
+        assert!(l.db.page_sizes(id, l.stamp("x/c")).unwrap().is_some());
+        let sql = "SELECT folder || '|' || name || '|' || search_text FROM books WHERE id = ?1";
+        let text: String = l.db.with(|c| Ok(c.query_row(sql, [id], |r| r.get(0))?)).unwrap();
+        let name = l.path("c").file_name().unwrap().to_string_lossy().into_owned();
+        assert_eq!(text, format!("x|{name}|x/{name}"));
+    });
+}
+
+#[test]
+fn a_book_that_went_missing_can_come_back_under_another_name() {
+    both(|l| {
+        l.write("a", &pages(3, 200));
+        l.write("other", &pages(1, 99));
+        l.scan();
+        let id = l.id("a");
+        l.remove("a");
+        assert_eq!(l.scan(), Summary { missing: 1, unchanged: 1, ..Default::default() });
+        assert_eq!(l.row("a"), Some((id, 3, true)));
+        assert_eq!(l.scan(), Summary { unchanged: 1, ..Default::default() });
+        l.write("b", &pages(3, 200));
+        assert_eq!(l.scan().moved, 1);
+        assert_eq!(l.row("b"), Some((id, 3, false)));
+    });
+}
+
+#[test]
+fn a_deleted_book_that_is_restored_keeps_its_id() {
+    let l = Lib::new(Kind::Zip);
+    l.write("a", &pages(3, 200));
+    l.write("b", &pages(3, 201));
+    l.scan();
+    let id = l.id("a");
+    let away = l.dir.path().join("away.zip");
+    fs::rename(l.path("a"), &away).unwrap();
+    assert_eq!(l.scan().missing, 1);
+    fs::rename(&away, l.path("a")).unwrap();
+    assert_eq!(l.scan(), Summary { returned: 1, unchanged: 2, ..Default::default() });
+    assert_eq!(l.row("a"), Some((id, 3, false)));
+}
+
+#[test]
+fn books_with_the_same_content_are_not_guessed() {
+    both(|l| {
+        l.write("a", &pages(3, 200));
+        l.write("b", &pages(3, 200));
+        l.scan();
+        let ids = [l.id("a"), l.id("b")];
+        l.rename("a", "c");
+        l.rename("b", "d");
+        assert_eq!(l.scan(), Summary { added: 2, missing: 2, ..Default::default() });
+        assert!(!ids.contains(&l.id("c")) && !ids.contains(&l.id("d")));
+    });
+    both(|l| {
+        l.write("a", &pages(3, 200));
+        l.scan();
+        l.rename("a", "b");
+        l.write("c", &pages(3, 200));
+        assert_eq!(l.scan(), Summary { added: 2, missing: 1, ..Default::default() });
+    });
+}
+
+#[test]
+fn renamed_and_edited_is_a_new_book() {
+    both(|l| {
+        l.write("a", &pages(3, 200));
+        l.scan();
+        let id = l.id("a");
+        l.remove("a");
+        l.write("b", &pages(4, 150));
+        assert_eq!(l.scan(), Summary { added: 1, missing: 1, ..Default::default() });
+        assert_ne!(l.id("b"), id);
+        assert_eq!(l.row("a"), Some((id, 3, true)));
+    });
+}
+
+#[test]
+fn an_unmounted_disk_marks_nothing_as_missing() {
+    both(|l| {
+        l.write("a", &pages(3, 200));
+        l.scan();
+        let away = l.dir.path().join("away");
+        fs::rename(l.root(), &away).unwrap();
+        let gone = Summary { unreadable: vec![l.root().display().to_string()], ..Default::default() };
+        assert_eq!(l.scan(), gone);
+        fs::create_dir(l.root()).unwrap();
+        assert_eq!(l.scan(), gone);
+        fs::remove_dir(l.root()).unwrap();
+        fs::rename(&away, l.root()).unwrap();
+        assert_eq!(l.scan(), Summary { unchanged: 1, ..Default::default() });
+    });
+}
+
+#[test]
+fn a_folder_that_cannot_be_read_marks_nothing_below_it() {
+    let l = Lib::new(Kind::Zip);
+    l.write("locked/a", &pages(3, 200));
+    l.write("b", &pages(3, 201));
+    l.scan();
+    let folder = l.root().join("locked");
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o000)).unwrap();
+    if fs::read_dir(&folder).is_err() {
+        assert_eq!(l.scan(), Summary { unchanged: 1, ..Default::default() });
+    }
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[test]
+fn books_that_cannot_be_read_are_kept_with_their_error() {
+    let l = Lib::new(Kind::Zip);
+    fs::write(l.path("broken"), b"PK\x03\x04 and then nonsense").unwrap();
+    l.write("no pages", &[("readme.txt".into(), b"hi".to_vec())]);
+    assert_eq!(l.scan().added, 2);
+    assert_eq!(l.dump().iter().map(|r| r.2).collect::<Vec<_>>(), [1, 2]);
+    assert_eq!(l.scan().unchanged, 2);
+}
+
+#[test]
+fn a_stopped_scan_can_be_finished_later() {
+    let l = Lib::new(Kind::Zip);
+    for i in 0..150 {
+        l.write(&format!("{i}"), &pages(1, 100 + (i % 100) as u8));
+    }
+    let cancel = Cancel::default();
+    let stop = cancel.clone();
+    let r = scan::scan(&l.db, &[l.root()], &OpenOptions::default(), &cancel, &mut |_, _| stop.cancel());
+    assert!(matches!(r, Err(Error::Cancelled)));
+    let stored = l.dump().len();
+    assert!((1..150).contains(&stored), "{stored}");
+    assert_eq!(l.scan(), Summary { added: 150 - stored, unchanged: stored, ..Default::default() });
+    assert_eq!(l.dump().len(), 150);
+}
+
+#[test]
+fn links_are_followed_once() {
+    let l = Lib::new(Kind::Zip);
+    l.write("sub/a", &pages(1, 200));
+    std::os::unix::fs::symlink(l.root(), l.root().join("sub/loop")).unwrap();
+    assert_eq!(l.scan().added, 1);
+}
+
+#[test]
+fn a_book_opened_by_path_joins_the_library_with_its_settings() {
+    let l = Lib::new(Kind::Zip);
+    l.write("a", &pages(1, 200));
+    let id = l.db.book_at(&l.path("a")).unwrap();
+    assert_eq!(l.db.book_at(&l.path("a")).unwrap(), id);
+    l.scan();
+    assert_eq!(l.id("a"), id);
+    assert_eq!(l.scan().unchanged, 1);
+    l.scan_roots(&[]);
+    assert_eq!(l.id("a"), id);
+    l.scan();
+    assert_eq!(l.scan(), Summary { unchanged: 1, ..Default::default() });
+}

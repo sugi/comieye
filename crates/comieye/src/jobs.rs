@@ -1,0 +1,156 @@
+//! Work in short-lived processes of its own, so that its memory is returned when it ends.
+
+use std::{
+    io::{BufRead, BufReader},
+    path::PathBuf,
+    process::{Command, Stdio},
+    sync::{Arc, Mutex, mpsc},
+    time::{Duration, Instant},
+};
+
+use notify::{EventKind, RecursiveMode, Watcher};
+use serde::{Deserialize, Serialize};
+
+/// One line that a job prints for each step.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Report {
+    Progress {
+        done: usize,
+        total: usize,
+    },
+    /// Whether anything in the library is different now.
+    Finished {
+        changes: bool,
+    },
+    Failed {
+        error: String,
+    },
+}
+
+impl Report {
+    pub fn print(&self) {
+        println!("{}", serde_json::to_string(self).expect("plain values"));
+    }
+}
+
+#[derive(Clone, Default, Serialize)]
+pub struct Status {
+    pub running: bool,
+    pub done: usize,
+    pub total: usize,
+    /// Grows with every change, so that the UI knows when to load the list again.
+    pub changes: u64,
+    pub error: Option<String>,
+    #[serde(skip)]
+    again: bool,
+}
+
+/// Runs `comieye COMMAND --child`. A request during a run causes one more run afterwards.
+pub struct Job {
+    command: &'static str,
+    status: Mutex<Status>,
+    /// Called after each run with whether there were changes.
+    finished: Box<dyn Fn(bool) + Send + Sync>,
+}
+
+impl Job {
+    pub fn new(command: &'static str, finished: impl Fn(bool) + Send + Sync + 'static) -> Arc<Self> {
+        Arc::new(Self { command, status: Mutex::default(), finished: Box::new(finished) })
+    }
+
+    pub fn status(&self) -> Status {
+        self.status.lock().unwrap().clone()
+    }
+
+    pub fn request(self: &Arc<Self>) {
+        let mut s = self.status.lock().unwrap();
+        if s.running {
+            s.again = true;
+            return;
+        }
+        s.running = true;
+        let job = self.clone();
+        std::thread::spawn(move || {
+            loop {
+                let changes = job.run().unwrap_or_else(|e| {
+                    job.status.lock().unwrap().error = Some(e);
+                    false
+                });
+                (job.finished)(changes);
+                let mut s = job.status.lock().unwrap();
+                s.running = s.again;
+                if !std::mem::take(&mut s.again) {
+                    return;
+                }
+            }
+        });
+    }
+
+    fn run(&self) -> Result<bool, String> {
+        let failed = |e: std::io::Error| format!("cannot run comieye {}: {e}", self.command);
+        // The child ends when this pipe closes, also when this process is killed.
+        let mut child = Command::new(std::env::current_exe().map_err(failed)?)
+            .args([self.command, "--child"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(failed)?;
+        let mut result = Err(format!("comieye {} ended early", self.command));
+        for line in BufReader::new(child.stdout.take().expect("piped")).lines().map_while(Result::ok) {
+            let mut s = self.status.lock().unwrap();
+            match serde_json::from_str(&line) {
+                Ok(Report::Progress { done, total }) => {
+                    (s.done, s.total) = (done, total);
+                    s.changes += 1;
+                }
+                Ok(Report::Finished { changes }) => {
+                    (s.done, s.total, s.error) = (0, 0, None);
+                    s.changes += changes as u64;
+                    result = Ok(changes);
+                }
+                Ok(Report::Failed { error }) => result = Err(error),
+                Err(_) => eprintln!("{line}"),
+            }
+        }
+        let _ = child.wait();
+        result
+    }
+}
+
+/// Ends this process when standard input closes, which the system does even if the parent is killed.
+pub fn end_with_parent() {
+    std::thread::spawn(|| {
+        let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
+        std::process::exit(0);
+    });
+}
+
+const QUIET: Duration = Duration::from_secs(1);
+const LONGEST: Duration = Duration::from_secs(30);
+
+/// Asks for a scan after files in the library change. Waits for a quiet moment, because copying causes many events.
+pub fn watch(roots: Vec<PathBuf>, scan: Arc<Job>) {
+    std::thread::spawn(move || {
+        let (tx, rx) = mpsc::channel();
+        let changed = move |e: notify::Result<notify::Event>| {
+            if !matches!(e, Ok(notify::Event { kind: EventKind::Access(_), .. })) {
+                let _ = tx.send(());
+            }
+        };
+        let mut watcher = match notify::recommended_watcher(changed) {
+            Ok(w) => w,
+            Err(e) => return eprintln!("changes in the library are not noticed until the next scan: {e}"),
+        };
+        for r in &roots {
+            if let Err(e) = watcher.watch(r, RecursiveMode::Recursive) {
+                eprintln!("changes in {} are not noticed until the next scan: {e}", r.display());
+            }
+        }
+        while rx.recv().is_ok() {
+            let first = Instant::now();
+            while first.elapsed() < LONGEST && rx.recv_timeout(QUIET).is_ok() {}
+            scan.request();
+        }
+    });
+}

@@ -216,7 +216,7 @@ impl PageSource for Slow {
 fn a_book_that_is_still_unpacking() {
     let names = (0..6).map(|i| format!("{i}.jpg")).collect();
     let source = Arc::new(Slow { names, unpacked: AtomicUsize::new(3) });
-    let book = Book::new(source.clone(), None);
+    let book = Book::new(source.clone(), None, |_| {});
     let now = Cancel::default();
     let sizes = book.wait_for_sizes(3, &now).unwrap();
     assert_eq!(sizes.len(), 3);

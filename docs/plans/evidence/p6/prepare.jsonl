@@ -1,0 +1,5 @@
+{"case":"prepare","label":"","book":"testbooks/out/bench/standard.zip","spread":false,"view":"3840x2160","host":"headless","total_ms":1493.8,"cpu_s":16,"mem_mb":528.6,"load":2.8,"at":"2026-12-24T04:28:18.620Z"}
+{"case":"prepare","label":"","book":"testbooks/out/bench/standard.zip","spread":false,"view":"3840x2160","host":"headless","total_ms":1472.3,"cpu_s":16,"mem_mb":497.7,"load":2.8,"at":"2026-12-24T04:28:21.544Z"}
+{"case":"prepare","label":"","book":"testbooks/out/bench/standard.zip","spread":false,"view":"3840x2160","host":"headless","total_ms":1586.4,"cpu_s":16.1,"mem_mb":525.8,"load":2.8,"at":"2026-12-24T04:28:24.573Z"}
+{"case":"prepare","label":"","book":"testbooks/out/bench/standard.zip","spread":false,"view":"3840x2160","host":"headless","total_ms":1457.9,"cpu_s":15.8,"mem_mb":501.4,"load":2.8,"at":"2026-12-24T04:28:27.472Z"}
+{"case":"prepare","label":"","book":"testbooks/out/bench/standard.zip","spread":false,"view":"3840x2160","host":"headless","total_ms":1498.3,"cpu_s":16.2,"mem_mb":492.4,"load":2.8,"at":"2026-12-24T04:28:30.429Z"}

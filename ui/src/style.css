@@ -22,3 +22,6 @@ button[aria-pressed="true"] { background: var(--accent); border-color: var(--acc
 .bar .title { flex: 1; min-width: 8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .bar input[type="range"] { flex: 1 }
 .bar output { min-width: 6em; text-align: right; font-variant-numeric: tabular-nums }
+.panel { position: absolute; top: 52px; right: 12px; max-width: calc(100% - 24px); max-height: calc(100% - 120px);
+  box-sizing: border-box; overflow: auto; padding: 12px; background: var(--bar); border: 1px solid var(--line); border-radius: 6px }
+.panel[hidden] { display: none }

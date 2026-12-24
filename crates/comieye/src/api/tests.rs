@@ -13,6 +13,8 @@ use comieye_core::{
     book::{Book, PageData, PageSize, PageSource},
     error::Cancel,
     image::Pixels,
+    places::Places,
+    settings::Settings,
 };
 
 use crate::{books::Books, server};
@@ -56,12 +58,18 @@ const TOKEN: &str = "secret";
 fn serve(pages: usize, unpacked: usize) -> (SocketAddr, Arc<Recorder>) {
     let names = (0..pages).map(|p| format!("{p}.jpg")).collect();
     let source = Arc::new(Recorder { names, unpacked: AtomicUsize::new(unpacked), read: Mutex::default() });
-    let books = Books::with_open(Book::new(Arc::new(Source(source.clone())), None));
-    let state = Arc::new(server::AppState { token: TOKEN.into(), books });
+    let books = Books::with_open(Book::new(Arc::new(Source(source.clone())), None, |_| {}));
+    let dir = tempfile::tempdir().unwrap();
+    let state =
+        server::AppState::new(Places::inside(dir.path().into()), Settings::default(), TOKEN.into(), books);
+    let state = Arc::new(state.unwrap());
+    let row = "INSERT INTO books (id, path, name, sort_key, size, mtime, added_at) VALUES (1, 'test', 'test', '', 0, 0, 0)";
+    state.db.write(|c| Ok(c.execute(row, [])?)).unwrap();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
     let address = listener.local_addr().unwrap();
     std::thread::spawn(move || {
+        let _dir = dir;
         tokio::runtime::Runtime::new().unwrap().block_on(async {
             axum::serve(tokio::net::TcpListener::from_std(listener).unwrap(), server::router(state)).await
         })

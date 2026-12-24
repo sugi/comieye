@@ -4,6 +4,7 @@ import { el } from "../dom.ts";
 import { Decoder } from "./decoder.ts";
 import { Pace } from "./hold.ts";
 import { Loader } from "./loader.ts";
+import { parts, type ReaderPart } from "./parts.ts";
 import { advance, clamp, place, start, type Offset, type Size } from "./scroll.ts";
 import { Toolbar } from "./toolbar.ts";
 
@@ -21,7 +22,7 @@ const FITS: Fit[] = ["both", "width", "height", "original"];
 const NONE: Size = { w: 0, h: 0 };
 
 export class Reader {
-  settings: ViewSettings = { fit: "both", upscale: false, spread: false, shift: false, rtl: true, pagesPerSecond: 50 };
+  settings: ViewSettings;
   book: Opened;
   /** First page of the unit that is on screen, or will be once it is ready. */
   page = 0;
@@ -53,10 +54,15 @@ export class Reader {
   #wheel = 0;
   #hold: { key: string; timer: number; frame: number } | null = null;
   #waiting = new Set<() => void>();
+  #parts: ReaderPart[] = [];
 
   constructor(root: HTMLElement, book: Opened) {
     this.#root = root;
     this.book = book;
+    this.page = Math.min(book.start, book.pages - 1);
+    const { view, reading } = book.settings;
+    this.settings = { fit: view.fit, upscale: view.allow_upscale, spread: view.spread, shift: view.shift,
+      rtl: view.direction === "rtl", pagesPerSecond: reading.pages_per_second };
     this.#loader = new Loader({
       open: (unit, forward, signal) => stream(this.#streamPath(unit, forward), signal),
       decode: (image) => this.#decoder.decode(image),
@@ -74,10 +80,13 @@ export class Reader {
     addEventListener("keyup", (e) => { if (e.code === this.#hold?.key) this.#release(); }, { signal });
     addEventListener("blur", () => this.#release(), { signal });
     root.addEventListener("wheel", (e) => this.#onWheel(e), { signal, passive: false });
+    this.#parts = parts.map((make) => make(this));
+    for (const p of this.#parts) if (p.panel) this.#toolbar.addPanel(p.panel);
     this.#watchSize();
   }
 
   close() {
+    for (const p of this.#parts) p.close?.();
     this.#release();
     this.#ended.abort();
     this.#listing.abort();
@@ -91,6 +100,12 @@ export class Reader {
     Object.assign(this.settings, settings);
     this.#toolbar.update();
     this.#prepareAgain("spread" in settings || "shift" in settings);
+    for (const p of this.#parts) p.changed?.(settings);
+  }
+
+  /** Prepares the pages again after something changed that the server applies, such as brightness. */
+  refresh() {
+    this.#prepareAgain(false);
   }
 
   nextFit() {
@@ -211,6 +226,7 @@ export class Reader {
     this.#stage.dataset.pages = header.pages.map((p) => p.page).join(" ");
     this.#draw();
     this.#toolbar.update();
+    for (const p of this.#parts) p.shown?.(header.pages.map((q) => q.page));
     this.#loader.move(this.#target, this.#forward, this.#units.length);
     if (!bench) return;
     bench.onShown(this.#shown, header.pages, this.#canvas);
@@ -269,7 +285,9 @@ export class Reader {
       case "s": once(() => this.change({ spread: !spread })); break;
       case "x": once(() => this.change({ shift: !shift })); break;
       case "d": once(() => this.change({ rtl: !rtl })); break;
-      default: return;
+      case "Escape": once(() => { location.hash = "#/"; }); break;
+      default:
+        if (e.repeat || !this.#toolbar.openPanel(e.key)) return;
     }
     e.preventDefault();
   }
@@ -334,9 +352,9 @@ export function readerScreen(root: HTMLElement, id: number): () => void {
   send<Opened>("POST", `/books/${id}/open`).then((book) => {
     if (left) return;
     document.title = book.title;
+    // `bench/run --spread` asks for spreads in the address.
+    if (new URLSearchParams(location.search).has("spread")) book.settings.view.spread = true;
     reader = new Reader(root, book);
-    const spread = new URLSearchParams(location.search).get("spread");
-    if (spread) reader.settings.spread = true;
   }).catch((e: Error) => { if (!left) root.append(el("p", { className: "notice" }, e.message)); });
   return () => {
     left = true;

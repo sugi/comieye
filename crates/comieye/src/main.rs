@@ -2,8 +2,11 @@ mod api;
 mod app;
 mod books;
 mod caller;
+mod correction;
 mod error;
+mod jobs;
 mod page;
+mod scan;
 mod server;
 
 use std::path::PathBuf;
@@ -24,11 +27,14 @@ enum Command {
     App { book: Option<PathBuf> },
     /// Write one page as it would be shown, as a JPEG on standard output.
     Page(page::Args),
+    /// Look for new, changed and missing books in the library folders.
+    Scan(scan::Args),
 }
 
 fn main() -> Result<()> {
     match Args::parse().command {
         Command::App { book } => app::run(book),
         Command::Page(args) => page::run(args),
+        Command::Scan(args) => scan::run(args),
     }
 }

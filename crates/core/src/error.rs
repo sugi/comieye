@@ -20,6 +20,10 @@ pub enum Error {
     Broken(String),
     #[error("{0} is not supported")]
     Unsupported(String),
+    #[error("{0}")]
+    Settings(String),
+    #[error("database: {0}")]
+    Database(#[from] rusqlite::Error),
     #[error("cancelled")]
     Cancelled,
     #[error(transparent)]
