@@ -8,6 +8,7 @@ mod correction;
 mod error;
 mod jobs;
 mod page;
+mod portal;
 mod scan;
 mod serve;
 mod server;

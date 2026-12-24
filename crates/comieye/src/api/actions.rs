@@ -14,6 +14,7 @@ use crate::{
     caller::Caller,
     commands,
     error::{ApiError, ApiResult, blocking},
+    portal,
     server::Shared,
 };
 
@@ -22,6 +23,7 @@ pub fn router() -> Router<Shared> {
         .route("/actions", get(actions))
         .route("/books/{id}/trash", get(contents).post(discard))
         .route("/books/{id}/commands/{number}", post(run))
+        .route("/books/{id}/open-with", post(open_with))
 }
 
 fn commands_for(caller: Caller, s: &Shared) -> Vec<Command> {
@@ -46,13 +48,14 @@ fn check_discard(caller: Caller, s: &Shared) -> ApiResult<()> {
 #[derive(Serialize)]
 struct Actions {
     trash: bool,
+    open_with: bool,
     /// Names in the order of the settings file. A command is started by its place in this list.
     commands: Vec<String>,
 }
 
 async fn actions(State(s): State<Shared>, Extension(caller): Extension<Caller>) -> Json<Actions> {
     let commands = commands_for(caller, &s).into_iter().map(|c| c.name).collect();
-    Json(Actions { trash: may_discard(caller, &s), commands })
+    Json(Actions { trash: may_discard(caller, &s), open_with: caller == Caller::Desktop, commands })
 }
 
 async fn contents(
@@ -77,6 +80,26 @@ async fn discard(
         Ok(StatusCode::NO_CONTENT)
     })
     .await
+}
+
+/// Ends when the user has chosen a program or closed the window.
+async fn open_with(
+    State(s): State<Shared>,
+    Extension(caller): Extension<Caller>,
+    Path(id): Path<i64>,
+) -> ApiResult<StatusCode> {
+    if caller != Caller::Desktop {
+        return Err(ApiError(
+            StatusCode::FORBIDDEN,
+            "Only the desktop window can open other programs.".into(),
+        ));
+    }
+    let book = blocking(move || row(&s.db, id)).await?;
+    portal::open_with(&book.path).await.map_err(|e| {
+        eprintln!("open with: {e:#}");
+        ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string())
+    })?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn run(
@@ -164,7 +187,10 @@ mod tests {
     #[test]
     fn the_desktop_can_do_everything() {
         let p = Program::new(Caller::Desktop, false);
-        assert_eq!(p.ask("GET", "/actions"), (200, r#"{"trash":true,"commands":["Touch","Wrong"]}"#.into()));
+        assert_eq!(
+            p.ask("GET", "/actions"),
+            (200, r#"{"trash":true,"open_with":true,"commands":["Touch","Wrong"]}"#.into())
+        );
         assert_eq!(p.ask("POST", "/books/1/commands/0").0, 204);
         let start = std::time::Instant::now();
         while !p.path("book.zip.touched").exists() {
@@ -189,11 +215,12 @@ mod tests {
     fn a_browser_never_runs_commands_and_needs_permission_for_the_trash() {
         for allowed in [false, true] {
             let p = Program::new(Caller::Web, allowed);
-            let actions = format!(r#"{{"trash":{allowed},"commands":[]}}"#);
+            let actions = format!(r#"{{"trash":{allowed},"open_with":false,"commands":[]}}"#);
             assert_eq!(p.ask("GET", "/actions"), (200, actions));
             for number in 0..3 {
                 assert_eq!(p.ask("POST", &format!("/books/1/commands/{number}")).0, 403);
             }
+            assert_eq!(p.ask("POST", "/books/1/open-with").0, 403);
             assert_eq!(p.ask("GET", "/books/1/trash").0, if allowed { 200 } else { 403 });
             assert_eq!(p.ask("POST", "/books/1/trash").0, if allowed { 204 } else { 403 });
             assert_eq!(p.path("book.zip").exists(), !allowed);
