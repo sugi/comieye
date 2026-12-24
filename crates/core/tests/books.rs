@@ -27,7 +27,7 @@ fn set() -> PathBuf {
 }
 
 fn open(name: &str) -> Result<Book> {
-    Book::open(&set().join(name), &OpenOptions::default())
+    Book::open(&set().join(name), &OpenOptions { temp: set().join("unpacked") })
 }
 
 fn page_number(px: &Pixels, x: u32, w: u32) -> Option<usize> {
@@ -69,6 +69,8 @@ fn every_page_of_every_kind_is_the_expected_one() {
         ("natural-order.zip", 12),
         ("wrong-extension.zip", 3),
         ("folder book", 5),
+        ("packed-solid-rar4.rar", 5),
+        ("packed-solid-rar5.rar", 5),
     ] {
         let book = open(name).unwrap();
         assert_eq!(book.len(), count, "{name}");

@@ -8,6 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use comieye_core::book;
 use notify::{EventKind, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
 
@@ -122,6 +123,7 @@ impl Job {
 pub fn end_with_parent() {
     std::thread::spawn(|| {
         let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
+        book::remove_own();
         std::process::exit(0);
     });
 }

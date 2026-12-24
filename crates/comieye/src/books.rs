@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use axum::http::StatusCode;
 use comieye_core::{
-    book::{Book, OpenOptions, PageSize, open_source},
+    book::{Book, OpenOptions, PageSize, open_source, remove_leftovers},
     db::{BookRow, Db, Stamp},
     scan,
 };
@@ -31,6 +31,9 @@ pub fn row(db: &Db, id: i64) -> ApiResult<BookRow> {
 
 impl Books {
     pub fn new(options: OpenOptions) -> Self {
+        // In the background, because a large book takes a moment to delete.
+        let temp = options.temp.clone();
+        std::thread::spawn(move || remove_leftovers(&temp));
         Self { options, open: Mutex::default() }
     }
 

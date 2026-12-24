@@ -1,10 +1,13 @@
 //! A book is an ordered list of pages, whatever its container.
 
+mod archive;
 mod folder;
 mod names;
 mod pdf;
 mod rar;
 mod sevenz;
+mod shared_file;
+mod temp;
 mod zip;
 
 use std::{
@@ -16,6 +19,7 @@ use std::{
 };
 
 pub use names::{is_page_name, natural_cmp};
+pub use temp::{remove_leftovers, remove_own};
 
 use crate::{
     Error, Result,

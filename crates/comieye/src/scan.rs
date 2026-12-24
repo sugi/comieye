@@ -99,6 +99,12 @@ fn estimate(folders: Vec<PathBuf>) -> Result<()> {
             minutes(e.for_books(books, e.thumbnails, 4))
         );
     }
+    if e.archives > 0 {
+        println!(
+            "{} RAR and 7z books: {} are solid, so they are unpacked at each opening. {} cannot be read",
+            e.archives, e.solid, e.unreadable_archives
+        );
+    }
     println!("This assumes 4 books at a time with no loss, so a hard disk will take longer.");
     for (path, why) in &e.failed {
         println!("failed: {}: {why}", path.display());
