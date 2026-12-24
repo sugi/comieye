@@ -126,8 +126,8 @@ test("one finger scrolls a page larger than the screen, and turns only at its si
   await r.expectPages(2);
 });
 
-/** Holds a key until 40 pages were shown. Returns the size and quality that pages were asked for with. */
-async function hold(page: Page) {
+/** Holds a key until enough pages were shown. Returns the size and quality that pages were asked for with. */
+async function hold(page: Page, pages = 40) {
   const asked = new Set<string>();
   page.on("request", (q) => {
     const url = new URL(q.url()), get = (name: string) => url.searchParams.get(name);
@@ -136,7 +136,7 @@ async function hold(page: Page) {
   const before = await page.evaluate(() => (globalThis as any).comieyeBench.shown.length as number);
   const shown = () => page.evaluate((n) => (globalThis as any).comieyeBench.shown.slice(n).map((s: number[]) => s[0]) as number[], before - 1);
   await page.keyboard.down("Space");
-  await expect.poll(async () => (await shown()).length).toBeGreaterThan(40);
+  await expect.poll(async () => (await shown()).length).toBeGreaterThan(pages);
   await page.keyboard.up("Space");
   const order = await shown();
   expect(order).toEqual(order.map((_, i) => i));
@@ -176,7 +176,8 @@ test("on this computer nothing is made smaller", async ({ web, page }) => {
   await r.expectPages(199);
   await page.keyboard.press("Home");
   await r.expectPages(0);
-  for (const asked of await hold(page)) expect(asked).toBe("null/null");
+  // In full size, about 3 pages arrive in a second.
+  for (const asked of await hold(page, 15)) expect(asked).toBe("null/null");
 });
 
 test("a very slow network shows a small image first and then a sharp one", async ({ web, page }) => {
