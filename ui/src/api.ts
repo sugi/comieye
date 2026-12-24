@@ -1,3 +1,5 @@
+import type { Keys } from "./reader/keys.ts";
+
 export type Fit = "width" | "height" | "both" | "original";
 
 export interface Placed { page: number; x: number; y: number; w: number; h: number; error?: string }
@@ -16,7 +18,7 @@ export interface BookSettings {
 /** `own` holds the values set for this book only, by name, such as `view.fit`. */
 export interface Applied { settings: BookSettings; own: Record<string, unknown> }
 export interface Session { id: number; started_at: number }
-export interface Opened extends Applied { id: number; title: string; pages: number; start: number; session: Session }
+export interface Opened extends Applied { id: number; title: string; pages: number; start: number; session: Session; keys: Keys }
 
 export interface Totals { active_ms: number; pages_read: number; books_finished: number }
 export interface BookHistory {

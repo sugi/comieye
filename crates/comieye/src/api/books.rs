@@ -3,7 +3,7 @@ use axum::{
     extract::{Path, State},
     routing::post,
 };
-use comieye_core::settings::OpenAt;
+use comieye_core::settings::{Keys, OpenAt};
 use serde::Serialize;
 
 use super::{
@@ -28,6 +28,7 @@ struct Opened {
     /// Page to show first.
     start: usize,
     session: NewSession,
+    keys: Keys,
     #[serde(flatten)]
     settings: Applied,
 }
@@ -41,7 +42,8 @@ async fn open(State(s): State<Shared>, Path(id): Path<i64>) -> ApiResult<Json<Op
             OpenAt::Resume => s.db.resume_page(id, pages)?,
             OpenAt::Start => 0,
         };
-        Ok(Json(Opened { id, title, pages, start, session: NewSession::new(), settings }))
+        let keys = s.settings().keys.clone();
+        Ok(Json(Opened { id, title, pages, start, session: NewSession::new(), keys, settings }))
     })
     .await
 }

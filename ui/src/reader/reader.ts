@@ -3,6 +3,7 @@ import { bench } from "../bench.ts";
 import { el } from "../dom.ts";
 import { Decoder } from "./decoder.ts";
 import { Pace } from "./hold.ts";
+import { finder } from "./keys.ts";
 import { FrameReader } from "./frames.ts";
 import { Loader, type Ready } from "./loader.ts";
 import { isBrowserFullScreen, leaveFullScreen, toggleFullScreen } from "./full-screen.ts";
@@ -67,12 +68,14 @@ export class Reader {
   #offset: Offset = { x: 0, y: 0 };
   #wheel = 0;
   #hold: { key: string; timer: number; frame: number } | null = null;
+  #actionOf: ReturnType<typeof finder>;
   #waiting = new Set<() => void>();
   #parts: ReaderPart[] = [];
 
   constructor(root: HTMLElement, book: Opened) {
     this.element = root;
     this.book = book;
+    this.#actionOf = finder(book.keys);
     this.page = Math.min(book.start, book.pages - 1);
     const { view, reading } = book.settings;
     this.settings = { fit: view.fit, upscale: view.allow_upscale, spread: view.spread, shift: view.shift,
@@ -135,7 +138,7 @@ export class Reader {
     for (const p of this.#parts) p.changed?.(settings);
   }
 
-  /** Prepares the pages again after something changed that the server applies, such as brightness. */
+  /** Prepares the pages again after something changed that the server applies, such as image adjustments. */
   refresh() {
     this.#keepPlace();
     this.#prepareAgain(false);
@@ -385,8 +388,9 @@ export class Reader {
   }
 
   #keyDown(e: KeyboardEvent) {
-    if (e.ctrlKey || e.altKey || e.metaKey) return;
     if (e.target instanceof HTMLElement && e.target.closest("input:not([type=range]), select, textarea")) return;
+    const action = this.#actionOf(e);
+    if (!action) return;
     const { rtl, upscale, spread, shift } = this.settings;
     const line = Math.round(this.#view.h / 10);
     const press = (forward: boolean, once: () => void) => {
@@ -395,30 +399,28 @@ export class Reader {
       this.#startHold(e.code, forward);
     };
     const once = (f: () => void) => { if (!e.repeat) f(); };
-    // Caps Lock changes letters.
-    const letter = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    switch (letter) {
-      case " ": press(!e.shiftKey, () => this.step(!e.shiftKey)); break;
-      case "ArrowLeft": press(rtl, () => this.turn(rtl)); break;
-      case "ArrowRight": press(!rtl, () => this.turn(!rtl)); break;
-      case "PageDown": press(true, () => this.turn(true)); break;
-      case "PageUp": press(false, () => this.turn(false)); break;
-      case "ArrowDown": this.#scroll({ ...this.#offset, y: this.#offset.y + line }); break;
-      case "ArrowUp": this.#scroll({ ...this.#offset, y: this.#offset.y - line }); break;
-      case "Home": once(() => this.goTo(0)); break;
-      case "End": once(() => this.goTo(this.book.pages - 1)); break;
-      case "f": once(() => this.nextFit()); break;
-      case "u": once(() => this.change({ upscale: !upscale })); break;
-      case "s": once(() => this.change({ spread: !spread })); break;
-      case "x": once(() => this.change({ shift: !shift })); break;
-      case "d": once(() => this.change({ rtl: !rtl })); break;
-      case "F11":
+    switch (action) {
+      case "forward": press(true, () => this.step(true)); break;
+      case "back": press(false, () => this.step(false)); break;
+      case "left": press(rtl, () => this.turn(rtl)); break;
+      case "right": press(!rtl, () => this.turn(!rtl)); break;
+      case "next_page": press(true, () => this.turn(true)); break;
+      case "previous_page": press(false, () => this.turn(false)); break;
+      case "scroll_down": this.#scroll({ ...this.#offset, y: this.#offset.y + line }); break;
+      case "scroll_up": this.#scroll({ ...this.#offset, y: this.#offset.y - line }); break;
+      case "first_page": once(() => this.goTo(0)); break;
+      case "last_page": once(() => this.goTo(this.book.pages - 1)); break;
+      case "fit": once(() => this.nextFit()); break;
+      case "enlarge": once(() => this.change({ upscale: !upscale })); break;
+      case "spread": once(() => this.change({ spread: !spread })); break;
+      case "shift_pairs": once(() => this.change({ shift: !shift })); break;
+      case "direction": once(() => this.change({ rtl: !rtl })); break;
+      case "image_adjustments": case "book_settings": once(() => this.#toolbar.openPanel(action)); break;
+      case "full_screen":
         if (!document.fullscreenEnabled || isBrowserFullScreen()) return;
         once(toggleFullScreen);
         break;
-      case "Escape": once(() => { if (document.fullscreenElement) leaveFullScreen(); else location.hash = "#/"; }); break;
-      default:
-        if (e.repeat || !this.#toolbar.openPanel(letter)) return;
+      case "library": once(() => { if (document.fullscreenElement) leaveFullScreen(); else location.hash = "#/"; }); break;
     }
     e.preventDefault();
   }
