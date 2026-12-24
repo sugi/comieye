@@ -11,8 +11,11 @@ Points for the owner: [review.md](review.md).
 | P3 and P4 program, Electron shell, reader with spreads, fit modes and input | merged |
 | M1 speed gate | inconclusive on 2026-12-24 at 13:30, because the screen was locked or asleep. Repeat with `bench/milestone m1` |
 | P6 database, scan, settings | merged |
-| P7 RAR and 7z, P8 PDF, P9 brightness, P10 library, P11 history | in progress in parallel, one worktree and branch each (`p7-archives`, `p8-pdf`, `p9-brightness`, `p10-list`, `p11-history`) |
+| P7 RAR and 7z | merged. Speed in `bench/run` not measured yet |
+| P11 history | finished on `p11-history`, to be merged |
+| P8 PDF, P9 brightness, P10 library | in progress in parallel, one worktree and branch each (`p8-pdf`, `p9-brightness`, `p10-list`) |
 | P5 delete the spike | waits for M1 |
 | P12, P13 | not started |
 
-Next action: merge P7 to P11 one at a time, with a speed check before each merge. Then P12. Try M1 again from time to time.
+Next action: merge P8 to P11 one at a time. Speed is measured when no agent works, for each merge commit against P6
+(1494 ms and 16.0 s of processor time for 200 pages), and a slower merge is fixed or taken back. Then P12. Try M1 again from time to time.

@@ -39,7 +39,7 @@ export class Reader {
 
   #units: number[][] = [];
   #complete = false;
-  /** Key presses that came while the list of units was loading. `null` when the list is there. */
+  /** Key presses that wait for the next part of the list of units. `null` when nothing waits for it. */
   #queued: (() => void)[] | null = [];
   #listing = new AbortController();
   /** The unit on screen, and the one that will be on screen once it is ready. */
@@ -113,10 +113,10 @@ export class Reader {
   }
 
   goTo(page: number) {
-    if (this.#queued) return void this.#queued.push(() => this.goTo(page));
     const unit = this.#unitOf(Math.min(Math.max(page, 0), this.book.pages - 1));
-    if (unit < 0) return;
-    this.#move(unit, true, false);
+    // A jump replaces what was waiting.
+    this.#queued = unit < 0 ? [() => this.goTo(page)] : null;
+    if (unit >= 0) this.#move(unit, true, false);
   }
 
   /** Shows the next part of a page that is larger than the window, and turns the page at its end. */
@@ -132,6 +132,7 @@ export class Reader {
     if (this.#queued) return void this.#queued.push(() => this.turn(forward, enterAtEnd));
     const next = this.#target + (forward ? 1 : -1);
     if (next >= 0 && next < this.#units.length) this.#move(next, forward, enterAtEnd);
+    else if (forward && !this.#complete) this.#queued = [() => this.turn(forward, enterAtEnd)];
   }
 
   #move(unit: number, forward: boolean, enterAtEnd: boolean) {

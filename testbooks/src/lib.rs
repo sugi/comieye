@@ -1,5 +1,8 @@
 //! Generated comic books for tests and benchmarks. The same input always gives the same bytes.
 
+pub mod rar;
+pub mod sevenz;
+
 use std::{
     fs,
     io::{Cursor, Write},
@@ -202,6 +205,11 @@ pub fn pixel_pattern(w: usize, h: usize) -> Vec<u8> {
 pub const SMALL: Art = Art::new(600, 880);
 pub const WIDE: Art = Art::new(1200, 880);
 
+/// Ten pages, the fifth of them wide.
+pub fn wide_pages() -> Vec<Entry> {
+    pages(10, |p| (format!("{:03}.jpg", p + 1), page(p, if p == 4 { WIDE } else { SMALL }, Format::Jpeg)))
+}
+
 /// One small book for every case the reader must handle.
 pub fn write_set(dir: &Path) -> Result<()> {
     fs::create_dir_all(dir)?;
@@ -212,10 +220,10 @@ pub fn write_set(dir: &Path) -> Result<()> {
     save("webp-lossless.zip", &numbered(6, SMALL.color(), Format::WebpLossless, "webp"), false)?;
     save("webp-lossy.zip", &numbered(6, SMALL, Format::WebpLossy, "webp"), false)?;
 
-    let wide = pages(10, |p| {
-        (format!("{:03}.jpg", p + 1), page(p, if p == 4 { WIDE } else { SMALL }, Format::Jpeg))
-    });
+    let wide = wide_pages();
     save("wide-page.zip", &wide, false)?;
+    rar::write_set(dir, &wide)?;
+    sevenz::write_set(dir, &wide)?;
 
     let mut natural = pages(12, |p| (format!("ch1/{}.jpg", p + 1), page(p, SMALL, Format::Jpeg)));
     natural.sort();
@@ -242,7 +250,9 @@ pub fn write_set(dir: &Path) -> Result<()> {
     std::mem::swap(&mut a[10].1, &mut b[0].1);
     save("swapped-pages.zip", &swapped, false)?;
 
-    save("long.zip", &numbered(200, Art::new(320, 480), Format::Jpeg, "jpg"), false)?;
+    let long = numbered(200, Art::new(320, 480), Format::Jpeg, "jpg");
+    save("long.zip", &long, false)?;
+    fs::write(dir.join("long-solid.7z"), sevenz::sevenz(&long, sevenz::SOLID))?;
 
     fs::write(dir.join("not-a-zip.zip"), b"this is not an archive")?;
 
@@ -255,12 +265,9 @@ pub fn write_set(dir: &Path) -> Result<()> {
 }
 
 /// One page in 25 is in colour, as in the first speed tests.
-pub fn write_bench(path: &Path, count: usize, w: usize, h: usize, f: Format, ext: &str) -> Result<()> {
+pub fn bench_pages(count: usize, w: usize, h: usize, f: Format, ext: &str) -> Vec<Entry> {
     let art = Art::new(w, h);
-    let entries =
-        pages(count, |p| (format!("{p:04}.{ext}"), page(p, if p % 25 == 0 { art.color() } else { art }, f)));
-    fs::write(path, zip(&entries, false))?;
-    Ok(())
+    pages(count, |p| (format!("{p:04}.{ext}"), page(p, if p % 25 == 0 { art.color() } else { art }, f)))
 }
 
 #[cfg(test)]

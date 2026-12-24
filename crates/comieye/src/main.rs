@@ -32,9 +32,11 @@ enum Command {
 }
 
 fn main() -> Result<()> {
-    match Args::parse().command {
+    let result = match Args::parse().command {
         Command::App { book } => app::run(book),
         Command::Page(args) => page::run(args),
         Command::Scan(args) => scan::run(args),
-    }
+    };
+    comieye_core::book::remove_own();
+    result
 }

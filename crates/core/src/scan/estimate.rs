@@ -6,7 +6,7 @@ use std::{
 use super::{analyze, walk};
 use crate::{
     Result,
-    book::{Book, OpenOptions, PageSize},
+    book::{self, Book, Kind, OpenOptions, PageSize},
     error::Cancel,
     image::{Fit, View, encode, layout, resize},
 };
@@ -22,6 +22,11 @@ pub struct Estimate {
     /// Making their thumbnails, one after another.
     pub thumbnails: Duration,
     pub failed: Vec<(PathBuf, String)>,
+    /// All RAR and 7z books, not only the measured ones.
+    pub archives: usize,
+    /// Those of them that must be unpacked from the start.
+    pub solid: usize,
+    pub unreadable_archives: usize,
 }
 
 impl Estimate {
@@ -50,6 +55,9 @@ pub fn estimate(
         list: Duration::ZERO,
         thumbnails: Duration::ZERO,
         failed: vec![],
+        archives: 0,
+        solid: 0,
+        unreadable_archives: 0,
     };
     for i in 0..e.measured {
         let f = &found[i * found.len() / e.measured];
@@ -60,6 +68,16 @@ pub fn estimate(
         let error = a.error.or_else(|| first_page(&f.path, options, cancel).err().map(|e| e.to_string()));
         e.thumbnails += start.elapsed();
         e.failed.extend(error.map(|m| (f.path.clone(), m)));
+    }
+    for f in &found {
+        cancel.check()?;
+        if matches!(book::kind(&f.path), Ok(Kind::Rar | Kind::SevenZ)) {
+            e.archives += 1;
+            match book::open_source(&f.path, options) {
+                Ok(s) => e.solid += s.is_sequential() as usize,
+                Err(_) => e.unreadable_archives += 1,
+            }
+        }
     }
     Ok(e)
 }

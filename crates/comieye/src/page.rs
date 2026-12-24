@@ -2,10 +2,13 @@ use std::{io::Write, path::PathBuf};
 
 use anyhow::{Context, Result};
 use comieye_core::{
-    book::{Book, OpenOptions},
+    book::Book,
     error::Cancel,
     image::{Fit, Levels, Manual, RenderSpec, View, render_unit},
+    places::Places,
 };
+
+use crate::scan;
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -31,7 +34,7 @@ fn size(s: &str) -> Result<(u32, u32), String> {
 pub fn run(args: Args) -> Result<()> {
     let Args { page, size: (w, h), fit, upscale, .. } = args;
     let index = page.checked_sub(1).context("pages start at 1")?;
-    let book = Book::open(&args.book, &OpenOptions::default())?;
+    let book = Book::open(&args.book, &scan::options(&Places::from_env()))?;
     anyhow::ensure!(index < book.len(), "the book has {} pages", book.len());
     let sizes = book.wait_for_sizes(page, &Cancel::default())?;
     let spec = RenderSpec { view: View { w, h, fit, allow_upscale: upscale }, rtl: true, quality: 90 };

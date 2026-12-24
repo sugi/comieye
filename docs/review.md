@@ -17,7 +17,24 @@ Most important first. Each entry says what was decided, why, how to undo it and 
   0.6 minutes for the list and 5.7 minutes for the thumbnails. Real books are larger, so expect more.
 - **Also to do:** a scan with a cold file cache. As root, run `sync; echo 3 > /proc/sys/vm/drop_caches`, then time `./run.sh scan`.
 
-## 3. Choices the design left open
+## 3. Solid 7z books are slower than a held key while they unpack
+
+- **What:** pages of a solid 7z book arrive at about 21 per second, and a held key asks for 50. This lasts about 10 seconds
+  for 200 pages, at each opening. Turning pages one by one is not affected.
+- **Why:** 7z data of this kind can only be unpacked from the start, on one processor core.
+- **Possible change:** keep unpacked books between openings. That costs disk space.
+- **To do:** `./run.sh scan --print-estimate FOLDER` also counts how many of your RAR and 7z books are solid.
+- **Close to the limit:** compressed RAR5 books prepare 51 pages per second, because the UnRAR library can do one thing at a time.
+- Rough numbers from a busy machine: [evidence/p7](plans/evidence/p7/README.md).
+- **Unverified:** archives made by WinRAR or 7-Zip, and complete books in several volumes.
+
+## 4. The licence of UnRAR
+
+- **What:** RAR books are read with the UnRAR source code, as the design names it. Its licence lets you use and share it,
+  but not to build a RAR packer, so it is not a free-software licence.
+- **To decide:** only if you want to publish comieye. The crate `rars` (Apache-2.0) could replace it. It is not tested as a reader here.
+
+## 5. Choices the design left open
 
 | Choice | Why | How to undo |
 |---|---|---|
@@ -29,3 +46,6 @@ Most important first. Each entry says what was decided, why, how to undo it and 
 | Shift leaves the first two pages alone, then pairs 3-4, 5-6 | The design says the cover is always alone | `units()` in `crates/core/src/units.rs` |
 | The held key starts after 300 ms, and the 4.4 s limit is counted from then | Including the press, 200 pages took 4.25 s, which also passes | `HOLD_MS` in `ui/src/reader/reader.ts` |
 | The screens are in English | The design does not say | texts in `ui/src` |
+| At most 8 GiB are unpacked from one solid archive. Later pages show an error | Protects the disk from a damaged or hostile file | `MAX_UNPACKED_BYTES` in `crates/core/src/book/archive.rs` |
+| `ComicInfo.xml` deep inside a solid archive (after 32 MiB) is not read | Otherwise a scan would unpack whole books | `MAX_FOR_INFO` in the same file |
+| Later parts of a RAR set are not listed as books | The first part opens the whole book | `Subsequent` in `crates/core/src/book/rar.rs` |

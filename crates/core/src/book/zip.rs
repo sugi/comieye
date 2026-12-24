@@ -1,41 +1,8 @@
-use std::{
-    fs::File,
-    io::{self, Read, Seek, SeekFrom},
-    os::unix::fs::FileExt,
-    sync::Arc,
-};
+use std::io::Read;
 
 use ::zip::{ZipArchive, result::ZipError};
 
-use super::*;
-
-/// A file that many readers can use at once, each with its own position.
-#[derive(Clone)]
-struct SharedFile {
-    file: Arc<File>,
-    len: u64,
-    pos: u64,
-}
-
-impl Read for SharedFile {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let n = self.file.read_at(buf, self.pos)?;
-        self.pos += n as u64;
-        Ok(n)
-    }
-}
-
-impl Seek for SharedFile {
-    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
-        let pos = match to {
-            SeekFrom::Start(p) => Some(p),
-            SeekFrom::End(d) => self.len.checked_add_signed(d),
-            SeekFrom::Current(d) => self.pos.checked_add_signed(d),
-        };
-        self.pos = pos.ok_or(io::ErrorKind::InvalidInput)?;
-        Ok(self.pos)
-    }
-}
+use super::{shared_file::SharedFile, *};
 
 pub struct ZipBook {
     archive: ZipArchive<SharedFile>,
@@ -54,9 +21,7 @@ fn error(e: ZipError) -> Error {
 
 impl ZipBook {
     pub fn open(path: &Path) -> Result<Self> {
-        let file = File::open(path)?;
-        let len = file.metadata()?.len();
-        let archive = ZipArchive::new(SharedFile { file: Arc::new(file), len, pos: 0 }).map_err(error)?;
+        let archive = ZipArchive::new(SharedFile::open(path)?).map_err(error)?;
         let mut pages: Vec<(String, usize)> = (0..archive.len())
             .filter_map(|i| Some((archive.name_for_index(i)?.ok()?.into_owned(), i)))
             .filter(|(n, _)| is_page_name(n))
