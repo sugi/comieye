@@ -126,8 +126,13 @@ fn an_unpacked_book_is_deleted_when_it_is_closed() {
 
 #[test]
 fn closing_a_book_stops_unpacking_and_waiting_can_be_cancelled() {
+    let slow = sevenz::slow();
+    let whole = Instant::now();
+    assert!(read(&*Place::new().open("slow.7z", &slow).unwrap(), 9).is_ok());
+    let whole = whole.elapsed();
+
     let place = Place::new();
-    let book = place.open("slow.7z", &sevenz::slow()).unwrap();
+    let book = place.open("slow.7z", &slow).unwrap();
     assert!(read(&*book, 2).is_ok());
     let cancel = Cancel::default();
     std::thread::scope(|s| {
@@ -140,8 +145,10 @@ fn closing_a_book_stops_unpacking_and_waiting_can_be_cancelled() {
     let folder = place.unpacked().remove(0);
     let stored = fs::read_dir(&folder).unwrap().count();
     assert!(stored < 10, "nothing was left to unpack");
+    let closed = Instant::now();
     drop(book);
     wait_until("the folder is still there", || !folder.exists());
+    assert!(closed.elapsed() < whole / 2, "{:?} of {whole:?}", closed.elapsed());
 }
 
 #[test]

@@ -27,12 +27,12 @@ pub fn write_set(dir: &Path, pages: &[Entry]) -> io::Result<()> {
     fs::write(dir.join("solid.7z"), sevenz(pages, SOLID))
 }
 
-/// The pages of `wide-page.zip` in a solid book, with a file of 64 MB after the third page.
+/// The pages of `wide-page.zip` in a solid book, with a file of 24 MB after the third page.
 pub fn slow() -> Vec<u8> {
     let mut entries = wide_pages();
     let mut rnd = random(0);
     // Six bits of each byte are used, so that it has to be decoded byte by byte.
-    let filler = (0..64 << 20).map(|_| rnd() as u8 & 0x3f).collect();
+    let filler = (0..24 << 20).map(|_| rnd() as u8 & 0x3f).collect();
     entries.insert(3, ("filler.bin".into(), filler));
     sevenz(&entries, SOLID)
 }
