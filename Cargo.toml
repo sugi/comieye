@@ -16,6 +16,3 @@ opt-level = 3
 
 [profile.dev.package.testbooks]
 opt-level = 3
-
-[profile.dev.package.comieye-core]
-opt-level = 2

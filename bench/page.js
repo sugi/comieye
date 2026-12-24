@@ -1,5 +1,5 @@
 // Added to the page before its own scripts. The reader reports to `comieyeBench` when it exists:
-//   attach({ units, prepare })  once a book is open. `units` is the turn list. `prepare(n)` resolves when unit n
+//   attach({ units, reset, prepare })  once a book is open. `units` is the turn list. `prepare(n)` resolves when unit n
 //                               is decoded, then drops it and moves the look-ahead window to n + 1.
 //   onShown(unit, pages, canvas)  whenever a unit is handed to the screen. `pages` is [{ page, x, y, w, h }] in
 //                               canvas pixels.
@@ -24,16 +24,19 @@
   b.readCode = readCode;
 
   b.onShown = (unit, pages, canvas) => {
-    b.shown.push([unit, performance.now(), pages.length]);
+    b.shown.push([unit, performance.now(), pages.length, pages]);
     if (!b.check) return;
     for (const p of pages) {
+      if (p.error) continue;
       const got = readCode(canvas, p);
       if (got !== p.page) b.wrong.push({ want: p.page, got });
     }
   };
 
   b.prepareAll = async () => {
-    const r = await attached, t = performance.now();
+    const r = await attached;
+    r.reset?.();
+    const t = performance.now();
     for (let i = 0; i < r.units.length; i++) await r.prepare(i);
     return performance.now() - t;
   };

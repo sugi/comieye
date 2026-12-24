@@ -2,13 +2,28 @@
 
 use crate::book::PageSize;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Fit {
     Width,
     Height,
     #[default]
     Both,
     Original,
+}
+
+impl std::str::FromStr for Fit {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, String> {
+        Ok(match s {
+            "width" => Self::Width,
+            "height" => Self::Height,
+            "both" => Self::Both,
+            "original" => Self::Original,
+            _ => return Err("use width, height, both or original".into()),
+        })
+    }
 }
 
 /// The window in screen pixels and how pages fill it.

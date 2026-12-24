@@ -10,6 +10,7 @@ fast_image_resize = "6.2.0"
 imagesize = "0.15.0"
 jpeg-encoder = { version = "0.7.1", features = ["simd"] }
 png = "0.18.1"
+serde = { version = "1.0.230", features = ["derive"] }
 thiserror = "2.0.24"
 webp = { version = "0.3.1", default-features = false }
 zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
