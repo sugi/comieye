@@ -1,0 +1,5 @@
+{"case":"click","label":"m3","book":"testbooks/out/bench/standard.zip","spread":false,"view":"3841x2162","host":"electron","total_ms":209.8,"load":3,"at":"2026-12-24T09:00:38.955Z"}
+{"case":"click","label":"m3","book":"testbooks/out/bench/standard.zip","spread":false,"view":"3841x2162","host":"electron","total_ms":232.5,"load":3,"at":"2026-12-24T09:00:46.753Z"}
+{"case":"click","label":"m3","book":"testbooks/out/bench/standard.zip","spread":false,"view":"3841x2162","host":"electron","total_ms":185.2,"load":3,"at":"2026-12-24T09:00:54.511Z"}
+{"case":"click","label":"m3","book":"testbooks/out/bench/standard.zip","spread":false,"view":"3841x2162","host":"electron","total_ms":188.7,"load":3,"at":"2026-12-24T09:01:02.214Z"}
+{"case":"click","label":"m3","book":"testbooks/out/bench/standard.zip","spread":false,"view":"3841x2162","host":"electron","total_ms":206.4,"load":3,"at":"2026-12-24T09:01:09.920Z"}
