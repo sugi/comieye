@@ -1,5 +1,6 @@
 const { app, BrowserWindow, dialog, session } = require("electron");
 const { spawn } = require("node:child_process");
+const { readFileSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { createInterface } = require("node:readline");
 
@@ -27,6 +28,26 @@ const address = new Promise((ok) => lines.once("line", (l) => { origin = new URL
 /** Whether comieye has told its own reason. */
 const reported = Promise.race([address.then((a) => Boolean(a.error)), new Promise((ok) => lines.once("close", () => ok(false)))]);
 
+const sizeFile = join(app.getPath("userData"), "window.json");
+
+function lastSize() {
+  try {
+    const { width, height, maximized } = JSON.parse(readFileSync(sizeFile, "utf8"));
+    if (width >= 200 && height >= 200) return { width, height, maximized: maximized === true };
+  } catch {
+    // The first start, or a damaged file.
+  }
+  return { width: 1280, height: 800, maximized: false };
+}
+
+function storeSize(size) {
+  try {
+    writeFileSync(sizeFile, JSON.stringify(size));
+  } catch (e) {
+    console.error(`Cannot store the window size: ${e.message}`);
+  }
+}
+
 app.on("web-contents-created", (_, contents) => {
   contents.setWindowOpenHandler(() => ({ action: "deny" }));
   contents.on("will-navigate", (e) => {
@@ -39,11 +60,20 @@ app.whenReady().then(async () => {
   if (error) return fail(error);
   session.defaultSession.setPermissionRequestHandler((_, permission, done) => done(permission === "fullscreen"));
   await session.defaultSession.cookies.set({ url, name: "comieye", value: token, httpOnly: true, sameSite: "strict" });
-  const w = new BrowserWindow({ width: 1280, height: 800, fullscreen: app.commandLine.hasSwitch("fullscreen"), backgroundColor: "#000", autoHideMenuBar: true });
+  const fullscreen = app.commandLine.hasSwitch("fullscreen");
+  const { maximized, ...size } = lastSize();
+  const w = new BrowserWindow({ ...size, fullscreen, backgroundColor: "#000", autoHideMenuBar: true });
   w.removeMenu();
+  // A maximized window in full screen does not count as maximized, but it returns to that.
+  let isLarge = maximized;
+  w.on("maximize", () => { isLarge = true; });
+  w.on("unmaximize", () => { if (!w.isFullScreen()) isLarge = false; });
+  if (maximized && !fullscreen) w.maximize();
   // The reader stores its position when it is hidden. A page that is closed at once often loses that request.
   w.once("close", (e) => {
     e.preventDefault();
+    const { width, height } = w.getNormalBounds();
+    if (!fullscreen) storeSize({ width, height, maximized: isLarge });
     w.hide();
     setTimeout(() => w.destroy(), 500);
   });

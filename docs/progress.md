@@ -23,5 +23,6 @@ Points for the owner: [review.md](review.md).
 | Final review by two agents | done, all findings fixed or on the review list |
 | M3 acceptance | passed, except the rows that need the owner. See [evidence/m3](plans/evidence/m3/README.md) |
 | Window by default, full screen only while reading | merged. Asked for by the owner after M3 |
+| The window remembers its size | merged |
 
-Next action: the owner goes through the checklist at the top of [review.md](review.md). Start with `./trial.sh`.
+Next action: the owner names the new keys for the reader and goes on with the checklist at the top of [review.md](review.md).

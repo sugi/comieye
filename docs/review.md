@@ -6,10 +6,11 @@ Most important first. Each entry says what was decided, why, how to undo it and 
 
 Nobody but you can do these. Start with `./trial.sh`, which uses generated books only. The numbers lead to the details below.
 
-- [ ] Look around in `./trial.sh`: library, reader, `b` for brightness, `o` for settings of one book, "History".
+- [x] Look around in `./trial.sh`: mostly good on 2026-12-24. The owner wants other keys, still to be named
+- [ ] Try it with real books
 - [x] Portrait screen: passed on 2026-12-24 (1)
-- [ ] Even lines in the one-pixel pattern (1)
-- [ ] Estimate for the first import, before you import everything (2)
+- [x] Even lines in the one-pixel pattern: passed on 2026-12-24 (1)
+- [x] Estimate for the first import (2)
 - [ ] Two real books with different paper and ink look alike (5)
 - [ ] Trash and one command on the real desktop (7)
 - [ ] Phone: run `./trial.sh password`, then `./trial.sh serve --address 0.0.0.0:8424`. Log in, find a book, read it (9)
@@ -18,21 +19,22 @@ Nobody but you can do these. Start with `./trial.sh`, which uses generated books
 
 ## 1. Sharp lines in original size
 
-- **To do:** open `./run.sh testbooks/out/set/pixel-pattern.zip` and press `f` until the button says "Original size".
-  The lines must be even, without grey bands. A screenshot cannot show this.
+- **Checked by the owner:** `./run.sh testbooks/out/set/pixel-pattern.zip` looks right.
 - **Speed on your screen is verified in both directions**, 5 runs each. Longest medians: 3.95 s for 200 pages, a wait of 35 ms, and
   53 ms as spreads. Memory at most 870 MB in a single run. See [evidence/m3](plans/evidence/m3/README.md).
 - **Unverified:** the book with 2400x3467 pages in portrait on the real screen. It passed in landscape there, and in portrait without a window.
 
 ## 2. Time for the first import
 
-- **To do:** run `./run.sh scan --print-estimate /folder/with/100/books`. It measures 100 books and stores nothing.
-- **Unverified:** the time on your real books. Nothing of yours was read. With 19 generated books, 100,000 books came to
-  0.6 minutes for the list and 5.7 minutes for the thumbnails. Real books are larger, so expect more.
+- **Measured by the owner** with `scan --print-estimate` on a real library.
+  100,000 books would take 0.7 and 7.6 minutes. This assumes 4 books at a time with no loss.
+- **Open:** Some of the RAR and 7z books there cannot be read. Run the same command again: it now
+  names each of them with the reason. After an import, the library lists them with their error too.
 - **Also to do:** a scan with a cold file cache. As root, run `sync; echo 3 > /proc/sys/vm/drop_caches`, then time `./run.sh scan`.
 
 ## 3. Solid 7z books are slower than a held key while they unpack
 
+- **Accepted by the owner** on 2026-12-24. A few real RAR and 7z books are solid.
 - **What:** pages of a solid 7z book arrive at about 25 per second, and a held key asks for 50. This lasts about 8 seconds
   for 200 pages, at each opening. Turning pages one by one is not affected.
 - **Why:** 7z data of this kind can only be unpacked from the start, on one processor core.
@@ -149,4 +151,6 @@ Nobody but you can do these. Start with `./trial.sh`, which uses generated books
 | Changing the window size keeps the place within a tall page. Changing the fit mode starts at its top | The design does not say | `#keepPlace` in `ui/src/reader/reader.ts` |
 | One expected result in a browser test was changed: after `s` and `x` on page 5, the pair must contain page 5 | The old value had fixed the wrong behaviour. The design says that switching modes keeps the page on screen | "spreads pair pages" in `ui/test/reader.spec.ts` |
 | Full screen belongs to the reader. Going back to the library returns to the window, and F11 does nothing in the library of the desktop window | The owner wants a window by default and full screen in the reader | `leaveFullScreen` in `ui/src/reader/reader.ts` |
+| Thumbnails of the desktop (`~/.cache/thumbnails`) are not used | They exist only for books that a file manager has shown, are often smaller than ours, and would save only a little time, once | `draw` in `crates/core/src/thumbs.rs` |
+| The window opens in its last size, maximized or not. The position is left to the desktop, and closing in full screen does not bring full screen back | The owner wants the last size. Wayland does not let a program place its window | `storeSize` in `electron/main.js` |
 | The speed checks still run in full screen, with the option `--fullscreen` | The results stay comparable with the recorded ones | `bench/run.js`, `electron/main.js` |
