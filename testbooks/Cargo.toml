@@ -6,7 +6,9 @@ publish.workspace = true
 
 [dependencies]
 anyhow = "1.0.105"
+flate2 = "1.1.11"
 jpeg-encoder = "0.7.1"
+md5 = "0.8.1"
 png = "0.18.1"
 webp = "0.3.1"
 zip = { version = "9.10.1", default-features = false, features = ["deflate"] }

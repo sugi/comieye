@@ -18,7 +18,7 @@ fn main() -> anyhow::Result<()> {
                     testbooks::write_bench(&dir.join(name), count, w, h, format, ext)?;
                 }
             }
-            Ok(())
+            testbooks::pdf::write_bench(&dir)
         }
         _ => {
             eprintln!(

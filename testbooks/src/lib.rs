@@ -1,5 +1,7 @@
 //! Generated comic books for tests and benchmarks. The same input always gives the same bytes.
 
+pub mod pdf;
+
 use std::{
     fs,
     io::{Cursor, Write},
@@ -251,7 +253,7 @@ pub fn write_set(dir: &Path) -> Result<()> {
     for (name, bytes) in numbered(5, SMALL, Format::Jpeg, "jpg") {
         fs::write(folder.join(name), bytes)?;
     }
-    Ok(())
+    pdf::write_set(dir)
 }
 
 /// One page in 25 is in colour, as in the first speed tests.
