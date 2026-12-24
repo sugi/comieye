@@ -37,11 +37,11 @@ for (const [book, paper, ink] of [["faded.zip", 205, 85], ["dark-paper.zip", 160
       await page.keyboard.press("PageDown");
     }
     await page.keyboard.press("b");
-    await page.getByRole("checkbox", { name: "Correct brightness" }).uncheck();
+    await page.getByRole("checkbox", { name: "Adjust images" }).uncheck();
     await expect.poll(async () => off((await tones(page)).paper, paper)).toBeLessThanOrEqual(5);
     expect(off((await tones(page)).ink, ink)).toBeLessThanOrEqual(5);
     await r.expectPages(8);
-    await page.getByRole("checkbox", { name: "Correct brightness" }).check();
+    await page.getByRole("checkbox", { name: "Adjust images" }).check();
     await expect.poll(async () => off((await tones(page)).paper, 255)).toBeLessThanOrEqual(5);
   });
 }
@@ -172,6 +172,6 @@ test("in a narrow window the panel does not cover the button that closes it", as
   await page.keyboard.press("b");
   await expect(page.locator(".adjust")).toBeVisible();
   await page.getByRole("button", { name: "Reset all" }).scrollIntoViewIfNeeded();
-  await page.getByRole("button", { name: "Brightness", exact: true }).click({ timeout: 3000 });
+  await page.getByRole("button", { name: "Image adjustments", exact: true }).click({ timeout: 3000 });
   await expect(page.locator(".adjust")).toBeHidden();
 });

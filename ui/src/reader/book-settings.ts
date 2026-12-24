@@ -76,7 +76,7 @@ export class BookSettingsPart implements ReaderPart {
     const element = el("div", { className: "book-settings" }, table, this.#error, this.#history);
     new MutationObserver(() => { if (!element.hidden) void this.#loadHistory(); })
       .observe(element, { attributeFilter: ["hidden"] });
-    this.panel = { label: "Book settings", key: "o", element };
+    this.panel = { label: "Book settings", action: "book_settings", element };
     this.#update();
   }
 

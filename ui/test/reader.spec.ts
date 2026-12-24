@@ -257,7 +257,7 @@ test("letter keys work with Caps Lock on", async ({ read, page }) => {
   await page.keyboard.press("D");
   await r.expectPages(1, 2);
   await page.keyboard.press("B");
-  await expect(page.getByRole("button", { name: "Brightness" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Image adjustments" })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("closed books do not stay in memory, and leave nothing running", async ({ start, page }) => {

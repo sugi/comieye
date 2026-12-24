@@ -21,6 +21,11 @@
   border-bottom: 1px solid var(--line) }
 .settings .add { display: flex; flex-wrap: wrap; gap: 8px }
 .settings .add input { flex: 1 1 200px; width: auto }
+.settings .keys { display: flex; flex-wrap: wrap; gap: 4px }
+.settings .row .keys button { min-width: 28px; padding: 0 8px }
+.settings .row .keys button.waits { background: var(--accent); border-color: var(--accent); color: #fff }
+.settings section > button { margin-top: 8px }
+.settings button:disabled { opacity: .5; cursor: default }
 @media (max-width: 560px) {
   .settings .row { grid-template-columns: minmax(0, 1fr) 32px }
   .settings .row > :first-child { grid-column: 1 / -1 }

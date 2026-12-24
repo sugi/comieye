@@ -9,7 +9,7 @@ type Name = keyof Enhance;
 type Control = [name: Name, label: string, slider?: [number, number, number]];
 
 export const CONTROLS: Control[] = [
-  ["enabled", "Correct brightness"],
+  ["enabled", "Adjust images"],
   ["auto_level", "Match paper and ink"],
   ["color_pages", "Also match colour pages"],
   ["target_white", "Paper white", [128, 255, 1]],
@@ -26,7 +26,7 @@ export const CONTROLS: Control[] = [
 const PAUSE = 200;
 const key = (name: Name) => `enhance.${name}`;
 
-/** The brightness values of this book. Each one replaces the global value until it is reset. */
+/** The image adjustments of this book. Each one replaces the global value until it is reset. */
 export function adjustPanel(reader: Reader): ReaderPart {
   const book = reader.book;
   /** Values on their way to the server. `undefined` goes back to the global value. */
@@ -109,7 +109,7 @@ export function adjustPanel(reader: Reader): ReaderPart {
 
   show();
   return {
-    panel: { label: "Brightness", key: "b", element },
+    panel: { label: "Image adjustments", action: "image_adjustments", element },
     close() {
       closed = true;
       clearTimeout(timer);

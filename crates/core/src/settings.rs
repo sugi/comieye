@@ -21,6 +21,7 @@ pub struct Settings {
     pub reading: Reading,
     pub library: Library,
     pub web: Web,
+    pub keys: Keys,
     pub commands: Vec<Command>,
 }
 
@@ -123,6 +124,112 @@ impl Default for Web {
     }
 }
 
+/// Keys of the reader, with the names that browsers give them, such as `ArrowLeft`, `f` or `Ctrl+Shift+Space`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Keys {
+    pub forward: Vec<String>,
+    pub back: Vec<String>,
+    pub left: Vec<String>,
+    pub right: Vec<String>,
+    pub next_page: Vec<String>,
+    pub previous_page: Vec<String>,
+    pub first_page: Vec<String>,
+    pub last_page: Vec<String>,
+    pub scroll_down: Vec<String>,
+    pub scroll_up: Vec<String>,
+    pub fit: Vec<String>,
+    pub enlarge: Vec<String>,
+    pub spread: Vec<String>,
+    pub shift_pairs: Vec<String>,
+    pub direction: Vec<String>,
+    pub image_adjustments: Vec<String>,
+    pub book_settings: Vec<String>,
+    pub full_screen: Vec<String>,
+    pub library: Vec<String>,
+}
+
+impl Default for Keys {
+    fn default() -> Self {
+        let key = |name: &str| vec![name.to_string()];
+        Self {
+            forward: key("Space"),
+            back: key("Shift+Space"),
+            left: key("ArrowLeft"),
+            right: key("ArrowRight"),
+            next_page: key("PageDown"),
+            previous_page: key("PageUp"),
+            first_page: key("Home"),
+            last_page: key("End"),
+            scroll_down: key("ArrowDown"),
+            scroll_up: key("ArrowUp"),
+            fit: key("f"),
+            enlarge: key("u"),
+            spread: key("s"),
+            shift_pairs: key("x"),
+            direction: key("d"),
+            image_adjustments: key("b"),
+            book_settings: key("o"),
+            full_screen: key("F11"),
+            library: key("Escape"),
+        }
+    }
+}
+
+impl Keys {
+    fn all(&self) -> impl Iterator<Item = &String> {
+        [
+            &self.forward,
+            &self.back,
+            &self.left,
+            &self.right,
+            &self.next_page,
+            &self.previous_page,
+            &self.first_page,
+            &self.last_page,
+            &self.scroll_down,
+            &self.scroll_up,
+            &self.fit,
+            &self.enlarge,
+            &self.spread,
+            &self.shift_pairs,
+            &self.direction,
+            &self.image_adjustments,
+            &self.book_settings,
+            &self.full_screen,
+            &self.library,
+        ]
+        .into_iter()
+        .flatten()
+    }
+}
+
+/// Refuses names that no key press can have, because such a key would silently do nothing.
+fn check_key(key: &str) -> std::result::Result<(), String> {
+    let mut name = key;
+    let mut shift = false;
+    for modifier in ["Ctrl+", "Alt+", "Shift+"] {
+        if let Some(rest) = name.strip_prefix(modifier).filter(|r| !r.is_empty()) {
+            name = rest;
+            shift = modifier == "Shift+";
+        }
+    }
+    let mut chars = name.chars();
+    let is_right = match (chars.next(), chars.next()) {
+        (Some(c), None) => {
+            !c.is_whitespace() && c.to_lowercase().eq([c]) && !(shift && c.to_uppercase().eq([c]))
+        }
+        (Some(c), Some(_)) => c.is_ascii_uppercase() && name.chars().all(|c| c.is_ascii_alphanumeric()),
+        _ => false,
+    };
+    if is_right {
+        return Ok(());
+    }
+    Err(format!(
+        "there is no key \"{key}\". Write it like \"f\", \"Shift+f\", \"ArrowLeft\" or \"Ctrl+Alt+Space\""
+    ))
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Command {
@@ -151,6 +258,7 @@ impl Settings {
                 )));
             }
         }
+        s.keys.all().try_for_each(|k| check_key(k)).map_err(bad)?;
         if let Some(c) = s.commands.iter().find(|c| c.run.is_empty()) {
             return Err(bad(format!("the command \"{}\" has nothing to run", c.name)));
         }
@@ -168,7 +276,7 @@ impl Settings {
 
 /// Every value that the settings screen can change. `commands` is not one of them: a command runs any program,
 /// so only somebody who can edit the file may define one.
-pub const FILE_KEYS: [&str; 23] = [
+pub const FILE_KEYS: &[&str] = &[
     "enhance.enabled",
     "enhance.auto_level",
     "enhance.target_white",
@@ -192,6 +300,25 @@ pub const FILE_KEYS: [&str; 23] = [
     "web.address",
     "web.hosts",
     "web.idle_exit_minutes",
+    "keys.forward",
+    "keys.back",
+    "keys.left",
+    "keys.right",
+    "keys.next_page",
+    "keys.previous_page",
+    "keys.first_page",
+    "keys.last_page",
+    "keys.scroll_down",
+    "keys.scroll_up",
+    "keys.fit",
+    "keys.enlarge",
+    "keys.spread",
+    "keys.shift_pairs",
+    "keys.direction",
+    "keys.image_adjustments",
+    "keys.book_settings",
+    "keys.full_screen",
+    "keys.library",
 ];
 
 fn read(path: &Path) -> Result<String> {
@@ -258,7 +385,9 @@ fn to_toml(v: &Value) -> Result<toml_edit::Value> {
         },
         Value::Array(all) => {
             let mut list = Array::new();
-            let several = all.len() > 1;
+            // Paths get a line each, and keys stay together.
+            let several = all.len() > 1
+                && all.iter().any(|v| v.as_str().is_some_and(|s| s.contains('/') && s.len() > 1));
             for v in all {
                 let mut v = to_toml(v)?;
                 if several {
@@ -498,6 +627,22 @@ mod tests {
             .filter(|(_, v)| v.as_object().is_none_or(|o| !o.is_empty()))
             .collect();
         assert_eq!(left, [(&"commands".to_string(), &json!([]))]);
+    }
+
+    #[test]
+    fn keys_that_cannot_be_pressed_are_refused() {
+        for key in ["f", "あ", "+", "Ctrl++", "?", "Shift+f", "F11", "Ctrl+Alt+Shift+Space", "ArrowLeft"] {
+            assert_eq!(check_key(key), Ok(()), "{key}");
+        }
+        for key in
+            ["", " ", "F", "Shift+1", "space", "arrowleft", "Shift+Ctrl+f", "ctrl+f", "Ctrl+", "Page Up"]
+        {
+            assert!(check_key(key).is_err(), "{key}");
+        }
+        let s = Settings::parse("[keys]\nforward = [\"j\", \"Space\"]\nfit = []").unwrap();
+        assert_eq!((s.keys.forward.len(), s.keys.fit.len(), s.keys.back.len()), (2, 0, 1));
+        assert!(Settings::parse("[keys]\nforward = [\"J\"]").is_err());
+        assert!(Settings::parse("[keys]\nfoward = [\"j\"]").is_err());
     }
 
     #[test]
