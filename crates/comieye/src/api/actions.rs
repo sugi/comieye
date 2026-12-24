@@ -41,7 +41,8 @@ fn may_discard(caller: Caller, s: &Shared) -> bool {
 }
 
 fn check_discard(caller: Caller, s: &Shared) -> ApiResult<()> {
-    let refused = "Books cannot be moved to the trash from a browser. The settings file can allow it.";
+    let refused = "Books cannot be moved to the trash from a browser. \
+                   \"Settings\" in the desktop window can allow it.";
     if may_discard(caller, s) { Ok(()) } else { Err(ApiError(StatusCode::FORBIDDEN, refused.into())) }
 }
 

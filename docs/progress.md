@@ -27,4 +27,11 @@ Points for the owner: [review.md](review.md).
 | Settings screen | merged |
 | "Open with…" in the menu of a book | merged |
 
+Open work:
+
+- New keys for the reader. The owner names them.
+- "Move to trash" on a RAR book in several volumes moves only the first volume.
+- The findings of the security scan of 2026-12-24 at a152db2: 5 medium and 7 low. Of F1, only the read past the end of a name is fixed.
+  The report is in the folder `CLAUDE-SECURITY-20261224-095322`, which is not in git.
+
 Next action: the owner names the new keys for the reader and goes on with the checklist at the top of [review.md](review.md).
