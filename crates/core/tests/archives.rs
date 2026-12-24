@@ -205,6 +205,12 @@ fn archives_that_end_early_or_contain_nonsense() {
 }
 
 #[test]
+fn a_rar_file_of_nothing_but_continued_files_does_not_end_the_program() {
+    let e = Place::new().open("split.rar", &rar::continued_files(150_000)).err().unwrap();
+    assert!(matches!(e, Error::NotABook), "{e}");
+}
+
+#[test]
 fn a_page_that_is_too_large_is_refused_and_the_others_still_open() {
     let mut entries = small_pages(3);
     entries[1].1 = vec![0; MAX_PAGE_BYTES as usize + 1];

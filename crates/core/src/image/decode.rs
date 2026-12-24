@@ -111,4 +111,20 @@ mod tests {
         let e = decode(&file).err().unwrap();
         assert!(matches!(e, Error::TooLarge(_)), "{e}");
     }
+
+    /// The marker inside the second start of image hides the first frame from the parser that reads only the size.
+    #[test]
+    fn a_jpeg_without_a_height_is_refused_before_memory_is_set_aside() {
+        let frame = |w: u16, h: u16| {
+            let ([a, b], [c, d]) = (h.to_be_bytes(), w.to_be_bytes());
+            [0xff, 0xc0, 0, 17, 8, a, b, c, d, 3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0]
+        };
+        let scan = [0xff, 0xda, 0, 12, 3, 1, 0, 2, 0, 3, 0, 0, 63, 0];
+        // Narrow enough to be harmless when it is not refused.
+        let hidden = [&[0xff, 0xd8, 0xff, 0xd8, 0, 2], &frame(16, 0)[..], &scan].concat();
+        let file = [&hidden[..], &[0xff, 0xd9, 0, 2], &frame(16, 16), &[0xff, 0xd9]].concat();
+        assert_eq!(size(&file).unwrap(), (16, 16));
+        let e = decode(&file).err().unwrap();
+        assert_eq!(e.to_string(), "cannot read this: the image is empty");
+    }
 }
