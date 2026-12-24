@@ -280,5 +280,6 @@ before a full import. RAR, 7z, WebP and PDF speeds are also measured first and g
    - trash and commands, once the library list exists
 5. Web access: password, idle exit, touch, slow networks.
 
-If step 2 misses its limits after two rounds of tuning, work stops there and the choice of Electron is looked at again.
+If step 2 misses its limits after two rounds of tuning, the choice of Electron is looked at again. Work that does not
+depend on it continues, as described in `docs/autonomous-run.md`.
 `spike/` is deleted once step 2 passes.
