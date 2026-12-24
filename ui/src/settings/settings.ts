@@ -97,7 +97,7 @@ const SECTIONS: { title: string; text?: string; rows: Row[] }[] = [
         kind: field("text", (i) => i.value.split(",").map((h) => h.trim()).filter(Boolean)),
       },
       { key: "web.idle_exit_minutes", label: "Stop when unused", hint: "After this many minutes", kind: number(1, 1440) },
-      { key: "library.allow_delete_from_web", label: "Allow moving books to the trash", hint: "From phones and other browsers. This window can always do it", kind: onOff },
+      { key: "library.allow_delete_from_web", label: "Trash from a browser", hint: "Browsers may move books to the trash", kind: onOff },
     ],
   },
 ];
