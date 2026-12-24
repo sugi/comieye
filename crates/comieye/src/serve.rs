@@ -17,7 +17,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use comieye_core::{db::Db, places::Places, settings::Settings};
-use futures_util::StreamExt;
+use futures_util::{StreamExt, stream};
 use tokio::signal::unix::{SignalKind, signal};
 
 use crate::{
@@ -143,26 +143,42 @@ async fn idle(state: &Shared, limit: Duration) {
     let Access::Web(web) = &state.access else { return std::future::pending().await };
     loop {
         if state.scan.status().running || state.make_thumbs.status().running {
-            web.activity.note();
+            drop(web.activity.begin());
         }
-        let quiet = web.activity.0.lock().unwrap().elapsed();
+        let quiet = web.activity.quiet();
         let Some(left) = limit.checked_sub(quiet).filter(|l| !l.is_zero()) else { return };
         tokio::time::sleep(left.min(limit / 10).min(Duration::from_secs(10))).await;
     }
 }
 
-/// When somebody last used the program.
-struct Activity(Mutex<Instant>);
+/// Whether somebody uses the program, and since when nobody does.
+struct Activity(Mutex<(usize, Instant)>);
+
+/// Work that a browser waits for.
+struct Work(Arc<Activity>);
 
 impl Default for Activity {
     fn default() -> Self {
-        Self(Mutex::new(Instant::now()))
+        Self(Mutex::new((0, Instant::now())))
     }
 }
 
 impl Activity {
-    fn note(&self) {
-        *self.0.lock().unwrap() = Instant::now();
+    fn begin(self: &Arc<Self>) -> Work {
+        self.0.lock().unwrap().0 += 1;
+        Work(self.clone())
+    }
+
+    fn quiet(&self) -> Duration {
+        let (running, last) = *self.0.lock().unwrap();
+        if running > 0 { Duration::ZERO } else { last.elapsed() }
+    }
+}
+
+impl Drop for Work {
+    fn drop(&mut self) {
+        let mut a = self.0.0.lock().unwrap();
+        *a = (a.0 - 1, Instant::now());
     }
 }
 
@@ -203,12 +219,24 @@ impl Web {
         if !is_used {
             return next.run(req).await;
         }
-        self.activity.note();
+        let work = self.activity.begin();
+        let answer = next.run(req).await;
+        drop(work);
         let activity = self.activity.clone();
-        next.run(req).await.map(|body| match body.size_hint().exact() {
+        answer.map(|body| match body.size_hint().exact() {
             Some(_) => body,
-            // Each part that the browser takes counts. A browser that vanished takes none.
-            None => Body::from_stream(body.into_data_stream().inspect(move |_| activity.note())),
+            None => {
+                let (mut parts, mut work) = (body.into_data_stream(), None);
+                // A browser that stopped reading does not ask for the next part, so nothing counts then.
+                Body::from_stream(stream::poll_fn(move |cx| {
+                    work.get_or_insert_with(|| activity.begin());
+                    let part = parts.poll_next_unpin(cx);
+                    if part.is_ready() {
+                        work = None;
+                    }
+                    part
+                }))
+            }
         })
     }
 }

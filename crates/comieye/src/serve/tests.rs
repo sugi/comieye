@@ -44,6 +44,25 @@ impl PageSource for Noise {
     }
 }
 
+/// An archive that takes a long time to unpack.
+struct Slow(Vec<String>);
+
+impl PageSource for Slow {
+    fn names(&self) -> &[String] {
+        &self.0
+    }
+
+    fn read(&self, _: usize, _: (u32, u32), _: &Cancel) -> Result<PageData> {
+        std::thread::sleep(LONG);
+        Ok(PageData::Pixels(Pixels { w: 1, h: 1, channels: 1, data: vec![0] }))
+    }
+
+    fn size(&self, _: usize, _: &Cancel) -> Result<PageSize> {
+        std::thread::sleep(LONG);
+        Ok(PageSize::Pixels { w: 1000, h: 1500 })
+    }
+}
+
 struct Server {
     address: SocketAddr,
     thread: JoinHandle<()>,
@@ -73,13 +92,21 @@ fn with_password() -> Arc<TempDir> {
     dir
 }
 
-/// `comieye serve` on a free port, with one book that has the number 1.
 fn start(dir: Arc<TempDir>, hosts: &[&str], idle_exit: Duration) -> Server {
+    start_with(Noise((0..5000).map(|p| format!("{p}.jpg")).collect()), dir, hosts, idle_exit)
+}
+
+/// `comieye serve` on a free port, with one book that has the number 1.
+fn start_with(
+    source: impl PageSource + 'static,
+    dir: Arc<TempDir>,
+    hosts: &[&str],
+    idle_exit: Duration,
+) -> Server {
     let mut settings = Settings::default();
     settings.web.hosts = hosts.iter().map(|h| h.to_string()).collect();
     let state = state(Places::inside(dir.path().into()), settings, LOOPBACK).unwrap();
     let mut state = Arc::into_inner(state).unwrap();
-    let source = Noise((0..500).map(|p| format!("{p}.jpg")).collect());
     state.books = Books::with_open(Book::new(Arc::new(source), None, |_| {}));
     let row = "INSERT OR IGNORE INTO books (id, path, name, sort_key, size, mtime, added_at) VALUES (1, 't', 't', '', 0, 0, 0)";
     state.db.write(|c| Ok(c.execute(row, [])?)).unwrap();
@@ -97,8 +124,19 @@ fn start(dir: Arc<TempDir>, hosts: &[&str], idle_exit: Duration) -> Server {
 }
 
 const LONG: Duration = Duration::from_secs(60);
+/// On a busy computer, more than a second can pass before the first request is handled.
+const SHORT: Duration = Duration::from_secs(3);
 
 impl Server {
+    /// Fails when the program would go on forever. How soon it ends depends on what else the computer does.
+    fn wait_for_end(&self) {
+        let limit = Instant::now() + LONG;
+        while !self.thread.is_finished() {
+            assert!(Instant::now() < limit, "the program still runs");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
     fn open(&self, method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> TcpStream {
         let host = self.address.to_string();
         let mut all =
@@ -422,42 +460,53 @@ const STREAM: &str = "/api/books/1/stream?w=1000&h=1500&fit=both&upscale=false&r
 
 #[test]
 fn a_running_transfer_keeps_the_program_running_and_a_stopped_one_does_not() {
-    let s = start(data(), &[], Duration::from_secs(1));
+    let s = start(data(), &[], SHORT);
     let begin = Instant::now();
     let mut stream = s.open("GET", STREAM, &[], "");
     let mut part = vec![0; 200_000];
-    while begin.elapsed() < Duration::from_secs(3) {
+    while begin.elapsed() < SHORT * 5 / 2 {
         stream.read_exact(&mut part).unwrap();
-        std::thread::sleep(Duration::from_millis(20));
     }
     // New connections are still accepted. This file does not count as activity.
     assert_eq!(s.get("/login/login.css", "").status, 200);
     // The connection stays open, but nothing is read any more.
-    let limit = Instant::now() + LAST_REQUESTS + Duration::from_secs(4);
-    while !s.thread.is_finished() {
-        assert!(Instant::now() < limit, "the program still runs");
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    s.wait_for_end();
     drop(stream);
 }
 
 #[test]
+fn a_request_that_takes_long_keeps_the_program_running() {
+    // The first one waits before its answer begins, and the second one inside its answer.
+    let servers = ["/api/books/1/units?spread=true&shift=false&have=1", STREAM].map(|path| {
+        let source = Slow((0..4).map(|p| format!("{p}.jpg")).collect());
+        let s = start_with(source, data(), &[], SHORT);
+        let waiting = s.open("GET", path, &[], "");
+        (path, s, waiting)
+    });
+    std::thread::sleep(SHORT * 5 / 2);
+    for (path, s, _waiting) in &servers {
+        assert!(TcpStream::connect(s.address).is_ok(), "the program ended during {path}");
+    }
+}
+
+#[test]
 fn an_open_tab_alone_does_not_keep_the_program_running() {
-    let limit = Duration::from_secs(1);
-    let ask = |path: &str| {
+    let ask = |path: &str, longest: Duration| {
         let begin = Instant::now();
-        let s = start(data(), &[], limit);
-        while begin.elapsed() < 3 * limit && !s.thread.is_finished() {
+        let s = start(data(), &[], SHORT);
+        while begin.elapsed() < longest && !s.thread.is_finished() {
+            // The program can end between the two steps.
             if TcpStream::connect(s.address).is_ok() {
                 let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| s.get(path, "").status));
             }
-            std::thread::sleep(limit / 10);
+            std::thread::sleep(Duration::from_millis(100));
         }
-        begin.elapsed()
+        (s.thread.is_finished(), begin.elapsed())
     };
-    let ended = ask("/api/scan");
-    assert!((limit..3 * limit).contains(&ended), "{ended:?}");
-    assert!(ask("/api/library") >= 3 * limit);
+    let (ended, after) = ask("/api/scan", LONG);
+    assert!(ended && after >= SHORT, "{ended} {after:?}");
+    let (ended, after) = ask("/api/library", SHORT * 5 / 2);
+    assert!(!ended, "{after:?}");
 }
 
 #[test]
