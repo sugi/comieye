@@ -12,6 +12,7 @@ pub mod scan;
 pub mod search;
 pub mod settings;
 pub mod thumbs;
+pub mod trash;
 pub mod units;
 
 pub use error::{Error, Result};

@@ -1,5 +1,6 @@
 //! Books are named by id, never by path.
 
+mod actions;
 mod books;
 mod history;
 mod library;
@@ -16,6 +17,7 @@ use crate::server::Shared;
 
 pub fn router() -> Router<Shared> {
     Router::new()
+        .merge(actions::router())
         .merge(books::router())
         .merge(history::router())
         .merge(library::router())

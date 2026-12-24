@@ -16,6 +16,9 @@ pub const COOKIE_NAME: &str = "comieye";
 pub enum Caller {
     /// The window that comieye opened on this desktop.
     Desktop,
+    /// A browser that has signed in.
+    #[cfg_attr(not(test), expect(dead_code, reason = "there is no way to sign in yet"))]
+    Web,
 }
 
 /// 256 random bits in hexadecimal.

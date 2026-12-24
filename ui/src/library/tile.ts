@@ -1,5 +1,4 @@
 import { el } from "../dom.ts";
-import { menu } from "./menu.ts";
 import type { Book, Sort } from "./rows.ts";
 
 const PADDING = 8, TEXT = 66, WIDTH = 190;
@@ -30,8 +29,7 @@ export function tile(b: Book | undefined) {
     el("span", { className: "title" }, b.title), el("span", { className: "detail" }));
   // A click on a book that cannot be read shows why, and opens it only when asked again.
   if (!b.error) link.href = `#/read/${b.id}`;
-  const e = el("div", { className: "tile", id: `book-${b.id}`, role: "option",
-    title: `${b.folder && `${b.folder}/`}${b.name}\n${b.pages} pages, ${megabytes(b.size)}` }, link);
-  if (menu.length) e.append(el("button", { type: "button", className: "more", tabIndex: -1, title: "Menu", ariaLabel: `Menu of ${b.title}` }, "⋯"));
-  return e;
+  return el("div", { className: "tile", id: `book-${b.id}`, role: "option",
+    title: `${b.folder && `${b.folder}/`}${b.name}\n${b.pages} pages, ${megabytes(b.size)}` }, link,
+    el("button", { type: "button", className: "more", tabIndex: -1, title: "Menu", ariaLabel: `Menu of ${b.title}` }, "⋯"));
 }

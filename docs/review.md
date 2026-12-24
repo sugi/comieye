@@ -51,7 +51,19 @@ Most important first. Each entry says what was decided, why, how to undo it and 
   Smaller covers need a change of `SIZE` or `QUALITY` in `crates/core/src/thumbs.rs`.
 - **Unverified:** covers of real books, a real Japanese input method, a real phone.
 
-## 7. Choices the design left open
+## 7. The trash on your real desktop
+
+- **To do:** move one book that you can spare to the trash with the "⋯" menu, and restore it from your file manager. Then press "Scan now".
+  Its history should be back.
+- **What was tried:** generated books in a closed-off environment with several drives, never your trash.
+  See [checks.txt](plans/evidence/p12/checks.txt).
+- **Change from the plan:** the `trash` crate is not used. When the folder of a book is read-only, it copies the book to the
+  home trash and deletes the pages from the drive. comieye does one rename instead, so it can neither copy, delete nor overwrite a book.
+  To undo, replace `Trash::take` in `crates/core/src/trash.rs`.
+- **Also to do:** if you add `[[commands]]`, start one from the desktop window. New commands need a restart of comieye.
+- **Trials:** `COMIEYE_DATA` does not move the trash. Set `XDG_DATA_HOME` as well.
+
+## 8. Choices the design left open
 
 | Choice | Why | How to undo |
 |---|---|---|
@@ -80,3 +92,6 @@ Most important first. Each entry says what was decided, why, how to undo it and 
 | Books never read come last when sorted by last read, in both directions | They have no date | `matching` in the same file |
 | Order, folder and search are forgotten when the window closes | The design does not ask for more | `kept` in `ui/src/library/library.ts` |
 | Books that cannot be read are listed with their error | You see which files are damaged | `LISTED` in `crates/core/src/search.rs` |
+| Drives that cannot rename without replacing are refused, probably some network drives | Otherwise a file in the trash could be overwritten | `take` in `crates/core/src/trash.rs` |
+| When a book is a link, only the link goes to the trash | What it leads to may be used elsewhere | `without_links` in the same file |
+| `{dir}` of a book that is a folder means the folder around it | The same as for a file | `start` in `crates/comieye/src/commands.rs` |

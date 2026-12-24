@@ -223,8 +223,12 @@ test("the program ends when its parent is killed", async ({}, info) => {
     ["app"], { stdio: ["pipe", "pipe", "inherit"], env: { ...process.env, COMIEYE_DATA: ${JSON.stringify(info.outputDir)} } });
     c.stdout.once("data", () => process.stdout.write(String(c.pid))); setInterval(() => {}, 1000);`;
   const parent = spawn(process.execPath, ["-e", code], { stdio: ["ignore", "pipe", "inherit"] });
-  const pid = Number(await new Promise((ok) => parent.stdout.once("data", (d) => ok(String(d)))));
-  expect(isRunning(pid)).toBe(true);
-  parent.kill("SIGKILL");
+  let pid = 0;
+  try {
+    pid = Number(await new Promise((ok) => parent.stdout.once("data", (d) => ok(String(d)))));
+    expect(isRunning(pid)).toBe(true);
+  } finally {
+    parent.kill("SIGKILL");
+  }
   await expect.poll(() => isRunning(pid), { timeout: 5000 }).toBe(false);
 });

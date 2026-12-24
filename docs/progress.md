@@ -17,7 +17,8 @@ Points for the owner: [review.md](review.md).
 | P10 library list, search and thumbnails | merged. Speed of the reader, scan and search not measured yet on a quiet machine |
 | P8 PDF | in progress on `p8-pdf` in its own worktree |
 | P5 delete the spike | waits for M1 |
-| P12, P13 | not started |
+| P12 trash and commands | merged |
+| P13 web access | in progress on `p13-web` in its own worktree |
 
-Next action: merge P8. Speed is measured when no agent works, for each merge commit against P6
-(1494 ms and 16.0 s of processor time for 200 pages), and a slower merge is fixed or taken back. Then P12. Try M1 again from time to time.
+Next action: merge P8 and P13. Speed is measured when no agent works, for each merge commit against P6
+(1494 ms and 16.0 s of processor time for 200 pages), and a slower merge is fixed or taken back. Then M1, P5, M2 and M3. Try M1 again from time to time.
