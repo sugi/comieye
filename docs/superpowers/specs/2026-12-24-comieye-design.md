@@ -209,6 +209,10 @@ The default targets are a starting point, to be tuned on real books.
 - Only the desktop window can run commands. The server refuses requests from browsers, and commands can be
   defined only in the settings file, not through the API.
 
+### Opening a book in another program
+
+- "Open with…" in the library menu shows the program chooser of the desktop. Only the desktop window has it.
+
 ### Search
 
 - Space means AND. Each term matches anywhere in the path, or in the title, series, author or tags from `ComicInfo.xml`.

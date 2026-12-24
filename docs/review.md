@@ -160,5 +160,6 @@ Nobody but you can do these. Start with `./trial.sh`, which uses generated books
 | "Settings" in the library changes the settings file, one value at a time. Comments and all other values in the file stay | The owner asked for it. The file remains the only place for settings | `store` in `crates/core/src/settings.rs` |
 | Only the desktop window can see and change the settings | They name folders of this computer and say what browsers may do | `only_desktop` in `crates/comieye/src/api/settings.rs` |
 | The settings screen shows commands but cannot change them | The design says so: a command runs any program | `FILE_KEYS` in `crates/core/src/settings.rs` |
+| "Open with…" in the menu of a book shows the program chooser of the desktop, only in the desktop window | It uses `xdg-desktop-portal`, which works on every desktop. The chosen program gets the real file and can change it | `crates/comieye/src/portal.rs` |
 | The window opens in its last size, maximized or not. The position is left to the desktop, and closing in full screen does not bring full screen back | The owner wants the last size. Wayland does not let a program place its window | `storeSize` in `electron/main.js` |
 | The speed checks still run in full screen, with the option `--fullscreen` | The results stay comparable with the recorded ones | `bench/run.js`, `electron/main.js` |
