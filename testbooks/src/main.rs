@@ -7,16 +7,22 @@ fn main() -> anyhow::Result<()> {
         ["bench", dir] => {
             let dir = PathBuf::from(dir);
             std::fs::create_dir_all(&dir)?;
-            for (name, w, h) in [("standard.zip", 1800, 2600), ("large.zip", 2400, 3467)] {
+            use testbooks::Format::*;
+            for (name, count, w, h, format, ext) in [
+                ("standard.zip", 200, 1800, 2600, Jpeg, "jpg"),
+                ("large.zip", 200, 2400, 3467, Jpeg, "jpg"),
+                ("webp.zip", 100, 1800, 2600, WebpLossy, "webp"),
+                ("png.zip", 100, 1800, 2600, Png, "png"),
+            ] {
                 if !dir.join(name).exists() {
-                    testbooks::write_bench(&dir.join(name), w, h)?;
+                    testbooks::write_bench(&dir.join(name), count, w, h, format, ext)?;
                 }
             }
             Ok(())
         }
         _ => {
             eprintln!(
-                "usage: testbooks set DIR     one small book for every case\n       testbooks bench DIR   200-page books for speed checks"
+                "usage: testbooks set DIR     one small book for every case\n       testbooks bench DIR   large books for speed checks"
             );
             std::process::exit(2);
         }

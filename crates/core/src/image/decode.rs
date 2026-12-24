@@ -1,0 +1,87 @@
+use std::io::Cursor;
+
+use zune_jpeg::zune_core::{colorspace::ColorSpace, options::DecoderOptions};
+
+use super::Pixels;
+use crate::{Error, Result};
+
+pub const MAX_PIXELS: u64 = 100_000_000;
+
+/// Width and height from the start of an image file.
+pub fn size(head: &[u8]) -> Result<(u32, u32)> {
+    let s = imagesize::blob_size(head).map_err(Error::broken)?;
+    if s.width == 0 || s.height == 0 {
+        return Err(Error::Broken("the image is empty".into()));
+    }
+    Ok((s.width.try_into().map_err(Error::broken)?, s.height.try_into().map_err(Error::broken)?))
+}
+
+/// The type is decided by content. The pixel count is checked before memory is set aside for the pixels.
+pub fn decode(bytes: &[u8]) -> Result<Pixels> {
+    if let Ok((w, h)) = size(bytes)
+        && w as u64 * h as u64 > MAX_PIXELS
+    {
+        return Err(Error::TooLarge("page"));
+    }
+    let px = match bytes {
+        [0xff, 0xd8, ..] => jpeg(bytes),
+        [0x89, b'P', b'N', b'G', ..] => png(bytes),
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => webp(bytes),
+        _ => match imagesize::image_type(bytes) {
+            Ok(t) => Err(Error::Unsupported(format!("{t:?}"))),
+            Err(_) => Err(Error::Broken("this is not an image".into())),
+        },
+    }?;
+    Ok(without_unused_colour(px))
+}
+
+fn jpeg(bytes: &[u8]) -> Result<Pixels> {
+    let (w, h) = size(bytes)?;
+    let limits = DecoderOptions::default().set_max_width(65535).set_max_height(65535);
+    let mut d = zune_jpeg::JpegDecoder::new_with_options(Cursor::new(bytes), limits);
+    d.decode_headers().map_err(|e| Error::Broken(format!("{e:?}")))?;
+    let grey = d.input_colorspace() == Some(ColorSpace::Luma);
+    d.set_options(limits.jpeg_set_out_colorspace(if grey { ColorSpace::Luma } else { ColorSpace::RGB }));
+    let data = d.decode().map_err(|e| Error::Broken(format!("{e:?}")))?;
+    Ok(Pixels { w, h, channels: if grey { 1 } else { 3 }, data })
+}
+
+fn png(bytes: &[u8]) -> Result<Pixels> {
+    let mut d = png::Decoder::new(Cursor::new(bytes));
+    d.set_transformations(png::Transformations::normalize_to_color8());
+    let mut r = d.read_info().map_err(Error::broken)?;
+    let mut data = vec![0; r.output_buffer_size().ok_or(Error::TooLarge("page"))?];
+    let i = r.next_frame(&mut data).map_err(Error::broken)?;
+    data.truncate(i.buffer_size());
+    Ok(without_alpha(i.width, i.height, i.color_type.samples(), data))
+}
+
+fn webp(bytes: &[u8]) -> Result<Pixels> {
+    let image = webp::Decoder::new(bytes).decode().ok_or(Error::Broken("damaged WebP image".into()))?;
+    let samples = if image.is_alpha() { 4 } else { 3 };
+    Ok(without_alpha(image.width(), image.height(), samples, image.to_vec()))
+}
+
+/// Many grey pages are stored as RGB. One channel is faster to resize and encode.
+/// Lossy formats turn grey into colours that differ by a step or two.
+fn without_unused_colour(px: Pixels) -> Pixels {
+    let coloured = |p: &[u8]| p[0].abs_diff(p[1]) > 3 || p[2].abs_diff(p[1]) > 3;
+    if px.channels == 1 || px.data.chunks_exact(3).any(coloured) {
+        return px;
+    }
+    Pixels { channels: 1, data: px.data.chunks_exact(3).map(|p| p[1]).collect(), ..px }
+}
+
+/// Transparent parts become white, like paper.
+fn without_alpha(w: u32, h: u32, samples: usize, data: Vec<u8>) -> Pixels {
+    let channels = if samples < 3 { 1 } else { 3 };
+    if samples == channels {
+        return Pixels { w, h, channels, data };
+    }
+    let blend = |v: u8, a: u8| ((v as u32 * a as u32 + 255 * (255 - a as u32) + 127) / 255) as u8;
+    let data = data
+        .chunks_exact(samples)
+        .flat_map(|p| p[..channels].iter().map(move |&v| blend(v, p[channels])))
+        .collect();
+    Pixels { w, h, channels, data }
+}

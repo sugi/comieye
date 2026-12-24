@@ -1,0 +1,51 @@
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
+
+pub type Result<T, E = Error> = std::result::Result<T, E>;
+
+/// Messages are shown to the reader in place of the page or book.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("this is not a book comieye can read")]
+    NotABook,
+    #[error("the book is encrypted")]
+    Encrypted,
+    #[error("there is no such page")]
+    NoSuchPage,
+    #[error("the {0} is too large")]
+    TooLarge(&'static str),
+    #[error("cannot read this: {0}")]
+    Broken(String),
+    #[error("{0} is not supported")]
+    Unsupported(String),
+    #[error("cancelled")]
+    Cancelled,
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+}
+
+impl Error {
+    pub fn broken(e: impl std::fmt::Display) -> Self {
+        Self::Broken(e.to_string())
+    }
+}
+
+/// Shared flag that tells running work to stop.
+#[derive(Clone, Default)]
+pub struct Cancel(Arc<AtomicBool>);
+
+impl Cancel {
+    pub fn cancel(&self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+
+    pub fn check(&self) -> Result<()> {
+        if self.is_cancelled() { Err(Error::Cancelled) } else { Ok(()) }
+    }
+}
