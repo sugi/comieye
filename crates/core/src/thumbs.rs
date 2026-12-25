@@ -11,7 +11,7 @@ use rusqlite::{OptionalExtension, params};
 
 use crate::{
     Error, Result, batches,
-    book::{OpenOptions, PageSize, open_source},
+    book::{Kind, OpenOptions, PageSize, kind, open_source},
     db::{BookRow, Db, Stamp},
     error::Cancel,
     image::{Fit, View, encode, layout, resize},
@@ -25,10 +25,17 @@ const QUALITY: u8 = 80;
 
 /// The first page as a small JPEG. A solid archive is unpacked no further than that page.
 pub fn draw(book: &Path, options: &OpenOptions, cancel: &Cancel) -> Result<Vec<u8>> {
-    let px = open_source(book, options)?.read(0, SIZE, cancel)?.into_pixels()?;
-    let view = View { w: SIZE.0, h: SIZE.1, fit: Fit::Both, allow_upscale: false };
-    let at = layout(&[PageSize::Pixels { w: px.w, h: px.h }], view);
-    encode(&resize(px, at.w, at.h)?, QUALITY)
+    let source = open_source(book, options)?;
+    let fit = |page| {
+        let view = View { w: SIZE.0, h: SIZE.1, fit: Fit::Both, allow_upscale: false };
+        let at = layout(&[page], view);
+        (at.w, at.h)
+    };
+    // The others ignore the target, and some would unpack the page twice.
+    let target = if kind(book)? == Kind::Pdf { fit(source.size(0, cancel)?) } else { SIZE };
+    let px = source.read(0, target, cancel)?.into_pixels()?;
+    let (w, h) = fit(PageSize::Pixels { w: px.w, h: px.h });
+    encode(&resize(px, w, h)?, QUALITY)
 }
 
 /// Makes all missing thumbnails in the order of the list. Books in `first` come before the others,
