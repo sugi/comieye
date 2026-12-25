@@ -1,7 +1,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { commitLinks, expect, isRunning, program, signIn, startProgram, test, testBook, type Started } from "./app.ts";
+import { commitLinks, expect, isRunning, program, setRoots, signIn, startProgram, test, testBook, type Started } from "./app.ts";
 
 /** A data folder with a library of a few books, for a program that is started later. */
 function library(dir: string, books = 3) {
@@ -10,7 +10,7 @@ function library(dir: string, books = 3) {
   // Links, because the tests that interrupt a scan need thousands of books.
   for (let i = 0; i < books; i++) linkSync(testBook("jpeg-grey.zip"), join(root, `book ${i}.zip`));
   if (books > 100) commitLinks(root);
-  writeFileSync(join(dir, "settings.toml"), `[library]\nroots = [${JSON.stringify(root)}]\n`);
+  setRoots(dir, root);
   return root;
 }
 
@@ -167,7 +167,7 @@ test("the library tells what the last scan could not read, until a scan can read
   const dir = info.outputDir, root = library(dir), disk = join(dir, "disk"), comics = join(disk, "comics");
   mkdirSync(comics, { recursive: true });
   linkSync(testBook("png.zip"), join(comics, "far.zip"));
-  writeFileSync(join(dir, "settings.toml"), `[library]\nroots = ${JSON.stringify([root, comics])}\n`);
+  setRoots(dir, [root, comics]);
   const s = await startProgram([], dir), scanNow = page.getByRole("button", { name: "Scan now" }), leftOut = page.locator(".left-out");
   const folder = `The folder ${comics} is empty or cannot be read. Is its disk connected?`;
   const name = "1 file or folder was skipped, because its name is not UTF-8.";

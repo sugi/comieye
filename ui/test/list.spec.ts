@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, linkSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
-import { commitLinks, expect, isRunning, signIn, startProgram, test as base, testBook, type Started } from "./app.ts";
+import { commitLinks, expect, isRunning, setRoots, signIn, startProgram, test as base, testBook, type Started } from "./app.ts";
 import { fill, row, sortKey } from "./rows.ts";
 
 interface Fixtures {
@@ -30,7 +30,6 @@ const test = base.extend<Fixtures>({
   },
 });
 
-const setRoots = (dir: string, ...roots: string[]) => writeFileSync(join(dir, "settings.toml"), `[library]\nroots = ${JSON.stringify(roots)}\n`);
 function put(root: string, name: string, book = "jpeg-grey.zip") {
   mkdirSync(dirname(join(root, name)), { recursive: true });
   copyFileSync(testBook(book), join(root, name));

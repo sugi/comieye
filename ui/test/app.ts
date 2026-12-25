@@ -22,17 +22,27 @@ export const isRunning = (pid: number) => { try { process.kill(pid, 0); return t
 export interface Address { url: string; token: string }
 export interface Started extends Address { process: ChildProcess; data: string }
 
-export async function startProgram(args: string[], data: string, file = program): Promise<Started> {
+/** Starts comieye and waits for the first line that it prints. */
+export async function launch(file: string, args: string[], data: string, stdin: "pipe" | "ignore") {
   // The trash is in here too, so that no test can reach the one of the person who runs it.
   const env = { ...process.env, COMIEYE_DATA: data, XDG_DATA_HOME: join(data, "share") };
-  const process_ = spawn(file, ["app", ...args], { stdio: ["pipe", "pipe", "inherit"], env });
+  const child: ChildProcess = spawn(file, args, { stdio: [stdin, "pipe", "inherit"], env });
   const line = await new Promise<string>((ok, ng) => {
-    const lines = createInterface({ input: process_.stdout! });
+    const lines = createInterface({ input: child.stdout! });
     lines.once("line", ok);
     lines.once("close", () => ng(new Error("comieye ended early")));
   });
-  return { ...(JSON.parse(line) as Address), process: process_, data };
+  return { child, line };
 }
+
+export async function startProgram(args: string[], data: string, file = program): Promise<Started> {
+  const { child, line } = await launch(file, ["app", ...args], data, "pipe");
+  return { ...(JSON.parse(line) as Address), process: child, data };
+}
+
+/** Writes a settings file with these library folders. `more` follows them. */
+export const setRoots = (data: string, roots: string | string[], more = "") =>
+  writeFileSync(join(data, "settings.toml"), `[library]\nroots = ${JSON.stringify([roots].flat())}\n${more}`);
 
 /** Drives the reader and knows which page numbers are drawn on screen. */
 export class ReaderPage {

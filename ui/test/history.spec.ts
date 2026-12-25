@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, linkSync, mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, linkSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { commitLinks, expect, ReaderPage, signIn, startProgram, test, testBook, type Started } from "./app.ts";
+import { commitLinks, expect, ReaderPage, setRoots, signIn, startProgram, test, testBook, type Started } from "./app.ts";
 
 const call = async (s: Started, method: string, path: string, body?: unknown) => {
   const headers = { cookie: `comieye=${s.token}`, "content-type": "application/json" };
@@ -26,7 +26,7 @@ async function library(dir: string, copies: number) {
   const root = join(dir, "books");
   mkdirSync(root, { recursive: true });
   for (let i = 0; i < copies; i++) copyFileSync(testBook("jpeg-grey.zip"), join(root, `book ${i}.zip`));
-  writeFileSync(join(dir, "settings.toml"), `[library]\nroots = [${JSON.stringify(root)}]\n`);
+  setRoots(dir, root);
   const s = await startProgram([], dir);
   const ids = () => query(s, "SELECT id FROM books ORDER BY name").map((r) => r.id as number);
   await expect.poll(ids).toHaveLength(copies);

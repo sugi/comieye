@@ -3,7 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, isRunning, program, ReaderPage, signIn, startProgram, test, testBook } from "./app.ts";
+import { expect, isRunning, program, ReaderPage, setRoots, signIn, startProgram, test, testBook } from "./app.ts";
 
 /** Folders of unpacked books. */
 const unpacked = (data: string) => {
@@ -140,7 +140,7 @@ test("RAR, 7z and PDF books are found, read and opened again where they were lef
   const dir = info.outputDir, books = ["solid.rar", "solid.7z", "image.pdf"];
   mkdirSync(join(dir, "books"), { recursive: true });
   for (const name of books) copyFileSync(testBook(name), join(dir, "books", `Kaibe ${name}`));
-  writeFileSync(join(dir, "settings.toml"), `[library]\nroots = [${JSON.stringify(join(dir, "books"))}]\n`);
+  setRoots(dir, join(dir, "books"));
   let s = await startProgram([], dir);
   try {
     await signIn(page, s);
