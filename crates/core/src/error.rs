@@ -20,7 +20,7 @@ pub enum Error {
     Broken(String),
     #[error("{0} is not supported")]
     Unsupported(String),
-    /// A part of the installation is missing or damaged.
+    /// Something is missing that can still come, such as a part of the installation.
     #[error("{0}")]
     Incomplete(String),
     #[error("{0}")]
@@ -41,7 +41,7 @@ impl Error {
         Self::Broken(e.to_string())
     }
 
-    /// Whether the disk or the installation failed, and not the book. The same book is worth trying again.
+    /// Whether something else than the book failed, such as the disk. The same book is worth trying again.
     pub fn is_temporary(&self) -> bool {
         match self {
             Self::Incomplete(_) => true,

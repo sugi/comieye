@@ -141,14 +141,17 @@ struct Shared {
 struct State {
     folder: Option<Arc<TempFolder>>,
     /// `None` until the page is unpacked or has failed.
-    pages: Vec<Option<Result<(), String>>>,
+    pages: Vec<Option<Result<(), Failure>>>,
 }
 
 /// Kept as text, because every later request for the page gets the error again.
-fn text(e: Error) -> String {
+type Failure = (fn(String) -> Error, String);
+
+fn failure(e: Error) -> Failure {
     match e {
-        Error::Broken(m) => m,
-        e => e.to_string(),
+        Error::Broken(m) => (Error::Broken, m),
+        e if e.is_temporary() => (Error::Incomplete, e.to_string()),
+        e => (Error::Broken, e.to_string()),
     }
 }
 
@@ -164,7 +167,7 @@ impl Unpacking {
         for (page, &entry) in pages.iter().enumerate() {
             match order.get_mut(entry) {
                 Some(o) => *o = Some(page),
-                None => state[page] = Some(Err(text(Error::TooLarge("unpacked book")))),
+                None => state[page] = Some(Err(failure(Error::TooLarge("unpacked book")))),
             }
         }
         order.truncate(order.iter().rposition(Option::is_some).map_or(0, |last| last + 1));
@@ -189,7 +192,7 @@ impl Unpacking {
         loop {
             match &state.pages[page] {
                 Some(Ok(())) => return Ok(folder.file(page)),
-                Some(Err(e)) => return Err(Error::Broken(e.clone())),
+                Some(Err((error, why))) => return Err(error(why.clone())),
                 None => cancel.check()?,
             }
             state = self.shared.changed.wait_timeout(state, Duration::from_millis(50)).unwrap().0;
@@ -206,12 +209,13 @@ impl Drop for Unpacking {
 impl Shared {
     fn unpack(&self, archive: &impl Archive, order: &[Option<usize>], folder: &TempFolder) {
         let mut each = |page, bytes: Result<Vec<u8>>| {
-            let stored = bytes.and_then(|b| Ok(folder.write(page, &b)?)).map_err(text);
+            let stored = bytes.and_then(|b| Ok(folder.write(page, &b)?)).map_err(failure);
             self.state.lock().unwrap().pages[page] = Some(stored);
             self.changed.notify_all();
         };
         let result = guarded(|| archive.unpack(order, &self.closed, &mut each));
-        let why = result.err().map_or("the archive ends before this page".into(), text);
+        let ended = Error::Broken("the archive ends before this page".into());
+        let why = failure(result.err().unwrap_or(ended));
         for p in self.state.lock().unwrap().pages.iter_mut().filter(|p| p.is_none()) {
             *p = Some(Err(why.clone()));
         }
