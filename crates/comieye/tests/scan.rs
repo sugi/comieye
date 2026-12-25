@@ -1,21 +1,24 @@
 //! What a scan of the running program could not read.
 
+#[expect(dead_code, reason = "other tests use the rest")]
+mod common;
+
 use std::{
     ffi::OsStr,
     fs,
-    io::{BufRead, BufReader, Read, Write},
-    net::TcpStream,
+    io::{BufRead, BufReader},
+    net::SocketAddr,
     os::unix::ffi::OsStrExt,
     path::Path,
     process::{Child, Command, Stdio},
-    time::{Duration, Instant},
 };
 
+use common::{ask, wait_until};
 use serde_json::{Value, json};
 
 struct Program {
     child: Child,
-    address: String,
+    address: SocketAddr,
     cookie: String,
 }
 
@@ -36,7 +39,7 @@ fn start(data: &Path, args: &[&str]) -> Program {
         .unwrap();
     let mut line = String::new();
     BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
-    let address = line.split_once("http://").unwrap().1.split('/').next().unwrap().into();
+    let address = line.split_once("http://").unwrap().1.split('/').next().unwrap().parse().unwrap();
     let token =
         serde_json::from_str::<Value>(&line).map_or(String::new(), |v| v["token"].as_str().unwrap().into());
     Program { child, address, cookie: format!("comieye={token}") }
@@ -44,25 +47,17 @@ fn start(data: &Path, args: &[&str]) -> Program {
 
 impl Program {
     fn scan(&self, method: &str) -> Value {
-        let (to, cookie) = (&self.address, &self.cookie);
-        let mut s = TcpStream::connect(to).unwrap();
-        write!(s, "{method} /api/scan HTTP/1.1\r\nHost: {to}\r\nOrigin: http://{to}\r\nCookie: {cookie}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n").unwrap();
-        let mut out = String::new();
-        s.read_to_string(&mut out).unwrap();
-        serde_json::from_str(out.split_once("\r\n\r\n").unwrap().1).unwrap()
+        serde_json::from_str(&ask(self.address, method, "/api/scan", &self.cookie, "").body).unwrap()
     }
 
     /// The folders, the number of names and the number of changes after the running scan.
     fn left_out(&self) -> [Value; 3] {
-        let limit = Instant::now() + Duration::from_secs(60);
-        loop {
-            let status = self.scan("GET");
-            if status["running"] == false {
-                return ["unreadable", "skipped", "changes"].map(|k| status[k].clone());
-            }
-            assert!(Instant::now() < limit, "the scan does not end: {status}");
-            std::thread::sleep(Duration::from_millis(20));
-        }
+        let mut status = Value::Null;
+        wait_until("the scan ends", || {
+            status = self.scan("GET");
+            status["running"] == false
+        });
+        ["unreadable", "skipped", "changes"].map(|k| status[k].clone())
     }
 }
 
@@ -81,6 +76,8 @@ fn folders_and_names_that_cannot_be_read_are_reported_until_a_scan_can_read_them
     // Browsers get only the last part of the path.
     let browser = start(dir.path(), &["serve", "--address", "127.0.0.1:0"]);
     assert_eq!(browser.left_out(), [json!(["comics"]), json!(1), json!(0)]);
+    assert_eq!(browser.scan("POST")["unreadable"], json!(["comics"]));
+    browser.left_out();
 
     fs::create_dir_all(&gone).unwrap();
     fs::remove_file(&bad).unwrap();

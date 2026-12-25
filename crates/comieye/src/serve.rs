@@ -25,7 +25,7 @@ use tokio::signal::unix::{SignalKind, signal};
 use crate::{
     auth::{self, Auth},
     books::Books,
-    caller::{Access, Caller},
+    caller::Access,
     scan,
     server::{self, AppState, Shared},
 };
@@ -80,7 +80,7 @@ pub fn run(args: Args) -> Result<()> {
     })
 }
 
-fn state(places: Places, settings: Settings, ip: IpAddr) -> Result<Shared> {
+pub fn state(places: Places, settings: Settings, ip: IpAddr) -> Result<Shared> {
     let db = Db::web(&places.data)?;
     let only_local = ip.to_canonical().is_loopback();
     if !auth::has_password(&db)? {
@@ -138,7 +138,7 @@ async fn told_to_end() {
     }
 }
 
-async fn serve(
+pub async fn serve(
     listener: tokio::net::TcpListener,
     state: Shared,
     end: impl Future<Output = ()>,
@@ -157,7 +157,7 @@ async fn serve(
 }
 
 /// Waits until nobody has used the program for a while.
-async fn idle(state: &Shared, limit: Duration) {
+pub async fn idle(state: &Shared, limit: Duration) {
     let Access::Web(web) = &state.access else { return std::future::pending().await };
     loop {
         if state.scan.status().running || state.make_thumbs.status().running {
@@ -214,7 +214,7 @@ impl Web {
         self.auth.has_password()
     }
 
-    pub async fn identify(&self, mut req: Request, next: Next) -> Response {
+    pub async fn identify(&self, req: Request, next: Next) -> Response {
         let reads = matches!(*req.method(), Method::GET | Method::HEAD);
         if let Err(why) = self.auth.check_address(req.headers(), !reads) {
             return (StatusCode::FORBIDDEN, why).into_response();
@@ -233,7 +233,6 @@ impl Web {
         }
         // An open tab asks for this every few seconds, also when nobody looks at it.
         let is_used = !(reads && path == "/api/scan");
-        req.extensions_mut().insert(Caller::Web);
         if !is_used {
             return next.run(req).await;
         }
