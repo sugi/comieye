@@ -30,6 +30,11 @@ const THUMBS: &[&str] = &[
 );",
     // Books that start with a BMP image can be shown now.
     FORGET_BROKEN,
+    // Pages that could not be drawn because PDFium did not load were stored as broken.
+    FORGET_BROKEN,
+    // PDF pages were stretched to 300x430. The size is in the header of the JPEG, for a grey or a colour image.
+    "DELETE FROM thumbs WHERE instr(substr(image, 1, 1000), x'ffc0000b0801ae012c')
+    OR instr(substr(image, 1, 1000), x'ffc000110801ae012c')",
 ];
 
 /// Add this to `THUMBS` again when more images can be shown than before.
