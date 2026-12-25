@@ -101,6 +101,22 @@ test("values apply to the next book that is opened, and can be reset", async ({ 
   expect(file(s)).not.toContain("spread");
 });
 
+test("the answer to a change does not undo what is being typed", async ({ startWith, signIn, page }) => {
+  const s = await startWith("");
+  await signIn(s);
+  const { sent, release } = await hold(page);
+  await open(page, s);
+  await page.getByLabel("Spread", { exact: true }).check();
+  await expect.poll(() => sent).toHaveLength(1);
+  const speed = page.getByLabel("Speed of a held key", { exact: true });
+  await speed.fill("20");
+  release();
+  await expect(state(page)).toHaveText("Saved");
+  await expect(speed).toHaveValue("20");
+  await speed.press("Enter");
+  await expect.poll(() => file(s)).toContain("pages_per_second = 20");
+});
+
 test("a value that comieye refuses is not stored", async ({ startWith, signIn, page }) => {
   const s = await startWith('[[commands]]\nname = "Look"\nrun = ["xdg-open", "{path}"]\n'), before = file(s);
   await signIn(s);
