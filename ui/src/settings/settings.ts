@@ -114,9 +114,12 @@ const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(
 
 export function settingsScreen(root: HTMLElement): () => void {
   const ended = new AbortController(), { signal } = ended;
-  /** Values that are not stored yet. `undefined` goes back to the default. */
+  /** Changes without an answer yet. `undefined` goes back to the default. */
   const waiting = new Map<string, unknown>();
   let now: InFile, timer = 0, notes = "", saving = Promise.resolve();
+  /** The value on screen. The next change of a list starts from it, not from the last answer. */
+  const current = (key: string) =>
+    waiting.has(key) ? waiting.get(key) ?? valueIn(now.defaults, key) : valueIn(now.settings, key);
 
   const state = el("output", { className: "quiet" });
   const body = el("div", {});
@@ -134,11 +137,11 @@ export function settingsScreen(root: HTMLElement): () => void {
     waiting.set(key, value);
     clearTimeout(timer);
     timer = window.setTimeout(() => { saving = saving.then(save); }, pause);
+    show();
   }
 
   async function save() {
     const values = [...waiting];
-    waiting.clear();
     const note = notes;
     notes = "";
     let problem = "";
@@ -148,6 +151,7 @@ export function settingsScreen(root: HTMLElement): () => void {
       } catch (e) {
         problem = (e as Error).message;
       }
+      if (waiting.get(key) === value) waiting.delete(key);
     }
     if (signal.aborted || !values.length) return;
     tell(problem ? t("Not saved: {why}", { why: problem }) : note ? t("Saved. {note}", { note }) : t("Saved"), !!problem);
@@ -175,23 +179,18 @@ export function settingsScreen(root: HTMLElement): () => void {
   });
 
   const keys = keyRows({
-    keys: () => {
-      const all = { ...now.settings.keys };
-      for (const a of Object.keys(all) as (keyof Keys)[]) {
-        if (waiting.has(`keys.${a}`)) all[a] = (waiting.get(`keys.${a}`) as string[] | undefined) ?? now.defaults.keys[a];
-      }
-      return all;
-    },
+    keys: () => Object.fromEntries(Object.keys(now.settings.keys).map((a) => [a, current(`keys.${a}`)])) as Keys,
     defaults: () => now.defaults.keys,
     change: (action, list) => change(`keys.${action}`, list),
     note: (text) => { notes = `${notes} ${text}`.trim(); },
   });
 
   const folders = el("ul", { className: "roots" });
+  const roots = () => current("library.roots") as string[];
   const setFolders = (list: string[]) => change("library.roots", list);
   const add = (more: string[]) => {
-    const roots = now.settings.library.roots, fresh = more.filter((f) => f && !roots.includes(f));
-    if (fresh.length) setFolders([...roots, ...fresh]);
+    const fresh = more.filter((f) => f && !roots().includes(f));
+    if (fresh.length) setFolders([...roots(), ...fresh]);
   };
   const path = el("input", { type: "text", placeholder: "/path/to/books", ariaLabel: t("Path of a folder"), spellcheck: false, autocomplete: "off" });
   const form = el("form", { className: "add" }, path, el("button", {}, t("Add")));
@@ -208,17 +207,14 @@ export function settingsScreen(root: HTMLElement): () => void {
   }
 
   function show() {
-    const { settings } = now;
     for (const r of rows) r.show();
     keys.show();
-    if (!waiting.has("library.roots")) {
-      folders.replaceChildren(...settings.library.roots.map((f) => {
-        const remove = el("button", { type: "button", ariaLabel: t("Remove {name}", { name: f }) }, t("Remove"));
-        remove.addEventListener("click", () => setFolders(now.settings.library.roots.filter((r) => r !== f)));
-        return el("li", {}, el("span", {}, f), remove);
-      }));
-      if (settings.library.roots.includes(path.value.trim().replace(/(.)\/+$/, "$1"))) path.value = "";
-    }
+    folders.replaceChildren(...roots().map((f) => {
+      const remove = el("button", { type: "button", ariaLabel: t("Remove {name}", { name: f }) }, t("Remove"));
+      remove.addEventListener("click", () => setFolders(roots().filter((r) => r !== f)));
+      return el("li", {}, el("span", {}, f), remove);
+    }));
+    if (now.settings.library.roots.includes(path.value.trim().replace(/(.)\/+$/, "$1"))) path.value = "";
   }
 
   const languages: [Language | "", string][] = [["", t("Same as the system")], ["en", "English"],

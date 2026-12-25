@@ -47,6 +47,7 @@ test("a folder is added in an empty library, and removed again", async ({ startW
   await page.getByRole("link", { name: "Settings" }).click();
   await page.getByRole("button", { name: `Remove ${books}` }).click();
   await expect(page.locator(".roots li")).toHaveCount(0);
+  await expect(state(page)).toHaveText("Saved");
   await page.keyboard.press("Escape");
   await expect(page.locator(".count")).toHaveText("0 books");
 });
@@ -231,5 +232,6 @@ test("a click elsewhere ends the waiting for a key", async ({ startWith, signIn,
   await add.click();
   await page.keyboard.press("Control+Alt+q");
   await expect(page.getByRole("button", { name: "Remove Ctrl+Alt+Q: Spread" })).toBeVisible();
+  await expect(state(page)).toHaveText("Saved");
   expect(file(s)).toBe('[keys]\nspread = ["s", "Ctrl+Alt+q"]\n');
 });
