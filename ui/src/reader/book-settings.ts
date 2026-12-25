@@ -7,25 +7,8 @@ import { queue, type Queue } from "../queue.ts";
 import type { Panel, ReaderPart } from "./parts.ts";
 import type { Reader, ViewSettings } from "./reader.ts";
 
-type Value = string | boolean;
-
-/** The values the reader can change, by the names used in the settings file. */
-function byKey(s: Partial<ViewSettings>): Record<string, Value> {
-  const all = { "view.fit": s.fit, "view.allow_upscale": s.upscale, "view.spread": s.spread, "view.shift": s.shift,
-    "view.direction": s.rtl === undefined ? undefined : s.rtl ? "rtl" : "ltr" };
-  return Object.fromEntries(Object.entries(all).filter((e): e is [string, Value] => e[1] !== undefined));
-}
-
-function forReader(key: string, v: unknown): Partial<ViewSettings> {
-  switch (key) {
-    case "view.fit": return { fit: v as ViewSettings["fit"] };
-    case "view.allow_upscale": return { upscale: v as boolean };
-    case "view.spread": return { spread: v as boolean };
-    case "view.shift": return { shift: v as boolean };
-    case "view.direction": return { rtl: v === "rtl" };
-    default: return {};
-  }
-}
+/** The values that the reader itself shows. */
+const isView = (key: string) => key.startsWith("view.");
 
 /** Stores what is changed in the reader for this book, and shows it in a panel. */
 export class BookSettingsPart implements ReaderPart {
@@ -43,7 +26,11 @@ export class BookSettingsPart implements ReaderPart {
     this.#applied = reader.book;
     this.#changes = queue<Applied>(`/books/${reader.book.id}/settings`, (answer, key, value) => {
       this.#applied = answer;
-      if (value === undefined && !this.#changes.waiting.has(key)) this.#show(key);
+      if (value === undefined && isView(key) && !this.#changes.waiting.has(key)) {
+        this.#resetting = true;
+        this.#show(key, valueOf(answer.settings, key));
+        this.#resetting = false;
+      }
       this.#update();
     }, (e) => {
       this.#error.textContent = e ? t("Not stored: {why}", { why: e.message }) : "";
@@ -53,7 +40,7 @@ export class BookSettingsPart implements ReaderPart {
     const table = el("table", { className: "values" });
     for (const [key, { label, options }] of Object.entries(BOOK_SETTINGS)) {
       const control = choice(options ?? [[true, t("On")], [false, t("Off")]])((value) => {
-        if (key.startsWith("view.")) reader.change(forReader(key, value));
+        if (isView(key)) this.#show(key, value);
         else this.#changes.change(key, value);
         control.input.blur();
       });
@@ -72,7 +59,7 @@ export class BookSettingsPart implements ReaderPart {
   }
 
   changed(settings: Partial<ViewSettings>) {
-    if (!this.#resetting) for (const [key, value] of Object.entries(byKey(settings))) this.#changes.change(key, value);
+    if (!this.#resetting) for (const [name, value] of Object.entries(settings)) this.#changes.change(`view.${name}`, value);
     this.#update();
   }
 
@@ -80,17 +67,14 @@ export class BookSettingsPart implements ReaderPart {
     this.#changes.close();
   }
 
-  #show(key: string) {
-    this.#resetting = true;
-    const change = forReader(key, valueOf(this.#applied.settings, key));
-    if (Object.keys(change).length) this.#reader.change(change);
-    this.#resetting = false;
+  #show(key: string, value: unknown) {
+    this.#reader.change({ [key.split(".")[1]!]: value });
   }
 
   #update() {
-    const now = byKey(this.#reader.settings);
+    const now = { ...this.#applied.settings, view: this.#reader.settings };
     for (const [key, { control, global, reset }] of this.#rows) {
-      control.show(now[key] ?? valueOf(this.#applied.settings, key));
+      control.show(valueOf(now, key));
       reset.hidden = !(key in this.#applied.own);
       global.hidden = !reset.hidden;
     }
