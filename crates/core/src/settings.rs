@@ -623,20 +623,67 @@ mod tests {
 
     #[test]
     fn every_value_except_commands_can_be_stored() {
-        let mut all = serde_json::to_value(Settings::default()).unwrap();
         let dir = tempfile::tempdir().unwrap();
-        for key in FILE_KEYS {
-            let (section, name) = key.split_once('.').unwrap();
-            let default = all[section].as_object_mut().unwrap().remove(name).unwrap();
-            store(&dir.path().join("settings.toml"), key, Some(&default)).unwrap();
+        let path = dir.path().join("settings.toml");
+        let mut all = json!(Settings::default());
+        assert_eq!(all.as_object_mut().unwrap().remove("commands"), Some(json!([])));
+        for (section, values) in all.as_object().unwrap() {
+            for (name, value) in values.as_object().unwrap() {
+                store(&path, &format!("{section}.{name}"), Some(value)).unwrap();
+            }
         }
-        let left: Vec<_> = all
-            .as_object()
-            .unwrap()
-            .iter()
-            .filter(|(_, v)| v.as_object().is_none_or(|o| !o.is_empty()))
-            .collect();
-        assert_eq!(left, [(&"commands".to_string(), &json!([]))]);
+        let text = fs::read_to_string(&path).unwrap();
+        for key in [
+            "commands",
+            "commands.run",
+            "commands.0",
+            "view",
+            "view.",
+            "view.nothing",
+            "view.shift",
+            "view.fit.x",
+            "nothing",
+            "nothing.fit",
+            ".fit",
+        ] {
+            for value in [Some(json!(true)), None] {
+                let e = store(&path, key, value.as_ref()).unwrap_err().to_string();
+                assert_eq!(e, format!("{key} can only be changed in the settings file"));
+            }
+        }
+        assert_eq!(fs::read_to_string(&path).unwrap(), text);
+    }
+
+    #[test]
+    fn a_book_has_its_own_enhance_view_and_open_at_only() {
+        let set = |key: &str, value: &Value| {
+            Settings::default().for_book(&Overrides::from([(key.into(), value.clone())]))
+        };
+        let all = json!(Settings::default().for_book(&Overrides::new()).unwrap());
+        for section in ["enhance", "view"] {
+            for (name, value) in all[section].as_object().unwrap() {
+                set(&format!("{section}.{name}"), value).unwrap();
+            }
+        }
+        assert!(set("view.shift", &json!(true)).unwrap().view.shift);
+        assert_eq!(set("reading.open_at", &json!("start")).unwrap().reading.open_at, OpenAt::Start);
+        for key in [
+            "reading.pages_per_second",
+            "reading.prepared_mb",
+            "library.roots",
+            "web.address",
+            "keys.fit",
+            "commands",
+            "commands.run",
+            "view",
+            "view.nothing",
+            "enhance.shift",
+            "nothing",
+            "nothing.fit",
+        ] {
+            let e = set(key, &json!(128)).unwrap_err().to_string();
+            assert_eq!(e, format!("{key} cannot be set for one book"));
+        }
     }
 
     #[test]
@@ -651,17 +698,11 @@ mod tests {
         }
         let s = Settings::parse("[keys]\nforward = [\"j\", \"Space\"]\nfit = []").unwrap();
         assert_eq!((s.keys.forward.len(), s.keys.fit.len(), s.keys.back.len()), (2, 0, 1));
-        assert!(Settings::parse("[keys]\nforward = [\"J\"]").is_err());
-        assert!(Settings::parse("[keys]\nfoward = [\"j\"]").is_err());
-    }
-
-    #[test]
-    fn every_book_key_exists() {
-        let s = serde_json::to_value(Settings::default().for_book(&Overrides::new()).unwrap()).unwrap();
-        for key in BOOK_KEYS {
-            let (section, name) = key.split_once('.').unwrap();
-            assert!(!s[section][name].is_null(), "{key}");
+        for action in json!(Keys::default()).as_object().unwrap().keys() {
+            let e = Settings::parse(&format!("[keys]\n{action} = [\"j\", \"J\"]")).unwrap_err().to_string();
+            assert!(e.starts_with("there is no key \"J\""), "{action}: {e}");
         }
+        assert!(Settings::parse("[keys]\nfoward = [\"j\"]").is_err());
     }
 
     #[test]
@@ -671,9 +712,6 @@ mod tests {
             ("enhance.gamma", json!(0)),
             ("enhance.target_black", json!(255)),
             ("enhance.page_adapt", json!(2)),
-            ("library.roots", json!([])),
-            ("reading.prepared_mb", json!(128)),
-            ("nothing", json!(1)),
         ] {
             assert!(Settings::default().for_book(&Overrides::from([(key.into(), value)])).is_err(), "{key}");
         }
