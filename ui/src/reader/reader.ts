@@ -1,4 +1,4 @@
-import { get, send, stream, type Fit, type Opened, type Placed } from "../api.ts";
+import { get, send, stream, type BookSettings, type Fit, type Opened, type Placed } from "../api.ts";
 import { bench } from "../bench.ts";
 import { el } from "../dom.ts";
 import { answer, t } from "../i18n.ts";
@@ -14,14 +14,7 @@ import { Retry } from "./retry.ts";
 import { advance, clamp, offsetAt, partOf, place, start, type Offset, type Size } from "./scroll.ts";
 import { Toolbar } from "./toolbar.ts";
 
-export interface ViewSettings {
-  fit: Fit;
-  upscale: boolean;
-  spread: boolean;
-  shift: boolean;
-  rtl: boolean;
-  pagesPerSecond: number;
-}
+export type ViewSettings = BookSettings["view"];
 
 const HOLD_MS = 300;
 const NONE: Size = { w: 0, h: 0 };
@@ -80,11 +73,10 @@ export class Reader {
     this.#actionOf = finder(book.keys);
     this.page = Math.min(book.start, book.pages - 1);
     const { view, reading } = book.settings;
-    this.settings = { fit: view.fit, upscale: view.allow_upscale, spread: view.spread, shift: view.shift,
-      rtl: view.direction === "rtl", pagesPerSecond: reading.pages_per_second };
+    this.settings = { ...view };
     if (!isLoopback(location.hostname)) {
       this.#network = new Network({
-        shortest: () => 1000 * (this.#units[this.#target]?.length ?? 1) / this.settings.pagesPerSecond,
+        shortest: () => 1000 * (this.#units[this.#target]?.length ?? 1) / this.book.settings.reading.pages_per_second,
         changed: () => this.#loader.restart(),
       });
     }
@@ -131,6 +123,10 @@ export class Reader {
     return this.#hold !== null;
   }
 
+  get rtl() {
+    return this.settings.direction === "rtl";
+  }
+
   /** Changes how pages are shown and keeps the current page on screen. */
   change(settings: Partial<ViewSettings>) {
     Object.assign(this.settings, settings);
@@ -148,6 +144,10 @@ export class Reader {
 
   setFit(fit: Fit) {
     if (fit !== this.settings.fit) this.change({ fit });
+  }
+
+  toggle(name: Exclude<keyof ViewSettings, "fit">) {
+    this.change({ [name]: name === "direction" ? (this.rtl ? "ltr" : "rtl") : !this.settings[name] });
   }
 
   /** Turns what is on screen to the right. A spread turns as one. */
@@ -173,7 +173,7 @@ export class Reader {
   step(forward: boolean) {
     if (this.#queued && !this.#hasFailed) return void this.#queued.push(() => this.step(forward));
     const moved = this.#target === this.#shown
-      ? advance(this.#offset, this.#size, this.#view, this.settings.rtl, forward) : null;
+      ? advance(this.#offset, this.#size, this.#view, this.rtl, forward) : null;
     if (moved) this.#scroll(moved);
     else this.turn(forward, !forward);
   }
@@ -231,8 +231,8 @@ export class Reader {
   }
 
   #streamPath(unit: number, forward: boolean, more: object = {}) {
-    const { fit, upscale, spread, shift, rtl } = this.settings, { w, h } = this.#view;
-    const q = { w, h, fit, upscale, spread, shift, rtl, unit, forward,
+    const { fit, allow_upscale: upscale, spread, shift } = this.settings, { w, h } = this.#view;
+    const q = { w, h, fit, upscale, spread, shift, rtl: this.rtl, unit, forward,
       ...(this.#turned.size && { turned: [...this.#turned].map(([page, turns]) => `${page}:${turns}`).join() }), ...more };
     return `/books/${this.book.id}/stream?${new URLSearchParams(Object.entries(q).map(([k, v]) => [k, String(v)]))}`;
   }
@@ -316,7 +316,7 @@ export class Reader {
     this.#put(r);
     this.#endFailure();
     this.#offset = this.#kept ? offsetAt(this.#kept, this.#size, this.#view)
-      : start(this.#size, this.#view, this.settings.rtl, !this.#enterAtEnd);
+      : start(this.#size, this.#view, this.rtl, !this.#enterAtEnd);
     this.#kept = null;
     this.#stage.querySelectorAll(".broken").forEach((e) => e.remove());
     this.#stage.append(...header.pages.filter((p) => p.error).map((p) => this.#broken(p)));
@@ -368,7 +368,7 @@ export class Reader {
   }
 
   #part() {
-    return partOf(this.#offset, this.#size, this.#view, this.settings.rtl);
+    return partOf(this.#offset, this.#size, this.#view, this.rtl);
   }
 
   /** For the page on screen, before it is prepared in another way. */
@@ -405,7 +405,7 @@ export class Reader {
     if (e.target instanceof HTMLElement && e.target.closest("input:not([type=range]), select, textarea") && !this.#toolbar.isClosedList(e.target)) return;
     const action = this.#actionOf(e);
     if (!action) return;
-    const { rtl, upscale, spread, shift } = this.settings;
+    const { rtl } = this;
     const line = Math.round(this.#view.h / 10);
     const press = (forward: boolean, once: () => void) => {
       if (e.repeat || this.#hold?.key === e.code) return;
@@ -428,10 +428,10 @@ export class Reader {
       case "fit_width": once(() => this.setFit("width")); break;
       case "fit_height": once(() => this.setFit("height")); break;
       case "fit_original": once(() => this.setFit("original")); break;
-      case "enlarge": once(() => this.change({ upscale: !upscale })); break;
-      case "spread": once(() => this.change({ spread: !spread })); break;
-      case "shift_pairs": once(() => this.change({ shift: !shift })); break;
-      case "direction": once(() => this.change({ rtl: !rtl })); break;
+      case "enlarge": once(() => this.toggle("allow_upscale")); break;
+      case "spread": once(() => this.toggle("spread")); break;
+      case "shift_pairs": once(() => this.toggle("shift")); break;
+      case "direction": once(() => this.toggle("direction")); break;
       case "rotate": once(() => this.rotate()); break;
       case "image_adjustments": case "book_settings": once(() => this.#toolbar.openPanel(action)); break;
       case "full_screen":
@@ -448,7 +448,7 @@ export class Reader {
     const hold = { key, frame: 0, timer: 0 };
     this.#hold = hold;
     hold.timer = window.setTimeout(() => {
-      const pace = new Pace(performance.now(), this.settings.pagesPerSecond);
+      const pace = new Pace(performance.now(), this.book.settings.reading.pages_per_second);
       const frame = () => {
         hold.frame = requestAnimationFrame(frame);
         if (this.#queued) return;

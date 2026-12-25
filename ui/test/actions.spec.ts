@@ -1,46 +1,27 @@
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, isRunning, signIn, startProgram, test as base, testBook, type Started } from "./app.ts";
+import { expect, isRunning, request, setRoots, test as base, testBook, type Started } from "./app.ts";
 
-interface Fixtures {
+const test = base.extend({
   /** Folder for the books, the data of the program and its trash. */
-  dir: string;
-  open: (commands?: [string, ...string[]][]) => Promise<Started>;
-}
-
-const test = base.extend<Fixtures>({
-  dir: async ({}, use, info) => {
-    mkdirSync(join(info.outputDir, "books"), { recursive: true });
-    await use(info.outputDir);
-    rmSync(info.outputDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  },
-  open: async ({ page, dir }, use) => {
-    const running: Started[] = [];
-    await use(async (commands = []) => {
-      writeFileSync(join(dir, "settings.toml"), [`[library]\nroots = [${JSON.stringify(join(dir, "books"))}]`,
-        ...commands.map(([name, ...run]) => `[[commands]]\nname = ${JSON.stringify(name)}\nrun = ${JSON.stringify(run)}`)].join("\n"));
-      const s = await startProgram([], dir);
-      running.push(s);
-      await signIn(page, s);
-      await page.goto(s.url);
-      return s;
-    });
-    for (const s of running) s.process.kill("SIGKILL");
+  dir: async ({ dir }, use) => {
+    mkdirSync(join(dir, "books"), { recursive: true });
+    setCommands(dir);
+    await use(dir);
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   },
 });
+
+const setCommands = (dir: string, ...commands: [string, ...string[]][]) => setRoots(dir, join(dir, "books"),
+  commands.map(([name, ...run]) => `[[commands]]\nname = ${JSON.stringify(name)}\nrun = ${JSON.stringify(run)}`).join("\n"));
 
 function put(dir: string, name: string, book = "jpeg-grey.zip") {
   const path = join(dir, "books", name);
   mkdirSync(dirname(path), { recursive: true });
   copyFileSync(testBook(book), path);
 }
-const call = async (s: Started, method: string, path: string, body?: unknown) => {
-  const headers = { cookie: `comieye=${s.token}`, "content-type": "application/json" };
-  const r = await fetch(new URL(`/api${path}`, s.url), { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-  return { status: r.status, body: await r.json().catch(() => null) as any };
-};
-const books = async (s: Started) => new Map<string, number>((await call(s, "GET", "/library/books?limit=100")).body.books.map((b: any) => [b.name, b.id]));
+const books = async (s: Started) => new Map<string, number>((await request(s, "GET", "/library/books?limit=100")).body.books.map((b: any) => [b.name, b.id]));
 
 const titles = (page: Page) => page.locator(".tile .title");
 const tile = (page: Page, title: string) => page.locator(`.tile:has(.title:text-is(${JSON.stringify(title)}))`);
@@ -69,9 +50,9 @@ test("a book goes to the trash after a question, and comes back with its history
   await expect(titles(page)).toHaveCount(3);
   const ids = await books(s);
   for (const n of names) {
-    const { session } = (await call(s, "POST", `/books/${ids.get(n)}/open`)).body;
+    const { session } = (await request(s, "POST", `/books/${ids.get(n)}/open`)).body;
     const report = { started_at: session.started_at, page: 2, turned_ms: 5000, pages_read: 3, active_ms: 9000, finished: false };
-    expect((await call(s, "PUT", `/books/${ids.get(n)}/sessions/${session.id}`, report)).status).toBe(204);
+    expect((await request(s, "PUT", `/books/${ids.get(n)}/sessions/${session.id}`, report)).status).toBe(204);
   }
 
   for (const name of names) {
@@ -102,9 +83,9 @@ test("a book goes to the trash after a question, and comes back with its history
   await expect(titles(page)).toHaveCount(3);
   expect(await books(s)).toEqual(ids);
   for (const n of names) {
-    const history = (await call(s, "GET", `/books/${ids.get(n)}/sessions`)).body;
+    const history = (await request(s, "GET", `/books/${ids.get(n)}/sessions`)).body;
     expect(history.sessions).toEqual([expect.objectContaining({ pages_read: 3, active_ms: 9000 })]);
-    expect((await call(s, "POST", `/books/${ids.get(n)}/open`)).body.start).toBe(2);
+    expect((await request(s, "POST", `/books/${ids.get(n)}/open`)).body.start).toBe(2);
   }
 });
 
@@ -152,14 +133,14 @@ test("the unpacked files of a book go when it is moved to the trash", async ({ p
   await expect(titles(page)).toHaveCount(2);
   const ids = await books(s), temp = join(dir, "cache/unpacked");
   const unpacked = () => (existsSync(temp) ? readdirSync(temp) : []).filter((n) => n.startsWith(`book-${s.process.pid}-`));
-  for (const id of ids.values()) expect((await call(s, "POST", `/books/${id}/open`))).toMatchObject({ status: 200 });
+  for (const id of ids.values()) expect((await request(s, "POST", `/books/${id}/open`))).toMatchObject({ status: 200 });
   // It starts in the background.
   await expect.poll(unpacked).toHaveLength(2);
-  expect((await call(s, "POST", `/books/${ids.get("solid.7z")}/trash`)).status).toBe(204);
+  expect((await request(s, "POST", `/books/${ids.get("solid.7z")}/trash`)).status).toBe(204);
   await expect.poll(unpacked).toHaveLength(1);
   await expect(titles(page)).toHaveText(["other"]);
-  expect((await call(s, "POST", `/books/${ids.get("solid.7z")}/open`)).status).toBe(404);
-  expect((await call(s, "POST", `/books/${ids.get("other.7z")}/open`)).status).toBe(200);
+  expect((await request(s, "POST", `/books/${ids.get("solid.7z")}/open`)).status).toBe(404);
+  expect((await request(s, "POST", `/books/${ids.get("other.7z")}/open`)).status).toBe(200);
 });
 
 const SCRIPT = `#!/bin/sh
@@ -179,7 +160,8 @@ test("a command gets the exact path, and goes on after comieye has ended", async
   writeFileSync(script, SCRIPT);
   chmodSync(script, 0o755);
   const run = (out: string, ...first: string[]) => [...first, script, join(dir, out), "{path}", "{dir}", "{title}", "--name={title}"];
-  const s = await open([["Short one", ...run("short")] as [string, ...string[]], ["Long one", ...run("long", "/usr/bin/env", "WAIT=1")] as [string, ...string[]]]);
+  setCommands(dir, ["Short one", ...run("short")], ["Long one", ...run("long", "/usr/bin/env", "WAIT=1")]);
+  const s = await open();
   const read = (...at: string[]) => readFileSync(join(dir, ...at), "utf8");
   const title = name.replace(".zip", ""), path = join(dir, "books", folder, name);
   const expected = Buffer.from([path, dirname(path), title, `--name=${title}`].map((a) => `${a}\0`).join(""));
@@ -209,7 +191,8 @@ test("a command gets the exact path, and goes on after comieye has ended", async
 
 test("a command that cannot start shows why", async ({ page, dir, open }) => {
   put(dir, "book.zip");
-  await open([["Broken <b>one</b>", "/no/such/program", "{path}"]]);
+  setCommands(dir, ["Broken <b>one</b>", "/no/such/program", "{path}"]);
+  await open();
   await choose(page, "book", "Broken <b>one</b>");
   await expect(dialog(page)).toContainText("Broken <b>one</b>");
   await expect(dialog(page)).toContainText("Cannot start /no/such/program. No such file or directory");

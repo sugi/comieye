@@ -10,14 +10,20 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use rusqlite::{Connection, ErrorCode, TransactionBehavior};
+use rusqlite::{Connection, ErrorCode, TransactionBehavior, functions::FunctionFlags};
 
 pub use books::{BookRow, Stamp};
 
-use crate::{Error, Result};
+use crate::{Error, Result, text::sort_key};
 
 /// Each entry upgrades the database by one version. Never change an entry that was released, add a new one.
-const LIBRARY: &[&str] = &[include_str!("schema.sql")];
+const LIBRARY: &[&str] = &[
+    include_str!("schema.sql"),
+    // Numbers of ten digits and more were not in order.
+    "UPDATE books SET sort_key = sort_key(name) WHERE sort_key <> sort_key(name)",
+    // Page sizes are stored by page number, and pages with numbers in full width got another order.
+    "DELETE FROM page_info",
+];
 
 /// Thumbnails can be made again, so they are kept apart from the file that is copied before an upgrade.
 const THUMBS: &[&str] = &[
@@ -30,6 +36,11 @@ const THUMBS: &[&str] = &[
 );",
     // Books that start with a BMP image can be shown now.
     FORGET_BROKEN,
+    // Pages that could not be drawn because PDFium did not load were stored as broken.
+    FORGET_BROKEN,
+    // PDF pages were stretched to 300x430. The size is in the header of the JPEG, for a grey or a colour image.
+    "DELETE FROM thumbs WHERE instr(substr(image, 1, 1000), x'ffc0000b0801ae012c')
+    OR instr(substr(image, 1, 1000), x'ffc000110801ae012c')",
 ];
 
 /// Add this to `THUMBS` again when more images can be shown than before.
@@ -130,6 +141,8 @@ fn upgrade(c: &mut Connection, path: &Path, versions: &[&str], keep_copy: bool) 
     if found > versions.len() {
         return Err(newer(found));
     }
+    let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC;
+    c.create_scalar_function("sort_key", 1, flags, |x| Ok(sort_key(x.get_raw(0).as_str()?)))?;
     let t = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
     // Another process may have upgraded it while this one waited.
     let found = version(&t)?;
@@ -157,6 +170,10 @@ pub fn now() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{
+        book::PageSize,
+        image::{Pixels, encode},
+    };
 
     const V1: &str = "CREATE TABLE t (a INTEGER)";
     const V2: &str = "ALTER TABLE t ADD COLUMN b INTEGER NOT NULL DEFAULT 7";
@@ -168,6 +185,11 @@ mod tests {
             .map(|e| e.path())
             .filter(|p| p.to_string_lossy().contains(".v1."))
             .collect()
+    }
+
+    fn thumbs_after_upgrade(dir: &Path) -> String {
+        let sql = "SELECT group_concat(book_id) FROM thumbs";
+        Db::thumbs(dir).unwrap().with(|c| Ok(c.query_row(sql, [], |r| r.get(0))?)).unwrap()
     }
 
     #[test]
@@ -203,23 +225,97 @@ mod tests {
     }
 
     #[test]
+    fn the_library_is_copied_before_an_upgrade() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = Db::open(dir.path(), "library.db", &LIBRARY[..1], true).unwrap();
+        old.write(|c| Ok(c.execute("INSERT INTO roots (path) VALUES ('/books')", [])?)).unwrap();
+        Db::library(dir.path()).unwrap();
+        let copy = Connection::open(copies(dir.path()).pop().expect("a copy")).unwrap();
+        assert_eq!(version(&copy).unwrap(), 1);
+        let root: String = copy.query_row("SELECT path FROM roots", [], |r| r.get(0)).unwrap();
+        assert_eq!(root, "/books");
+    }
+
+    /// Databases that exist would never get a change to a step that they have behind them.
+    /// Add the hash of a new step here. Change one only when its step was never released.
+    #[test]
+    fn steps_of_an_upgrade_stay_as_they_are() {
+        for (steps, known) in [
+            (LIBRARY, &["e6b84d2dce4de194", "f6bf9accb63b2c09", "38bef8c1782dbd29"][..]),
+            (THUMBS, &["3d3143ece4d9c4d8", "a05ce1c8b3cc0b99", "a05ce1c8b3cc0b99", "10983ae3f356a0f3"]),
+            (WEB, &["971aaf62ac834398"]),
+        ] {
+            let hashes: Vec<_> =
+                steps.iter().map(|s| blake3::hash(s.as_bytes()).to_hex()[..16].to_string()).collect();
+            assert_eq!(hashes, known);
+        }
+    }
+
+    #[test]
     fn first_pages_that_could_not_be_shown_are_tried_again_after_an_upgrade() {
         let dir = tempfile::tempdir().unwrap();
         let old = Db::open(dir.path(), "thumbs.db", &THUMBS[..1], false).unwrap();
         old.write(|c| Ok(c.execute("INSERT INTO thumbs VALUES (1, 1, 1, NULL), (2, 1, 1, x'ff')", [])?))
             .unwrap();
-        let ids = Db::thumbs(dir.path()).unwrap().with(|c| {
-            Ok(c.query_row("SELECT group_concat(book_id) FROM thumbs", [], |r| r.get::<_, String>(0))?)
-        });
-        assert_eq!(ids.unwrap(), "2");
+        assert_eq!(thumbs_after_upgrade(dir.path()), "2");
+    }
+
+    #[test]
+    fn thumbnails_that_may_be_wrong_are_made_again_after_an_upgrade() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = Db::open(dir.path(), "thumbs.db", &THUMBS[..2], false).unwrap();
+        let store = |id: i64, image: Option<Vec<u8>>| {
+            old.write(|c| Ok(c.execute("INSERT INTO thumbs VALUES (?1, 1, 1, ?2)", (id, image))?)).unwrap();
+        };
+        for (id, w, h, channels) in
+            [(1, 300, 430, 1), (2, 300, 430, 3), (3, 300, 205, 1), (4, 293, 430, 3), (5, 430, 300, 1)]
+        {
+            let data = vec![200; (w * h) as usize * channels];
+            store(id, Some(encode(&Pixels { w, h, channels, data }, 80).unwrap()));
+        }
+        // It may have failed only because PDFium could not be loaded.
+        store(6, None);
+        assert_eq!(thumbs_after_upgrade(dir.path()), "3,4,5");
+    }
+
+    #[test]
+    fn books_named_by_long_numbers_are_in_order_after_an_upgrade() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = Db::open(dir.path(), "library.db", &LIBRARY[..1], true).unwrap();
+        let rows = "INSERT INTO books (path, name, sort_key, size, mtime, added_at) VALUES
+            ('/1000000000', '1000000000', '91000000000', 0, 0, 0),
+            ('/a 1', 'a 1', 'a 11', 0, 0, 0),
+            ('/999999999', '999999999', '9999999999', 0, 0, 0)";
+        old.write(|c| Ok(c.execute(rows, [])?)).unwrap();
+        let sql = "SELECT group_concat(name) FROM (SELECT name FROM books ORDER BY sort_key)";
+        let names: String =
+            Db::library(dir.path()).unwrap().with(|c| Ok(c.query_row(sql, [], |r| r.get(0))?)).unwrap();
+        assert_eq!(names, "999999999,1000000000,a 1");
+    }
+
+    /// They are stored by page number, and the order of the pages has changed.
+    #[test]
+    fn page_sizes_are_read_again_after_an_upgrade() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = Db::open(dir.path(), "library.db", &LIBRARY[..2], true).unwrap();
+        let row = "INSERT INTO books (path, name, sort_key, size, mtime, added_at) VALUES ('/a', 'a', 'a', 0, 0, 0)";
+        old.write(|c| Ok(c.execute(row, [])?)).unwrap();
+        let stamp = Stamp { size: 0, mtime: 0 };
+        old.store_page_sizes(1, stamp, &[PageSize::Pixels { w: 1, h: 2 }]).unwrap();
+        assert!(old.page_sizes(1, stamp).unwrap().is_some());
+        assert!(Db::library(dir.path()).unwrap().page_sizes(1, stamp).unwrap().is_none());
     }
 
     #[test]
     fn a_failed_upgrade_changes_nothing() {
         let dir = tempfile::tempdir().unwrap();
         Db::open(dir.path(), "x.db", &[V1], true).unwrap();
-        assert!(Db::open(dir.path(), "x.db", &[V1, "ALTER TABLE t ADD COLUMN c; nonsense"], true).is_err());
-        assert!(Db::open(dir.path(), "x.db", &[V1], true).is_ok());
+        let broken = "ALTER TABLE t ADD COLUMN c; nonsense";
+        assert!(Db::open(dir.path(), "x.db", &[V1, V2, broken], true).is_err());
+        let db = Db::open(dir.path(), "x.db", &[V1], true).unwrap();
+        let columns = "SELECT group_concat(name) FROM pragma_table_info('t')";
+        let columns: String = db.with(|c| Ok(c.query_row(columns, [], |r| r.get(0))?)).unwrap();
+        assert_eq!(columns, "a");
     }
 
     #[test]

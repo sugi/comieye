@@ -64,6 +64,7 @@ mod tests {
     use comieye_core::db::Stamp;
 
     use super::*;
+    use crate::testing::wait_until;
 
     fn command(run: &[&str]) -> settings::Command {
         settings::Command { name: "test".into(), run: run.iter().map(|a| a.to_string()).collect() }
@@ -81,13 +82,9 @@ mod tests {
         let out = dir.path().join("out");
         let first = ["/bin/sh", "-c", SCRIPT, "sh", out.to_str().unwrap()];
         start(&command(&[&first, run].concat()), &book(path, title)).unwrap();
-        for _ in 0..1000 {
-            if let Ok(all) = fs::read_to_string(&out) {
-                return all.strip_suffix('\0').unwrap().split('\0').map(String::from).collect();
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        panic!("the command did not run");
+        wait_until("the command has run", || out.exists());
+        let all = fs::read_to_string(&out).unwrap();
+        all.strip_suffix('\0').unwrap().split('\0').map(String::from).collect()
     }
 
     #[test]

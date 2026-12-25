@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use axum::{Json, Router, extract::State, routing::get};
 use serde::Serialize;
 
@@ -15,7 +17,16 @@ struct Jobs {
 }
 
 async fn status(State(s): State<Shared>) -> Json<Jobs> {
-    Json(Jobs { scan: s.scan.status(), thumbs: s.make_thumbs.status() })
+    let mut scan = s.scan.status();
+    if !s.access.is_desktop() {
+        // Browsers need not know where this computer keeps its books.
+        for folder in &mut scan.unreadable {
+            if let Some(name) = Path::new(&*folder).file_name() {
+                *folder = name.to_string_lossy().into_owned();
+            }
+        }
+    }
+    Json(Jobs { scan, thumbs: s.make_thumbs.status() })
 }
 
 async fn request(State(s): State<Shared>) -> Json<Jobs> {

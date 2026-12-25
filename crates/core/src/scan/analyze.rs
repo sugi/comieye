@@ -1,7 +1,6 @@
 use std::{fs::File, io::Read, os::unix::fs::FileExt, path::Path};
 
-use unicode_normalization::UnicodeNormalization;
-
+pub use crate::text::{normalize, sort_key};
 use crate::{
     Error, Result,
     book::{self, OpenOptions},
@@ -48,8 +47,7 @@ pub fn analyze(path: &Path, stamp: Stamp, options: &OpenOptions) -> Analysis {
         }
         Err(e) => {
             a.not_a_book = matches!(e, Error::NotABook);
-            a.try_again =
-                matches!(&e, Error::Io(e) if e.raw_os_error().is_some()) || matches!(e, Error::Incomplete(_));
+            a.try_again = e.is_temporary();
             a.error = Some(e.to_string());
         }
     }
@@ -111,52 +109,15 @@ fn info(xml: &[u8]) -> Info {
     }
 }
 
-/// The form in which text is compared: full and half width, and upper and lower case, are the same.
-pub fn normalize(s: &str) -> String {
-    s.nfkc().flat_map(char::to_lowercase).nfkc().collect()
-}
-
 pub fn search_text(folder: &str, name: &str, info: [&str; 4]) -> String {
     let path = if folder.is_empty() { name.to_string() } else { format!("{folder}/{name}") };
     let parts = std::iter::once(path.as_str()).chain(info).filter(|s| !s.is_empty());
     parts.map(|s| normalize(s).replace('\n', " ")).collect::<Vec<_>>().join("\n")
 }
 
-/// Text that sorts in natural order when compared byte by byte: a number starts with its length.
-pub fn sort_key(name: &str) -> String {
-    let text = normalize(name);
-    let mut out = String::with_capacity(text.len() + 8);
-    let mut rest = text.as_str();
-    while let Some(start) = rest.find(|c: char| c.is_ascii_digit()) {
-        let end = rest[start..].find(|c: char| !c.is_ascii_digit()).map_or(rest.len(), |n| start + n);
-        let number = rest[start..end].trim_start_matches('0');
-        out.push_str(&rest[..start]);
-        out.push(char::from(b'0' + number.len().min(9) as u8));
-        out.push_str(number);
-        rest = &rest[end..];
-    }
-    out + rest
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn sort_keys_give_natural_order() {
-        let v = ["1巻", "２巻", "9巻", "010巻", "10巻 b", "100", "a1", "A 2", "b"];
-        let mut keys: Vec<_> = v.iter().map(|s| sort_key(s)).collect();
-        assert!(keys[..5].is_sorted(), "{keys:?}");
-        keys.sort();
-        assert!(sort_key("vol 2") < sort_key("Vol 10") && sort_key("vol 0") < sort_key("vol 1"));
-        assert!(sort_key("123456789012") > sort_key("99"));
-    }
-
-    #[test]
-    fn full_and_half_width_are_the_same() {
-        assert_eq!(normalize("ＡＢＣ　ｶﾞ１"), "abc ガ1");
-        assert_eq!(normalize("ガ"), normalize("か\u{3099}".replace('か', "カ").as_str()));
-    }
 
     #[test]
     fn comic_info() {

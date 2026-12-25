@@ -1,17 +1,16 @@
-//! What the library menu can do with a book. It depends on who asks.
+//! What the library menu can do with a book. Browsers can do less than the desktop window.
 
 use axum::{
-    Extension, Json, Router,
+    Json, Router,
     extract::{Path, State},
     http::StatusCode,
     routing::{get, post},
 };
-use comieye_core::{settings::Command, trash};
+use comieye_core::trash;
 use serde::Serialize;
 
 use crate::{
     books::row,
-    caller::Caller,
     commands,
     error::{ApiError, ApiResult, blocking},
     portal,
@@ -26,24 +25,14 @@ pub fn router() -> Router<Shared> {
         .route("/books/{id}/open-with", post(open_with))
 }
 
-fn commands_for(caller: Caller, s: &Shared) -> Vec<Command> {
-    match caller {
-        Caller::Desktop => s.settings().commands.clone(),
-        Caller::Web => vec![],
+fn check_discard(s: &Shared) -> ApiResult<()> {
+    if s.settings().library.allow_delete_from_web {
+        return Ok(());
     }
-}
-
-fn may_discard(caller: Caller, s: &Shared) -> bool {
-    match caller {
-        Caller::Desktop => true,
-        Caller::Web => s.settings().library.allow_delete_from_web,
-    }
-}
-
-fn check_discard(caller: Caller, s: &Shared) -> ApiResult<()> {
-    let refused = "Books cannot be moved to the trash from a browser. \
-                   \"Settings\" in the desktop window can allow it.";
-    if may_discard(caller, s) { Ok(()) } else { Err(ApiError(StatusCode::FORBIDDEN, refused.into())) }
+    s.access.only_desktop(
+        "Books cannot be moved to the trash from a browser. \
+         \"Settings\" in the desktop window can allow it.",
+    )
 }
 
 #[derive(Serialize)]
@@ -54,26 +43,20 @@ struct Actions {
     commands: Vec<String>,
 }
 
-async fn actions(State(s): State<Shared>, Extension(caller): Extension<Caller>) -> Json<Actions> {
-    let commands = commands_for(caller, &s).into_iter().map(|c| c.name).collect();
-    Json(Actions { trash: may_discard(caller, &s), open_with: caller == Caller::Desktop, commands })
+async fn actions(State(s): State<Shared>) -> Json<Actions> {
+    let desktop = s.access.is_desktop();
+    let commands =
+        if desktop { s.settings().commands.iter().map(|c| c.name.clone()).collect() } else { vec![] };
+    Json(Actions { trash: check_discard(&s).is_ok(), open_with: desktop, commands })
 }
 
-async fn contents(
-    State(s): State<Shared>,
-    Extension(caller): Extension<Caller>,
-    Path(id): Path<i64>,
-) -> ApiResult<Json<trash::Contents>> {
-    check_discard(caller, &s)?;
+async fn contents(State(s): State<Shared>, Path(id): Path<i64>) -> ApiResult<Json<trash::Contents>> {
+    check_discard(&s)?;
     blocking(move || Ok(Json(trash::contents(&s.db, id)?))).await
 }
 
-async fn discard(
-    State(s): State<Shared>,
-    Extension(caller): Extension<Caller>,
-    Path(id): Path<i64>,
-) -> ApiResult<StatusCode> {
-    check_discard(caller, &s)?;
+async fn discard(State(s): State<Shared>, Path(id): Path<i64>) -> ApiResult<StatusCode> {
+    check_discard(&s)?;
     blocking(move || {
         let gone = trash::move_book(&s.db, id, &s.places.trash)?;
         s.scan.note_change();
@@ -84,17 +67,8 @@ async fn discard(
 }
 
 /// Ends when the user has chosen a program or closed the window.
-async fn open_with(
-    State(s): State<Shared>,
-    Extension(caller): Extension<Caller>,
-    Path(id): Path<i64>,
-) -> ApiResult<StatusCode> {
-    if caller != Caller::Desktop {
-        return Err(ApiError(
-            StatusCode::FORBIDDEN,
-            "Only the desktop window can open other programs.".into(),
-        ));
-    }
+async fn open_with(State(s): State<Shared>, Path(id): Path<i64>) -> ApiResult<StatusCode> {
+    s.access.only_desktop("Only the desktop window can open other programs.")?;
     let book = blocking(move || row(&s.db, id)).await?;
     portal::open_with(&book.path).await.map_err(|e| {
         eprintln!("open with: {e:#}");
@@ -103,17 +77,12 @@ async fn open_with(
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn run(
-    State(s): State<Shared>,
-    Extension(caller): Extension<Caller>,
-    Path((id, number)): Path<(i64, usize)>,
-) -> ApiResult<StatusCode> {
-    if caller != Caller::Desktop {
-        return Err(ApiError(StatusCode::FORBIDDEN, "Only the desktop window can run commands.".into()));
-    }
+async fn run(State(s): State<Shared>, Path((id, number)): Path<(i64, usize)>) -> ApiResult<StatusCode> {
+    s.access.only_desktop("Only the desktop window can run commands.")?;
     blocking(move || {
-        let commands = commands_for(caller, &s);
-        let command = commands
+        let settings = s.settings();
+        let command = settings
+            .commands
             .get(number)
             .ok_or(ApiError(StatusCode::NOT_FOUND, "There is no such command.".into()))?;
         commands::start(command, &row(&s.db, id)?).map_err(|e| {
@@ -127,107 +96,90 @@ async fn run(
 
 #[cfg(test)]
 mod tests {
-    use std::{net::SocketAddr, path::PathBuf, sync::Arc};
+    use comieye_core::settings::{Command, Settings};
+    use tempfile::TempDir;
 
-    use comieye_core::{places::Places, settings::Settings};
+    use crate::{
+        server::AppState,
+        testing::{LONG, Server, WINDOW, data, desktop, wait_until, web},
+    };
 
-    use super::{super::tests::answer, *};
-    use crate::{books::Books, scan, server::AppState};
-
-    /// A program with one book in a folder of its own, which is also the place of the trash.
-    struct Program {
-        dir: tempfile::TempDir,
-        address: SocketAddr,
+    /// A server with one book in a folder of its own, which is also the place of the trash.
+    fn start(state: fn(&TempDir, Settings) -> AppState, allow_delete_from_web: bool) -> Server {
+        let dir = data();
+        let mut settings = Settings::default();
+        settings.library.allow_delete_from_web = allow_delete_from_web;
+        for (name, run) in [("Touch", ["/bin/touch", "{path}.touched"]), ("Wrong", ["/no/such/program", ""])]
+        {
+            settings.commands.push(Command { name: name.into(), run: run.map(String::from).into() });
+        }
+        let state = state(&dir, settings);
+        let book = dir.path().join("book.zip");
+        std::fs::write(&book, "not really a book").unwrap();
+        assert_eq!(state.db.book_at(&book).unwrap(), 1);
+        let listed = "INSERT INTO roots VALUES (1, '/books'); UPDATE books SET root_id = 1";
+        state.db.write(|c| Ok(c.execute_batch(listed)?)).unwrap();
+        Server::start(dir, state, LONG)
     }
 
-    impl Program {
-        fn new(caller: Caller, allow_delete_from_web: bool) -> Self {
-            let dir = tempfile::tempdir().unwrap();
-            let places = Places::inside(dir.path().into());
-            let books = Books::new(scan::options(&places));
-            let mut settings = Settings::default();
-            settings.library.allow_delete_from_web = allow_delete_from_web;
-            for (name, run) in
-                [("Touch", ["/bin/touch", "{path}.touched"]), ("Wrong", ["/no/such/program", ""])]
-            {
-                settings.commands.push(Command { name: name.into(), run: run.map(String::from).into() });
-            }
-            let state = Arc::new(
-                AppState::new(places, settings, crate::caller::Access::Desktop("secret".into()), books)
-                    .unwrap(),
-            );
-            let book = dir.path().join("book.zip");
-            std::fs::write(&book, "not really a book").unwrap();
-            assert_eq!(state.db.book_at(&book).unwrap(), 1);
-            let listed = "INSERT INTO roots VALUES (1, '/books'); UPDATE books SET root_id = 1";
-            state.db.write(|c| Ok(c.execute_batch(listed)?)).unwrap();
-            let app = super::super::router().layer(Extension(caller)).with_state(state);
-            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-            listener.set_nonblocking(true).unwrap();
-            let address = listener.local_addr().unwrap();
-            std::thread::spawn(move || {
-                tokio::runtime::Runtime::new().unwrap().block_on(async {
-                    axum::serve(tokio::net::TcpListener::from_std(listener).unwrap(), app).await
-                })
-            });
-            Self { dir, address }
-        }
-
-        /// Status and body of the answer.
-        fn ask(&self, method: &str, path: &str) -> (u16, String) {
-            let all = answer(self.address, method, path, "");
-            let (head, body) = all.split_once("\r\n\r\n").unwrap();
-            (head.split(' ').nth(1).unwrap().parse().unwrap(), body.into())
-        }
-
-        fn path(&self, name: &str) -> PathBuf {
-            self.dir.path().join(name)
-        }
+    /// Status and body of the answer. The cookie means something only to the server of the window.
+    fn ask(s: &Server, method: &str, path: &str) -> (u16, String) {
+        let a = s.ask(method, &format!("/api{path}"), WINDOW, "");
+        (a.status, a.body)
     }
 
     #[test]
     fn the_desktop_can_do_everything() {
-        let p = Program::new(Caller::Desktop, false);
+        let s = start(desktop, false);
+        let there_is = |name: &str| s.dir.path().join(name).exists();
         assert_eq!(
-            p.ask("GET", "/actions"),
+            ask(&s, "GET", "/actions"),
             (200, r#"{"trash":true,"open_with":true,"commands":["Touch","Wrong"]}"#.into())
         );
-        assert_eq!(p.ask("POST", "/books/1/commands/0").0, 204);
-        let start = std::time::Instant::now();
-        while !p.path("book.zip.touched").exists() {
-            assert!(start.elapsed().as_secs() < 10);
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        let (status, body) = p.ask("POST", "/books/1/commands/1");
+        assert_eq!(ask(&s, "POST", "/books/1/commands/0").0, 204);
+        wait_until("the command has run", || there_is("book.zip.touched"));
+        let (status, body) = ask(&s, "POST", "/books/1/commands/1");
         assert_eq!(status, 422);
         assert!(body.contains("/no/such/program"), "{body}");
-        assert_eq!(p.ask("POST", "/books/1/commands/2").0, 404);
-        assert_eq!(p.ask("POST", "/books/2/commands/0").0, 404);
+        assert_eq!(ask(&s, "POST", "/books/1/commands/2").0, 404);
+        assert_eq!(ask(&s, "POST", "/books/2/commands/0").0, 404);
+        // For a book that exists, this would open a window on the desktop.
+        assert_eq!(ask(&s, "POST", "/books/2/open-with").0, 404);
 
         let contents = r#"{"folder":false,"link":false,"books":0,"files":1}"#;
-        assert_eq!(p.ask("GET", "/books/1/trash"), (200, contents.into()));
-        assert_eq!(p.ask("POST", "/books/1/trash").0, 204);
-        assert!(!p.path("book.zip").exists());
-        assert!(p.path("Trash/files/book.zip").exists());
-        assert_eq!(p.ask("POST", "/books/1/trash").0, 422);
+        assert_eq!(ask(&s, "GET", "/books/1/trash"), (200, contents.into()));
+        assert_eq!(ask(&s, "POST", "/books/1/trash").0, 204);
+        assert!(!there_is("book.zip"));
+        assert!(there_is("Trash/files/book.zip"));
+        assert_eq!(ask(&s, "POST", "/books/1/trash").0, 422);
     }
 
     #[test]
     fn a_browser_never_runs_commands_and_needs_permission_for_the_trash() {
+        let refused = |why: &str| (403, serde_json::json!({ "error": why }).to_string());
         for allowed in [false, true] {
-            let p = Program::new(Caller::Web, allowed);
+            let s = start(web, allowed);
+            let there_is = |name: &str| s.dir.path().join(name).exists();
             let actions = format!(r#"{{"trash":{allowed},"open_with":false,"commands":[]}}"#);
-            assert_eq!(p.ask("GET", "/actions"), (200, actions));
+            assert_eq!(ask(&s, "GET", "/actions"), (200, actions));
             for number in 0..3 {
-                assert_eq!(p.ask("POST", &format!("/books/1/commands/{number}")).0, 403);
+                let why = "Only the desktop window can run commands.";
+                assert_eq!(ask(&s, "POST", &format!("/books/1/commands/{number}")), refused(why));
             }
-            assert_eq!(p.ask("POST", "/books/1/open-with").0, 403);
-            assert_eq!(p.ask("GET", "/books/1/trash").0, if allowed { 200 } else { 403 });
-            assert_eq!(p.ask("POST", "/books/1/trash").0, if allowed { 204 } else { 403 });
-            assert_eq!(p.path("book.zip").exists(), !allowed);
-            assert_eq!(p.path("Trash/files/book.zip").exists(), allowed);
+            let why = "Only the desktop window can open other programs.";
+            assert_eq!(ask(&s, "POST", "/books/1/open-with"), refused(why));
+            let trash = ["GET", "POST"].map(|method| ask(&s, method, "/books/1/trash"));
+            if allowed {
+                assert_eq!(trash.map(|a| a.0), [200, 204]);
+            } else {
+                let why = "Books cannot be moved to the trash from a browser. \
+                           \"Settings\" in the desktop window can allow it.";
+                assert_eq!(trash, [refused(why), refused(why)]);
+            }
+            assert_eq!(there_is("book.zip"), !allowed);
+            assert_eq!(there_is("Trash/files/book.zip"), allowed);
             std::thread::sleep(std::time::Duration::from_millis(200));
-            assert!(!p.path("book.zip.touched").exists());
+            assert!(!there_is("book.zip.touched"));
         }
     }
 }

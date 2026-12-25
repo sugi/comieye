@@ -115,7 +115,7 @@ mod tests {
             Mutex,
             atomic::{AtomicUsize, Ordering::SeqCst},
         },
-        time::{Duration, Instant},
+        time::Duration,
     };
 
     use comieye_core::{
@@ -124,6 +124,7 @@ mod tests {
     };
 
     use super::*;
+    use crate::testing::wait_until;
 
     const INK: u8 = 40;
 
@@ -219,14 +220,6 @@ mod tests {
     /// Every page gets the same levels.
     fn whole_book() -> Enhance {
         Enhance { page_adapt: 0.0, ..Enhance::default() }
-    }
-
-    fn wait_until(what: &str, done: impl Fn() -> bool) {
-        let start = Instant::now();
-        while !done() {
-            assert!(start.elapsed() < Duration::from_secs(5), "{what}");
-            std::thread::sleep(Duration::from_millis(1));
-        }
     }
 
     #[test]

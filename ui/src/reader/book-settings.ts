@@ -1,78 +1,55 @@
-import { get, setForBook, type Applied, type BookHistory } from "../api.ts";
+import { get, type Applied, type BookHistory } from "../api.ts";
+import { BOOK_SETTINGS, choice, valueOf, type Control } from "../controls.ts";
 import { el } from "../dom.ts";
 import { counted, t } from "../i18n.ts";
 import { dateTime, duration } from "../history/format.ts";
+import { queue, type Queue } from "../queue.ts";
 import type { Panel, ReaderPart } from "./parts.ts";
 import type { Reader, ViewSettings } from "./reader.ts";
-import { FIT_NAMES } from "./toolbar.ts";
 
-type Value = string | boolean;
-interface Row { label: string; options: [Value, string][] }
-
-const ON_OFF: Row["options"] = [[true, t("On")], [false, t("Off")]];
-export const ROWS: Record<string, Row> = {
-  "view.fit": { label: t("Size on screen"), options: Object.entries(FIT_NAMES) },
-  "view.allow_upscale": { label: t("Enlarge"), options: ON_OFF },
-  "view.spread": { label: t("Spread"), options: ON_OFF },
-  "view.shift": { label: t("Shift the pairs"), options: ON_OFF },
-  "view.direction": { label: t("Direction"), options: [["rtl", t("Right to left")], ["ltr", t("Left to right")]] },
-  "reading.open_at": { label: t("Open at"), options: [["resume", t("Last position")], ["start", t("First page")]] },
-};
-
-/** The values the reader can change, by the names used in the settings file. */
-function byKey(s: Partial<ViewSettings>): Record<string, Value> {
-  const all = { "view.fit": s.fit, "view.allow_upscale": s.upscale, "view.spread": s.spread, "view.shift": s.shift,
-    "view.direction": s.rtl === undefined ? undefined : s.rtl ? "rtl" : "ltr" };
-  return Object.fromEntries(Object.entries(all).filter((e): e is [string, Value] => e[1] !== undefined));
-}
-
-function forReader(key: string, v: unknown): Partial<ViewSettings> {
-  switch (key) {
-    case "view.fit": return { fit: v as ViewSettings["fit"] };
-    case "view.allow_upscale": return { upscale: v as boolean };
-    case "view.spread": return { spread: v as boolean };
-    case "view.shift": return { shift: v as boolean };
-    case "view.direction": return { rtl: v === "rtl" };
-    default: return {};
-  }
-}
-
-const valueOf = (a: Applied, key: string) => {
-  const [section, name] = key.split(".") as [string, string];
-  return (a.settings as unknown as Record<string, Record<string, Value>>)[section]![name]!;
-};
+/** The values that the reader itself shows. */
+const isView = (key: string) => key.startsWith("view.");
 
 /** Stores what is changed in the reader for this book, and shows it in a panel. */
 export class BookSettingsPart implements ReaderPart {
   panel: Panel;
   #reader: Reader;
   #applied: Applied;
-  /** Values that are not stored yet. `undefined` goes back to the global value. */
-  #waiting = new Map<string, Value | undefined>();
-  #storing = false;
+  #changes: Queue;
   #resetting = false;
-  #closed = false;
-  #rows = new Map<string, { select: HTMLSelectElement; global: HTMLElement; reset: HTMLButtonElement }>();
+  #rows = new Map<string, { control: Control; global: HTMLElement; reset: HTMLButtonElement }>();
   #error = el("p", { className: "error", hidden: true });
   #history = el("div", { className: "sessions" });
 
   constructor(reader: Reader) {
     this.#reader = reader;
     this.#applied = reader.book;
+    this.#changes = queue<Applied>(`/books/${reader.book.id}/settings`, (answer, key, value) => {
+      this.#applied = answer;
+      if (value === undefined && isView(key) && !this.#changes.waiting.has(key)) {
+        this.#resetting = true;
+        this.#show(key, valueOf(answer.settings, key));
+        this.#resetting = false;
+      }
+      this.#update();
+    }, (e) => {
+      this.#error.textContent = e ? t("Not stored: {why}", { why: e.message }) : "";
+      this.#error.hidden = !e;
+      this.#update();
+    });
     const table = el("table", { className: "values" });
-    for (const [key, { label, options }] of Object.entries(ROWS)) {
-      const select = el("select", { ariaLabel: label }, ...options.map(([v, text]) => el("option", { value: String(v) }, text)));
-      select.addEventListener("change", () => {
-        const [value] = options.find(([v]) => String(v) === select.value)!;
-        if (key.startsWith("view.")) reader.change(forReader(key, value));
-        else this.#store(key, value);
-        select.blur();
+    for (const [key, { label, options }] of Object.entries(BOOK_SETTINGS)) {
+      const control = choice(options ?? [[true, t("On")], [false, t("Off")]])((value) => {
+        if (isView(key)) this.#show(key, value);
+        else this.#changes.change(key, value);
+        control.input.blur();
       });
+      control.input.ariaLabel = label;
       const global = el("span", { className: "quiet" }, t("global"));
       const reset = el("button", { type: "button", ariaLabel: t("Use the global value: {name}", { name: label }) }, t("Use global"));
-      reset.addEventListener("click", () => { this.#store(key, undefined); reset.blur(); });
-      this.#rows.set(key, { select, global, reset });
-      table.append(el("tr", {}, el("th", { scope: "row" }, label), el("td", {}, select), el("td", {}, global, reset)));
+      reset.addEventListener("click", () => { this.#changes.change(key, undefined); reset.blur(); });
+      this.#rows.set(key, { control, global, reset });
+      table.append(el("tr", {}, el("th", { scope: "row" }, label), el("td", {}, control.element), el("td", {}, global, reset)));
     }
     const element = el("div", { className: "book-settings" }, table, this.#error, this.#history);
     new MutationObserver(() => { if (!element.hidden) void this.#loadHistory(); })
@@ -82,46 +59,22 @@ export class BookSettingsPart implements ReaderPart {
   }
 
   changed(settings: Partial<ViewSettings>) {
-    if (!this.#resetting) for (const [key, value] of Object.entries(byKey(settings))) this.#store(key, value);
+    if (!this.#resetting) for (const [name, value] of Object.entries(settings)) this.#changes.change(`view.${name}`, value);
     this.#update();
   }
 
   close() {
-    this.#closed = true;
+    this.#changes.close();
   }
 
-  /** One value at a time, so that the last of several quick changes is also the last one stored. */
-  async #store(key: string, value: Value | undefined) {
-    this.#waiting.set(key, value);
-    if (this.#storing) return;
-    this.#storing = true;
-    for (let next; (next = this.#waiting.entries().next().value);) {
-      const [k, v] = next;
-      this.#waiting.delete(k);
-      try {
-        this.#applied = await setForBook(this.#reader.book.id, k, v);
-        this.#error.hidden = true;
-        if (v === undefined && !this.#closed && !this.#waiting.has(k)) this.#show(k);
-      } catch (e) {
-        this.#error.textContent = t("Not stored: {why}", { why: (e as Error).message });
-        this.#error.hidden = false;
-      }
-      this.#update();
-    }
-    this.#storing = false;
-  }
-
-  #show(key: string) {
-    this.#resetting = true;
-    const change = forReader(key, valueOf(this.#applied, key));
-    if (Object.keys(change).length) this.#reader.change(change);
-    this.#resetting = false;
+  #show(key: string, value: unknown) {
+    this.#reader.change({ [key.split(".")[1]!]: value });
   }
 
   #update() {
-    const now = byKey(this.#reader.settings);
-    for (const [key, { select, global, reset }] of this.#rows) {
-      select.value = String(now[key] ?? valueOf(this.#applied, key));
+    const now = { ...this.#applied.settings, view: this.#reader.settings };
+    for (const [key, { control, global, reset }] of this.#rows) {
+      control.show(valueOf(now, key));
       reset.hidden = !(key in this.#applied.own);
       global.hidden = !reset.hidden;
     }

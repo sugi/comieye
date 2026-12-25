@@ -1,13 +1,16 @@
 //! Starts the program the way a systemd socket unit does.
 
+mod common;
+
 use std::{
-    io::{Read, Write},
-    net::{SocketAddr, TcpListener, TcpStream},
+    io::Write,
+    net::TcpListener,
     os::fd::OwnedFd,
     path::Path,
     process::{Child, Command, Stdio},
-    time::{Duration, Instant},
 };
+
+use common::{Answer, ask, open, wait_until};
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_comieye");
 
@@ -22,33 +25,8 @@ fn start(listener: &TcpListener, data: &Path) -> Child {
         .unwrap()
 }
 
-fn send(to: SocketAddr, method: &str, path: &str, cookie: &str, body: &str) -> TcpStream {
-    let mut s = TcpStream::connect(to).unwrap();
-    s.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
-    let length = body.len();
-    write!(s, "{method} {path} HTTP/1.1\r\nHost: {to}\r\nOrigin: http://{to}\r\nCookie: {cookie}\r\n")
-        .unwrap();
-    write!(
-        s,
-        "Content-Type: application/json\r\nConnection: close\r\nContent-Length: {length}\r\n\r\n{body}"
-    )
-    .unwrap();
-    s
-}
-
-fn answer(mut s: TcpStream) -> String {
-    let mut out = String::new();
-    s.read_to_string(&mut out).unwrap();
-    out
-}
-
-/// Fails when the program would go on forever. How soon it ends depends on what else the computer does.
 fn ends(mut child: Child) {
-    let limit = Instant::now() + Duration::from_secs(60);
-    while child.try_wait().unwrap().is_none() {
-        assert!(Instant::now() < limit, "the program did not end");
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    wait_until("the program ends", || child.try_wait().unwrap().is_some());
     assert!(child.wait().unwrap().success());
 }
 
@@ -67,15 +45,14 @@ fn a_login_survives_the_idle_exit_and_the_next_request_is_answered_by_a_new_prog
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let to = listener.local_addr().unwrap();
     let first = start(&listener, dir.path());
-    let login = answer(send(to, "POST", "/api/login", "", "{\"password\":\"correct horse\"}"));
-    assert!(login.starts_with("HTTP/1.1 204"), "{login}");
-    let cookie =
-        login.lines().find_map(|l| l.strip_prefix("set-cookie: ")).unwrap().split(';').next().unwrap();
+    let login = ask(to, "POST", "/api/login", "", "{\"password\":\"correct horse\"}");
+    assert_eq!(login.status, 204, "{}", login.body);
+    let cookie = login.cookie();
     ends(first);
 
     // Waits in the socket until the next program takes it.
-    let waiting = send(to, "GET", "/api/library", cookie, "");
+    let waiting = open(to, "GET", "/api/library", &[("Cookie", &cookie)], "");
     let second = start(&listener, dir.path());
-    assert!(answer(waiting).starts_with("HTTP/1.1 200"));
+    assert_eq!(Answer::read(waiting).status, 200);
     ends(second);
 }

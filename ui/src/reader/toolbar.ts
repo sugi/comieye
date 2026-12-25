@@ -1,12 +1,12 @@
 import type { Fit } from "../api.ts";
+import { FIT_NAMES } from "../controls.ts";
 import { el } from "../dom.ts";
 import { t } from "../i18n.ts";
 import { isBrowserFullScreen, toggleFullScreen } from "./full-screen.ts";
 import { shown, type Action } from "./keys.ts";
 import type { Panel } from "./parts.ts";
-import type { Reader } from "./reader.ts";
+import type { Reader, ViewSettings } from "./reader.ts";
 
-export const FIT_NAMES: Record<Fit, string> = { both: t("Whole page"), width: t("Fit width"), height: t("Fit height"), original: t("Original size") };
 const HIDE_MS = 2000;
 /** Older browsers do not tell whether a list is open. */
 const TELLS_OPEN = CSS.supports("selector(:open)");
@@ -36,13 +36,13 @@ export class Toolbar {
   constructor(reader: Reader, ended: AbortSignal) {
     this.#reader = reader;
     const { keys } = reader.book;
-    const flag = (label: string, action: Action, name: "upscale" | "spread" | "shift" | "rtl"): [HTMLButtonElement, () => boolean] =>
-      [button(label, keys[action], () => reader.change({ [name]: !reader.settings[name] })), () => reader.settings[name]];
+    const flag = (label: string, action: Action, name: Exclude<keyof ViewSettings, "fit">): [HTMLButtonElement, () => boolean] =>
+      [button(label, keys[action], () => reader.toggle(name)), () => (name === "direction" ? reader.rtl : reader.settings[name])];
     this.#fit.title = Object.entries(FIT_NAMES).map(([fit, name]) => withKeys(name, keys[`fit_${fit as Fit}`])).join("\n");
     this.#fit.addEventListener("change", () => { reader.setFit(this.#fit.value as Fit); this.#fit.blur(); });
     this.#full = button(t("Full screen"), keys.full_screen, () => toggleFullScreen());
-    this.#flags = [flag(t("Enlarge"), "enlarge", "upscale"), flag(t("Spread"), "spread", "spread"), flag(t("Shift pages"), "shift_pairs", "shift"),
-      flag(t("Right to left"), "direction", "rtl")];
+    this.#flags = [flag(t("Enlarge"), "enlarge", "allow_upscale"), flag(t("Spread"), "spread", "spread"), flag(t("Shift pages"), "shift_pairs", "shift"),
+      flag(t("Right to left"), "direction", "direction")];
     this.#slider.addEventListener("input", () => this.#showCount(+this.#slider.value));
     this.#slider.addEventListener("change", () => { reader.goTo(+this.#slider.value - 1); this.#slider.blur(); });
     this.element = el("div", { className: "toolbar" },
@@ -117,7 +117,7 @@ export class Toolbar {
     this.#title.textContent = book.title;
     this.#slider.max = String(book.pages);
     this.#slider.value = String(page + 1);
-    this.#slider.dir = settings.rtl ? "rtl" : "ltr";
+    this.#slider.dir = settings.direction;
     this.#showCount(page + 1);
     this.#fit.value = settings.fit;
     // An iPhone cannot do it.

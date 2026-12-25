@@ -1,19 +1,15 @@
-import { execFileSync } from "node:child_process";
-import { copyFileSync, linkSync, mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, linkSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, ReaderPage, signIn, startProgram, test, testBook, type Started } from "./app.ts";
+import { commitLinks, expect, idOf, query, ReaderPage, request, setRoots, signIn, test, testBook, type Started } from "./app.ts";
 
-const call = async (s: Started, method: string, path: string, body?: unknown) => {
-  const headers = { cookie: `comieye=${s.token}`, "content-type": "application/json" };
-  const r = await fetch(new URL(`/api${path}`, s.url), { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-  if (!r.ok) throw new Error(`${path}: ${r.status} ${await r.text()}`);
-  return r.json().catch(() => null) as Promise<any>;
+const call = async (...[s, method, path, body]: Parameters<typeof request>) => {
+  const r = await request(s, method, path, body);
+  if (r.status >= 300) throw new Error(`${path}: ${r.status} ${JSON.stringify(r.body)}`);
+  return r.body;
 };
-const idOf = (s: Started) => Number(s.url.split("/").at(-1));
-const query = (s: Started, sql: string) => JSON.parse(execFileSync("sqlite3", ["-json", join(s.data, "library.db"), sql], { encoding: "utf8" }) || "[]") as any[];
-const position = (s: Started) => query(s, "SELECT page FROM positions")[0]?.page;
-const pagesRead = (s: Started) => query(s, "SELECT pages_read FROM sessions ORDER BY started_at DESC")[0]?.pages_read;
+const position = (s: Started) => query(s.data, "SELECT page FROM positions")[0]?.page;
+const pagesRead = (s: Started) => query(s.data, "SELECT pages_read FROM sessions ORDER BY started_at DESC")[0]?.pages_read;
 const own = async (s: Started, id = idOf(s)) => (await call(s, "GET", `/books/${id}/settings`)).own;
 
 async function show(page: Page, s: Started, id = idOf(s)) {
@@ -22,13 +18,13 @@ async function show(page: Page, s: Started, id = idOf(s)) {
 }
 
 /** A program with a library of copies of one book. Returns their ids. */
-async function library(dir: string, copies: number) {
+async function library(run: () => Promise<Started>, dir: string, copies: number) {
   const root = join(dir, "books");
   mkdirSync(root, { recursive: true });
   for (let i = 0; i < copies; i++) copyFileSync(testBook("jpeg-grey.zip"), join(root, `book ${i}.zip`));
-  writeFileSync(join(dir, "settings.toml"), `[library]\nroots = [${JSON.stringify(root)}]\n`);
-  const s = await startProgram([], dir);
-  const ids = () => query(s, "SELECT id FROM books ORDER BY name").map((r) => r.id as number);
+  setRoots(dir, root);
+  const s = await run();
+  const ids = () => query(s.data, "SELECT id FROM books ORDER BY name").map((r) => r.id as number);
   await expect.poll(ids).toHaveLength(copies);
   return { s, ids: ids() };
 }
@@ -169,7 +165,7 @@ test("opening a book for a moment changes nothing", async ({ start, signIn, page
   await expect(page.locator(".stage")).toHaveCount(0);
   await page.waitForTimeout(500);
   expect(position(s)).toBe(5);
-  expect(query(s, "SELECT id FROM sessions")).toHaveLength(1);
+  expect(query(s.data, "SELECT id FROM sessions")).toHaveLength(1);
 });
 
 test("a book is finished when its last page was read, and then starts at the beginning", async ({ start, signIn, page }) => {
@@ -205,39 +201,53 @@ test("a book that is left open for long goes on in a new session", async ({ star
   await page.clock.runFor(100);
   await r.expectPages(1);
   await page.clock.runFor(1500);
-  await expect.poll(() => query(s, "SELECT pages_read, active_ms / 60000 AS minutes FROM sessions ORDER BY id"))
+  await expect.poll(() => query(s.data, "SELECT pages_read, active_ms / 60000 AS minutes FROM sessions ORDER BY id"))
     .toEqual([{ pages_read: 1, minutes: 3 }, { pages_read: 1, minutes: 0 }]);
 });
 
-test("changes in the reader are kept for this book only", async ({ page }, info) => {
-  const { s, ids: [a, b] } = await library(info.outputDir, 2);
-  try {
-    await signIn(page, s);
-    let r = await show(page, s, a);
-    await r.expectPages(0);
-    for (const key of ["s", "x", "d", "u"]) await page.keyboard.press(key);
-    await call(s, "PUT", `/books/${a}/settings/reading.open_at`, "start");
-    for (let i = 0; i < 2; i++) await page.keyboard.press("PageDown");
-    await r.expectPages(2, 3);
-    const stored = { "view.spread": true, "view.shift": true, "view.direction": "ltr", "view.allow_upscale": true, "reading.open_at": "start" };
-    await expect.poll(() => own(s, a)).toEqual(stored);
-    await expect.poll(() => position(s)).toBe(2);
-    await page.keyboard.press("Escape");
+test("changes in the reader are kept for this book only", async ({ page, dir, run }) => {
+  const { s, ids: [a, b] } = await library(run, dir, 2);
+  await signIn(page, s);
+  let r = await show(page, s, a);
+  await r.expectPages(0);
+  for (const key of ["s", "x", "d", "u"]) await page.keyboard.press(key);
+  await call(s, "PUT", `/books/${a}/settings/reading.open_at`, "start");
+  for (let i = 0; i < 2; i++) await page.keyboard.press("PageDown");
+  await r.expectPages(2, 3);
+  const stored = { "view.spread": true, "view.shift": true, "view.direction": "ltr", "view.allow_upscale": true, "reading.open_at": "start" };
+  await expect.poll(() => own(s, a)).toEqual(stored);
+  await expect.poll(() => position(s)).toBe(2);
+  await page.keyboard.press("Escape");
 
-    r = await show(page, s, b);
-    await r.expectPages(0);
-    await page.keyboard.press("PageDown");
-    await r.expectPages(1);
-    expect(await own(s, b)).toEqual({});
+  r = await show(page, s, b);
+  await r.expectPages(0);
+  await page.keyboard.press("PageDown");
+  await r.expectPages(1);
+  expect(await own(s, b)).toEqual({});
 
-    r = await show(page, s, a);
-    await r.expectPages(0);
-    for (let i = 0; i < 2; i++) await page.keyboard.press("PageDown");
-    await r.expectPages(2, 3);
-    expect(await own(s, a)).toEqual(stored);
-  } finally {
-    s.process.kill("SIGKILL");
-  }
+  r = await show(page, s, a);
+  await r.expectPages(0);
+  for (let i = 0; i < 2; i++) await page.keyboard.press("PageDown");
+  await r.expectPages(2, 3);
+  expect(await own(s, a)).toEqual(stored);
+});
+
+test("the buttons change the same values as the keys", async ({ start, signIn, page }) => {
+  const s = await start(testBook("jpeg-grey.zip"));
+  await signIn(s);
+  const r = await show(page, s);
+  await r.expectPages(0);
+  await page.mouse.move(300, 300);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await expect(button("Right to left")).toHaveAttribute("aria-pressed", "true");
+  for (const name of ["Enlarge", "Spread", "Shift pages", "Right to left"]) await button(name).click();
+  await expect.poll(() => own(s)).toEqual({ "view.allow_upscale": true, "view.spread": true, "view.shift": true, "view.direction": "ltr" });
+  for (const name of ["Enlarge", "Spread", "Shift pages"]) await expect(button(name)).toHaveAttribute("aria-pressed", "true");
+  await expect(button("Right to left")).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(async () => (await r.box()).h).toBe(900);
+  for (const key of ["u", "s", "x", "d"]) await page.keyboard.press(key);
+  for (const name of ["Enlarge", "Spread", "Shift pages"]) await expect(button(name)).toHaveAttribute("aria-pressed", "false");
+  await expect(button("Right to left")).toHaveAttribute("aria-pressed", "true");
 });
 
 test("quick changes end with the last value stored, also on a slow connection", async ({ start, signIn, page }) => {
@@ -287,24 +297,38 @@ test("the panel shows the values of the book and puts them back", async ({ start
   await expect(panel.getByRole("button")).toHaveCount(0);
 });
 
-test("the panel shows the sessions of this book", async ({ page }, info) => {
-  const { s, ids: [a, b] } = await library(info.outputDir, 2);
-  try {
-    const session = { started_at: Date.now() - 86_400_000, page: 8, turned_ms: 60_000, pages_read: 9, active_ms: 3_900_000, finished: true };
-    await call(s, "PUT", `/books/${a}/sessions/1`, session);
-    await call(s, "PUT", `/books/${a}/sessions/2`, { ...session, started_at: Date.now() - 3_600_000, pages_read: 1, active_ms: 5000 });
-    await call(s, "PUT", `/books/${b}/sessions/3`, { ...session, pages_read: 777 });
-    await signIn(page, s);
-    await (await show(page, s, a)).expectPages(0);
-    await page.keyboard.press("o");
-    const history = page.locator(".sessions");
-    await expect(history).toContainText("Finished 2 times");
-    await expect(history.locator("li")).toHaveText([/under 1 min, 1 page, finished$/, /1 h 5 min, 9 pages, finished$/]);
-    await history.getByRole("link").click();
-    await expect(page.getByRole("heading", { name: "Reading history" })).toBeVisible();
-  } finally {
-    s.process.kill("SIGKILL");
-  }
+test("a value that cannot be stored stays on screen until the book is closed", async ({ start, signIn, page }) => {
+  const s = await start(testBook("jpeg-grey.zip"));
+  await signIn(s);
+  await page.route("**/settings/view.direction", (route) => route.fulfill({ status: 500, json: { error: "The disk is full" } }));
+  const r = await show(page, s);
+  await r.expectPages(0);
+  await page.keyboard.press("o");
+  const panel = page.locator(".book-settings");
+  await page.keyboard.press("d");
+  await expect(panel.getByText("Not stored: The disk is full")).toBeVisible();
+  await expect(panel.getByLabel("Direction", { exact: true })).toHaveValue("ltr");
+  await page.keyboard.press("ArrowRight");
+  await r.expectPages(1);
+  await page.keyboard.press("s");
+  await expect.poll(() => own(s)).toEqual({ "view.spread": true });
+  await expect(panel.getByText("Not stored")).toBeHidden();
+});
+
+test("the panel shows the sessions of this book", async ({ page, dir, run }) => {
+  const { s, ids: [a, b] } = await library(run, dir, 2);
+  const session = { started_at: Date.now() - 86_400_000, page: 8, turned_ms: 60_000, pages_read: 9, active_ms: 3_900_000, finished: true };
+  await call(s, "PUT", `/books/${a}/sessions/1`, session);
+  await call(s, "PUT", `/books/${a}/sessions/2`, { ...session, started_at: Date.now() - 3_600_000, pages_read: 1, active_ms: 5000 });
+  await call(s, "PUT", `/books/${b}/sessions/3`, { ...session, pages_read: 777 });
+  await signIn(page, s);
+  await (await show(page, s, a)).expectPages(0);
+  await page.keyboard.press("o");
+  const history = page.locator(".sessions");
+  await expect(history).toContainText("Finished 2 times");
+  await expect(history.locator("li")).toHaveText([/under 1 min, 1 page, finished$/, /1 h 5 min, 9 pages, finished$/]);
+  await history.getByRole("link").click();
+  await expect(page.getByRole("heading", { name: "Reading history" })).toBeVisible();
 });
 
 test("the panel scrolls with the wheel and can be closed on a phone", async ({ start, signIn, page }) => {
@@ -329,55 +353,48 @@ test("the panel scrolls with the wheel and can be closed on a phone", async ({ s
 test.describe("in Tokyo", () => {
   test.use({ timezoneId: "Asia/Tokyo", locale: "en-GB" });
 
-  test("the history screen lists recent books and adds up local months", async ({ page }, info) => {
-    const { s, ids: [a, b, c] } = await library(info.outputDir, 3);
-    try {
-      const read = (book: number, session: number, started: string, pages_read: number, minutes: number, finished = false) =>
-        call(s, "PUT", `/books/${book}/sessions/${session}`,
-          { started_at: Date.parse(started), page: finished ? 8 : 4, turned_ms: 1000, pages_read, active_ms: minutes * 60_000, finished });
-      await read(a!, 1, "2025-10-31T14:59:00Z", 1, 10);
-      await read(b!, 2, "2025-10-31T15:01:00Z", 20, 90, true);
-      await read(c!, 3, "2025-11-30T14:59:00Z", 300, 30);
-      await read(b!, 4, "2025-12-31T14:59:00Z", 4000, 60, true);
-      await signIn(page, s);
-      await page.goto(new URL("/#/history", s.url).href);
-      await expect(page.locator(".months tbody tr")).toHaveText(
-        [/^December 2025\s*1 h 0 min\s*4,000\s*1$/, /^November 2025\s*2 h 0 min\s*320\s*1$/, /^October 2025\s*10 min\s*1\s*0$/]);
-      const books = page.locator(".recent li");
-      await expect(books).toHaveText([/^book 1\s*Finished, 31 Dec 2025, 23:59$/, /^book 2\s*Page 5 of 9, 30 Nov 2025, 23:59$/, /^book 0\s*Page 5 of 9, /]);
-      await books.nth(1).getByRole("link").click();
-      await new ReaderPage(page).expectPages(4);
-      await page.goto(new URL("/#/history", s.url).href);
-      await expect(books).toHaveCount(3);
-      await page.keyboard.press("Escape");
-      await expect(page.locator(".history")).toHaveCount(0);
-    } finally {
-      s.process.kill("SIGKILL");
-    }
+  test("the history screen lists recent books and adds up local months", async ({ page, dir, run }) => {
+    const { s, ids: [a, b, c] } = await library(run, dir, 3);
+    const read = (book: number, session: number, started: string, pages_read: number, minutes: number, finished = false) =>
+      call(s, "PUT", `/books/${book}/sessions/${session}`,
+        { started_at: Date.parse(started), page: finished ? 8 : 4, turned_ms: 1000, pages_read, active_ms: minutes * 60_000, finished });
+    await read(a!, 1, "2025-10-31T14:59:00Z", 1, 10);
+    await read(b!, 2, "2025-10-31T15:01:00Z", 20, 90, true);
+    await read(c!, 3, "2025-11-30T14:59:00Z", 300, 30);
+    await read(b!, 4, "2025-12-31T14:59:00Z", 4000, 60, true);
+    await signIn(page, s);
+    await page.goto(new URL("/#/history", s.url).href);
+    await expect(page.locator(".months tbody tr")).toHaveText(
+      [/^December 2025\s*1 h 0 min\s*4,000\s*1$/, /^November 2025\s*2 h 0 min\s*320\s*1$/, /^October 2025\s*10 min\s*1\s*0$/]);
+    const books = page.locator(".recent li");
+    await expect(books).toHaveText([/^book 1\s*Finished, 31 Dec 2025, 23:59$/, /^book 2\s*Page 5 of 9, 30 Nov 2025, 23:59$/, /^book 0\s*Page 5 of 9, /]);
+    await books.nth(1).getByRole("link").click();
+    await new ReaderPage(page).expectPages(4);
+    await page.goto(new URL("/#/history", s.url).href);
+    await expect(books).toHaveCount(3);
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".history")).toHaveCount(0);
   });
 });
 
-test("reading is stored while a scan writes", async ({ page }, info) => {
-  const { s, ids: [a] } = await library(info.outputDir, 1);
-  try {
-    await signIn(page, s);
-    const r = await show(page, s, a);
-    await r.expectPages(0);
-    for (let i = 0; i < 6000; i++) linkSync(testBook("jpeg-grey.zip"), join(info.outputDir, `books/more ${i}.zip`));
-    await call(s, "POST", "/scan");
-    let during = 0;
-    for (let i = 1; (await call(s, "GET", "/scan")).running; i++) {
-      const pages_read = i;
-      await call(s, "PUT", `/books/${a}/sessions/5`, { started_at: Date.now(), page: i % 9, turned_ms: 0, pages_read, active_ms: i, finished: false });
-      during = i;
-    }
-    expect(during).toBeGreaterThan(5);
-    expect(query(s, "SELECT pages_read FROM sessions WHERE id = 5")).toEqual([{ pages_read: during }]);
-    await page.keyboard.press("End");
-    await r.expectPages(8);
-    await page.keyboard.press("Escape");
-    await expect.poll(() => position(s)).toBe(8);
-  } finally {
-    s.process.kill("SIGKILL");
+test("reading is stored while a scan writes", async ({ page, dir, run }) => {
+  const { s, ids: [a] } = await library(run, dir, 1);
+  await signIn(page, s);
+  const r = await show(page, s, a);
+  await r.expectPages(0);
+  for (let i = 0; i < 6000; i++) linkSync(testBook("jpeg-grey.zip"), join(dir, `books/more ${i}.zip`));
+  commitLinks(dir);
+  await call(s, "POST", "/scan");
+  let during = 0;
+  for (let i = 1; (await call(s, "GET", "/scan")).running; i++) {
+    const pages_read = i;
+    await call(s, "PUT", `/books/${a}/sessions/5`, { started_at: Date.now(), page: i % 9, turned_ms: 0, pages_read, active_ms: i, finished: false });
+    during = i;
   }
+  expect(during).toBeGreaterThan(5);
+  expect(query(s.data, "SELECT pages_read FROM sessions WHERE id = 5")).toEqual([{ pages_read: during }]);
+  await page.keyboard.press("End");
+  await r.expectPages(8);
+  await page.keyboard.press("Escape");
+  await expect.poll(() => position(s)).toBe(8);
 });

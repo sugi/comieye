@@ -182,6 +182,11 @@ pub fn numbered(n: usize, a: Art, f: Format, ext: &str) -> Vec<Entry> {
     pages(n, |p| (format!("{:03}.{ext}", p + 1), page(p, a, f)))
 }
 
+/// Pages just large enough to be read, for tests of the library.
+pub fn tiny_pages(count: usize, paper: u8) -> Vec<Entry> {
+    numbered(count, Art::new(60, 88).tones(paper, 10), Format::Jpeg, "jpg")
+}
+
 pub fn zip(entries: &[Entry], deflate: bool) -> Vec<u8> {
     let method = if deflate { CompressionMethod::Deflated } else { CompressionMethod::Stored };
     let mut z = ZipWriter::new(Cursor::new(Vec::new()));
@@ -190,6 +195,18 @@ pub fn zip(entries: &[Entry], deflate: bool) -> Vec<u8> {
         z.write_all(bytes).unwrap();
     }
     z.finish().unwrap().into_inner()
+}
+
+/// Only marks the files as encrypted.
+pub fn encrypted_zip(entries: &[Entry]) -> Vec<u8> {
+    let mut out = zip(entries, false);
+    // The flags are in the header of each file and in the list at the end.
+    for (header, flags) in [(b"PK\x03\x04", 6), (b"PK\x01\x02", 8)] {
+        for at in (0..out.len()).filter(|&i| out[i..].starts_with(header)).collect::<Vec<_>>() {
+            out[at + flags] |= 1;
+        }
+    }
+    out
 }
 
 /// A PNG that is only a header, claiming the given size.

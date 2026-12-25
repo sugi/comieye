@@ -6,7 +6,7 @@ mod images;
 mod objects;
 
 use std::{
-    io::{self, Cursor},
+    io::{self, Cursor, Seek, SeekFrom},
     path::PathBuf,
     sync::{Mutex, MutexGuard, OnceLock, PoisonError},
 };
@@ -39,7 +39,7 @@ fn pdfium() -> Result<(&'static Pdfium, Lock)> {
         None => {
             let path = library()?;
             let bindings = Pdfium::bind_to_library(&path)
-                .map_err(|e| Error::Broken(format!("PDF books need {}: {e}", path.display())))?;
+                .map_err(|e| Error::Incomplete(format!("PDF books need {}: {e}", path.display())))?;
             lock.insert(Box::leak(Box::new(Pdfium::new(bindings))))
         }
     };
@@ -86,7 +86,35 @@ struct Document {
 }
 
 fn load(pdfium: &'static Pdfium, file: &File) -> Result<PdfDocument<'static>> {
-    pdfium.load_pdf_from_reader(file.try_clone()?, None).map_err(error)
+    let failed = Arc::<OnceLock<i32>>::default();
+    let source = Source { file: file.try_clone()?, failed: failed.clone() };
+    let document = pdfium.load_pdf_from_reader(source, None);
+    match failed.get() {
+        Some(&n) => Err(io::Error::from_raw_os_error(n).into()),
+        None => document.map_err(error),
+    }
+}
+
+/// To PDFium a read that fails is the end of the file. So the number of the first error is kept here.
+struct Source {
+    file: File,
+    failed: Arc<OnceLock<i32>>,
+}
+
+impl Read for Source {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let read = self.file.read(buf);
+        if let Some(n) = read.as_ref().err().and_then(io::Error::raw_os_error) {
+            let _ = self.failed.set(n);
+        }
+        read
+    }
+}
+
+impl Seek for Source {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        self.file.seek(to)
+    }
 }
 
 impl Document {
@@ -236,6 +264,18 @@ fn within_limits((w, h): (u32, u32)) -> (u32, u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failing_disk_does_not_look_like_a_damaged_file() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(file.path(), "%PDF-1.7\n".repeat(200)).unwrap();
+        let open = |options: &std::fs::OpenOptions| {
+            Document::open(options.open(file.path()).unwrap()).err().unwrap()
+        };
+        // A file that is open only for writing gives an error for each read.
+        assert!(open(File::options().append(true)).is_temporary());
+        assert!(!open(File::options().read(true)).is_temporary());
+    }
 
     #[test]
     fn drawn_pages_stay_within_the_limits() {

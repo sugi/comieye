@@ -36,7 +36,10 @@ pub fn run(args: Args) -> Result<()> {
     if args.child {
         jobs::end_with_parent();
         match scan(true) {
-            Ok(s) => Report::Finished { changes: s.has_changes() }.print(),
+            Ok(s) => {
+                let changes = s.has_changes();
+                Report::Finished { changes, unreadable: s.unreadable, skipped: s.skipped }.print()
+            }
             Err(e) => Report::Failed { error: format!("{e:#}") }.print(),
         }
         return Ok(());

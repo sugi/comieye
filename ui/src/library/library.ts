@@ -11,7 +11,7 @@ import { TOP, Virtual } from "./virtual.ts";
 
 interface About { settings: string; can_change_settings: boolean; login: boolean; roots: { id: number; name: string }[] }
 interface Job { running: boolean; done: number; total: number; changes: number; error: string | null }
-interface Jobs extends Job { thumbs: Job }
+interface Jobs extends Job { thumbs: Job; unreadable: string[]; skipped: number }
 
 const SORTS: [string, Sort, boolean][] = [
   [t("Name, A to Z"), "name", false], [t("Name, Z to A"), "name", true],
@@ -44,6 +44,8 @@ class Library {
   #sort = el("select", { ariaLabel: t("Order") }, ...SORTS.map(([label], i) => el("option", { value: String(i) }, label)));
   #count = el("output", { className: "count" });
   #state = el("output", { className: "state" });
+  /** What the last scan could not read. */
+  #leftOut = el("output", { className: "left-out" });
   #scan = el("button", { type: "button" }, t("Scan now"));
   #logOut = el("button", { type: "button", hidden: true }, t("Log out"));
   #settings = el("a", { className: "button", href: "#/settings", hidden: true }, t("Settings"));
@@ -73,7 +75,8 @@ class Library {
     this.#toggle.addEventListener("click", () => root.classList.toggle("folders-open"));
     root.classList.add("library");
     root.append(el("header", {}, this.#toggle, this.#crumbs, this.#search, this.#sort, this.#count, this.#state, this.#scan,
-      el("a", { className: "button", href: "#/history" }, t("History")), this.#settings, this.#logOut), this.#folders.element, el("section", {}, list, this.#notice));
+      el("a", { className: "button", href: "#/history" }, t("History")), this.#settings, this.#logOut, this.#leftOut),
+      this.#folders.element, el("section", {}, list, this.#notice));
 
     const { query } = this.#rows, { signal } = this.#ended;
     storeOrder(query);
@@ -232,6 +235,12 @@ class Library {
       : thumbs.running && thumbs.total ? progress("Covers {done} of {total}", thumbs) : error ?? "";
     this.#state.title = error ?? "";
     this.#state.classList.toggle("error", !!error && !jobs.running);
+    const leftOut = jobs.unreadable.map((folder) => t("The folder {folder} is empty or cannot be read. Is its disk connected?", { folder }));
+    if (jobs.skipped) {
+      leftOut.push(counted(jobs.skipped, "{n} file or folder was skipped, because its name is not UTF-8.",
+        "{n} files or folders were skipped, because their names are not UTF-8."));
+    }
+    this.#leftOut.textContent = leftOut.join("\n");
     this.#scan.disabled = jobs.running;
     this.#showCount();
     clearTimeout(this.#timer);

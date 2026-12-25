@@ -1,11 +1,10 @@
-import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { execFileSync, type ChildProcess } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync } from "node:fs";
 import { connect, createServer, type AddressInfo, type Socket } from "node:net";
 import { networkInterfaces, tmpdir } from "node:os";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
 import type { Page } from "@playwright/test";
-import { program, testBook, watch } from "./app.ts";
+import { launch, program, setRoots, testBook, watch } from "./app.ts";
 
 export const PASSWORD = "correct horse";
 
@@ -23,7 +22,7 @@ export function library(books: Record<string, string>, settings = "") {
   const data = mkdtempSync(join(tmpdir(), "comieye-web-")), root = join(data, "books");
   mkdirSync(root);
   for (const [name, from] of Object.entries(books)) cpSync(testBook(from), join(root, name));
-  writeFileSync(join(data, "settings.toml"), `[library]\nroots = [${JSON.stringify(root)}]\n${settings}`);
+  setRoots(data, root, settings);
   setPassword(data, PASSWORD);
   return data;
 }
@@ -35,14 +34,7 @@ export function setPassword(data: string, password: string) {
 /** Starts `comieye serve` on a free port and waits until it prints its address. */
 export async function serve(data: string, { host = ownAddress(), idle = 600 } = {}): Promise<Served> {
   const args = ["serve", "--address", `${host}:0`, "--idle-exit-seconds", String(idle)];
-  // The trash is in here too, as in `startProgram`.
-  const env = { ...process.env, COMIEYE_DATA: data, XDG_DATA_HOME: join(data, "share") };
-  const child = spawn(program, args, { stdio: ["ignore", "pipe", "inherit"], env });
-  const line = await new Promise<string>((ok, ng) => {
-    const lines = createInterface({ input: child.stdout! });
-    lines.once("line", ok);
-    lines.once("close", () => ng(new Error("comieye ended early")));
-  });
+  const { child, line } = await launch(program, args, data, "ignore");
   return { process: child, url: line.match(/http:\S+/)![0], data };
 }
 
