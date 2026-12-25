@@ -18,7 +18,7 @@ use comieye_core::{
     search,
     trash::{self, Contents},
 };
-use testbooks::{Art, Format, numbered};
+use testbooks::{Art, Format, tiny_pages};
 
 struct Lib {
     dir: tempfile::TempDir,
@@ -52,9 +52,8 @@ impl Lib {
     fn zip(&self, name: &str) {
         let path = self.root().join(name);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let pages = numbered(4, Art::new(60, 88), Format::Jpeg, "jpg");
         // Books with different content, so that a scan cannot take one for another that was moved.
-        fs::write(path, [testbooks::zip(&pages, false), name.into()].concat()).unwrap();
+        fs::write(path, [testbooks::zip(&tiny_pages(4, 236), false), name.into()].concat()).unwrap();
     }
 
     fn folder(&self, name: &str, pages: usize) {
@@ -318,7 +317,7 @@ fn all_volumes_of_a_rar_book_go_and_come_back() {
     for f in fs::read_dir(from).unwrap().map(Result::unwrap) {
         fs::copy(f.path(), lib.root().join(f.file_name())).unwrap();
     }
-    let pages = numbered(6, Art::new(60, 88), Format::Jpeg, "jpg");
+    let pages = tiny_pages(6, 236);
     let size: usize = pages.iter().map(|(_, b)| b.len()).sum();
     let parts = testbooks::rar::volumes(&pages, false, size / 4);
     for (i, part) in parts.iter().enumerate() {
@@ -344,11 +343,7 @@ fn of_a_link_only_the_link_goes() {
     let lib = Lib::new();
     let real = lib.dir.path().join("real");
     fs::create_dir_all(real.join("inside")).unwrap();
-    fs::write(
-        real.join("book.zip"),
-        testbooks::zip(&numbered(1, Art::new(60, 88), Format::Jpeg, "jpg"), false),
-    )
-    .unwrap();
+    fs::write(real.join("book.zip"), testbooks::zip(&tiny_pages(1, 236), false)).unwrap();
     fs::write(real.join("pages.jpg"), image()).unwrap();
     fs::write(real.join("inside/1.jpg"), [image(), vec![1]].concat()).unwrap();
     symlink(real.join("book.zip"), lib.root().join("link.zip")).unwrap();
