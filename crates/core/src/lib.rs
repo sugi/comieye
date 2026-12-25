@@ -11,6 +11,7 @@ pub mod places;
 pub mod scan;
 pub mod search;
 pub mod settings;
+mod text;
 pub mod thumbs;
 pub mod trash;
 pub mod units;

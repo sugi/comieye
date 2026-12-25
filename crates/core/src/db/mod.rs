@@ -14,13 +14,15 @@ use rusqlite::{Connection, ErrorCode, TransactionBehavior, functions::FunctionFl
 
 pub use books::{BookRow, Stamp};
 
-use crate::{Error, Result, scan::sort_key};
+use crate::{Error, Result, text::sort_key};
 
 /// Each entry upgrades the database by one version. Never change an entry that was released, add a new one.
 const LIBRARY: &[&str] = &[
     include_str!("schema.sql"),
     // Numbers of ten digits and more were not in order.
     "UPDATE books SET sort_key = sort_key(name) WHERE sort_key <> sort_key(name)",
+    // Page sizes are stored by page number, and pages with numbers in full width got another order.
+    "DELETE FROM page_info",
 ];
 
 /// Thumbnails can be made again, so they are kept apart from the file that is copied before an upgrade.

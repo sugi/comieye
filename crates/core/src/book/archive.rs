@@ -66,7 +66,7 @@ impl<A: Archive> ArchiveBook<A> {
         if pages.iter().any(|&i| entries[i].encrypted) {
             return Err(Error::Encrypted);
         }
-        pages.sort_by(|&a, &b| natural_cmp(&entries[a].name, &entries[b].name));
+        pages.sort_by_cached_key(|&i| natural_key(&entries[i].name));
         let info = entries.iter().position(|e| {
             let file = e.name.rsplit(['/', '\\']).next();
             file.is_some_and(|f| f.eq_ignore_ascii_case("ComicInfo.xml"))

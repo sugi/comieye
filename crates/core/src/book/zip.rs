@@ -32,7 +32,7 @@ impl ZipBook {
         if pages.iter().any(|(_, i)| archive.by_index_data(*i).is_ok_and(|e| e.encrypted())) {
             return Err(Error::Encrypted);
         }
-        pages.sort_by(|a, b| natural_cmp(&a.0, &b.0));
+        pages.sort_by_cached_key(|(name, _)| natural_key(name));
         let (names, index) = pages.into_iter().unzip();
         Ok(Self { archive, names, index })
     }
