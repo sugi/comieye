@@ -5,6 +5,7 @@ use comieye_core::{
     book::{Book, OpenOptions, PageData, PageSize, PageSource, open_source},
     error::Cancel,
     image::{Fit, Levels, Manual, Pixels, RenderSpec, View, decode, render_unit},
+    thumbs,
 };
 use testbooks::{
     Art, CODE_CELLS, Format, SMALL, code, page,
@@ -94,6 +95,17 @@ fn text_is_drawn_at_the_size_on_screen() {
         let steepest = |r: &[u8]| r.windows(2).map(|p| p[0].abs_diff(p[1])).max().unwrap();
         let steep = (h as usize / 5..h as usize).filter(|&y| steepest(row(y)) > 180).count();
         assert!(steep > h as usize / 10, "{steep} rows of {h}");
+    }
+}
+
+#[test]
+fn thumbnails_have_the_shape_of_the_page() {
+    for ((w, h), want) in
+        [((422.4, 288.0), (300, 205)), (points(SMALL), (293, 430)), ((40.0, 400.0), (43, 430))]
+    {
+        let file = save(&pdf::texts(1, w, h).finish());
+        let px = decode(&thumbs::draw(&file.path, &OpenOptions::default(), &NOW()).unwrap()).unwrap();
+        assert_eq!((px.w, px.h), want);
     }
 }
 
