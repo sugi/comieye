@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, linkSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, ReaderPage, signIn, startProgram, test, testBook, type Started } from "./app.ts";
+import { commitLinks, expect, ReaderPage, signIn, startProgram, test, testBook, type Started } from "./app.ts";
 
 const call = async (s: Started, method: string, path: string, body?: unknown) => {
   const headers = { cookie: `comieye=${s.token}`, "content-type": "application/json" };
@@ -364,6 +364,7 @@ test("reading is stored while a scan writes", async ({ page }, info) => {
     const r = await show(page, s, a);
     await r.expectPages(0);
     for (let i = 0; i < 6000; i++) linkSync(testBook("jpeg-grey.zip"), join(info.outputDir, `books/more ${i}.zip`));
+    commitLinks(info.outputDir);
     await call(s, "POST", "/scan");
     let during = 0;
     for (let i = 1; (await call(s, "GET", "/scan")).running; i++) {

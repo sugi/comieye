@@ -1,7 +1,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, isRunning, program, startProgram, test, testBook, type Started } from "./app.ts";
+import { commitLinks, expect, isRunning, program, startProgram, test, testBook, type Started } from "./app.ts";
 
 /** A data folder with a library of a few books, for a program that is started later. */
 function library(dir: string, books = 3) {
@@ -9,6 +9,7 @@ function library(dir: string, books = 3) {
   mkdirSync(root, { recursive: true });
   // Links, because the tests that interrupt a scan need thousands of books.
   for (let i = 0; i < books; i++) linkSync(testBook("jpeg-grey.zip"), join(root, `book ${i}.zip`));
+  if (books > 100) commitLinks(root);
   writeFileSync(join(dir, "settings.toml"), `[library]\nroots = [${JSON.stringify(root)}]\n`);
   return root;
 }
@@ -76,6 +77,7 @@ test("a request during a scan causes one more scan, and nothing is left after th
   expect(rows(dir)).toHaveLength(3001);
 
   for (let i = 0; i < 3000; i++) linkSync(testBook("png.zip"), join(dir, `books/more ${i}.zip`));
+  commitLinks(dir);
   await call(s, "/scan", { method: "POST" });
   await expect.poll(child, { intervals: [2] }).toBeGreaterThan(0);
   const again = child();

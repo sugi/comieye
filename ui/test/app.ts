@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,6 +10,12 @@ export { expect };
 const repository = join(import.meta.dirname, "../..");
 export const program = process.env.COMIEYE_BIN ?? join(repository, "target/debug/comieye");
 export const testBook = (name: string) => join(repository, "testbooks/out/set", name);
+
+/**
+ * Call this after making thousands of hard links in `dir`, before anything there is stored. On btrfs an fsync goes through
+ * every new name and all links of its file: with 100,000 names it stopped the whole computer for 10 minutes.
+ */
+export const commitLinks = (dir: string) => { execFileSync("sync", ["-f", dir]); };
 
 export const isRunning = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 

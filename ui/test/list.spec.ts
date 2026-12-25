@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, linkSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, isRunning, signIn, startProgram, test as base, testBook, type Started } from "./app.ts";
+import { commitLinks, expect, isRunning, signIn, startProgram, test as base, testBook, type Started } from "./app.ts";
 import { fill, row, sortKey } from "./rows.ts";
 
 interface Fixtures {
@@ -77,6 +77,7 @@ test("100,000 books: scroll to the end, search, read a book and come back, while
     if (i % 20 === 0) mkdirSync(join(root, folder), { recursive: true });
     linkSync(files[i % 5]!, join(root, folder, name));
   }
+  commitLinks(root);
   fill(dir, root, BOOKS, (i) => stamps[i % 5]!);
 
   const s = await open();
