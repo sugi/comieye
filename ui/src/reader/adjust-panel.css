@@ -1,8 +1,8 @@
 .adjust { width: 420px }
 .adjust p { margin: 0 0 8px }
 .adjust .row { display: grid; grid-template-columns: 9em 1fr 2.4em 32px; align-items: center; gap: 8px; min-height: 32px }
-.adjust .switch label { grid-column: 1 / 3 }
-.adjust .switch output { display: none }
+.adjust .slider { display: contents }
+.adjust label:has(+ input) { grid-column: 1 / 3 }
 .adjust input { min-width: 0; margin: 0; accent-color: var(--accent) }
 .adjust input[type="checkbox"] { width: 16px; height: 16px; justify-self: end }
 .adjust output { text-align: right; font-variant-numeric: tabular-nums }

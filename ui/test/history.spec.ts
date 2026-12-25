@@ -240,6 +240,24 @@ test("changes in the reader are kept for this book only", async ({ page }, info)
   }
 });
 
+test("the buttons change the same values as the keys", async ({ start, signIn, page }) => {
+  const s = await start(testBook("jpeg-grey.zip"));
+  await signIn(s);
+  const r = await show(page, s);
+  await r.expectPages(0);
+  await page.mouse.move(300, 300);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await expect(button("Right to left")).toHaveAttribute("aria-pressed", "true");
+  for (const name of ["Enlarge", "Spread", "Shift pages", "Right to left"]) await button(name).click();
+  await expect.poll(() => own(s)).toEqual({ "view.allow_upscale": true, "view.spread": true, "view.shift": true, "view.direction": "ltr" });
+  for (const name of ["Enlarge", "Spread", "Shift pages"]) await expect(button(name)).toHaveAttribute("aria-pressed", "true");
+  await expect(button("Right to left")).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(async () => (await r.box()).h).toBe(900);
+  for (const key of ["u", "s", "x", "d"]) await page.keyboard.press(key);
+  for (const name of ["Enlarge", "Spread", "Shift pages"]) await expect(button(name)).toHaveAttribute("aria-pressed", "false");
+  await expect(button("Right to left")).toHaveAttribute("aria-pressed", "true");
+});
+
 test("quick changes end with the last value stored, also on a slow connection", async ({ start, signIn, page }) => {
   const s = await start(testBook("jpeg-grey.zip"));
   await signIn(s);
@@ -285,6 +303,24 @@ test("the panel shows the values of the book and puts them back", async ({ start
   await expect(panel.getByLabel("Size on screen", { exact: true })).toHaveValue("both");
   await expect(panel.getByLabel("Open at", { exact: true })).toHaveValue("resume");
   await expect(panel.getByRole("button")).toHaveCount(0);
+});
+
+test("a value that cannot be stored stays on screen until the book is closed", async ({ start, signIn, page }) => {
+  const s = await start(testBook("jpeg-grey.zip"));
+  await signIn(s);
+  await page.route("**/settings/view.direction", (route) => route.fulfill({ status: 500, json: { error: "The disk is full" } }));
+  const r = await show(page, s);
+  await r.expectPages(0);
+  await page.keyboard.press("o");
+  const panel = page.locator(".book-settings");
+  await page.keyboard.press("d");
+  await expect(panel.getByText("Not stored: The disk is full")).toBeVisible();
+  await expect(panel.getByLabel("Direction", { exact: true })).toHaveValue("ltr");
+  await page.keyboard.press("ArrowRight");
+  await r.expectPages(1);
+  await page.keyboard.press("s");
+  await expect.poll(() => own(s)).toEqual({ "view.spread": true });
+  await expect(panel.getByText("Not stored")).toBeHidden();
 });
 
 test("the panel shows the sessions of this book", async ({ page }, info) => {

@@ -28,12 +28,6 @@ export interface BookHistory {
 }
 export interface RecentBook { id: number; title: string; page: number; pages: number; read_at: number; finished: number }
 
-/** Sets a value for one book. `undefined` goes back to the global value. */
-export function setForBook(id: number, key: string, value: unknown): Promise<Applied> {
-  const path = `/books/${id}/settings/${key}`;
-  return value === undefined ? send("DELETE", path) : send("PUT", path, value);
-}
-
 export class ApiError extends Error {}
 
 async function call(path: string, init?: RequestInit): Promise<Response> {
