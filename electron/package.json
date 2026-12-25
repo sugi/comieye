@@ -9,7 +9,7 @@
   "desktopName": "comieye.desktop",
   "devDependencies": {
     "electron": "^45.8.2",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.1"
   },
   "build": {
     "appId": "org.comieye.comieye",
@@ -73,5 +73,11 @@
         "xdg-desktop-portal"
       ]
     }
+  },
+  "overrides": {
+    "tar": "^8.2.1",
+    "minimatch@^9.0.0": "^11.0.23",
+    "minimatch@^10.0.0": "^11.0.23",
+    "semver@~7.7.0": "^7.8.6"
   }
 }
