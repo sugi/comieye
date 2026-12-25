@@ -185,3 +185,39 @@ fn the_list_of_a_book_that_is_still_unpacking_arrives_in_parts() {
     let later = later.join().unwrap();
     assert!(later.contains("{\"units\":[[0],[1,2],[3,4]],\"complete\":true}"), "{later}");
 }
+
+fn put(to: SocketAddr, path: &str, json: &str) -> String {
+    let mut s = TcpStream::connect(to).unwrap();
+    let length = json.len();
+    write!(s, "PUT {path} HTTP/1.1\r\nHost: {to}\r\nCookie: {COOKIE}\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {length}\r\n\r\n{json}")
+        .unwrap();
+    let mut out = String::new();
+    s.read_to_string(&mut out).unwrap();
+    out
+}
+
+#[test]
+fn a_stored_value_that_does_not_fit_any_more_blocks_no_other_change() {
+    let (to, _) = serve(1, 1);
+    let book = |key: &str, json: &str| put(to, &format!("/api/books/1/settings/{key}"), json);
+    assert!(book("enhance.target_black", "100").contains("\"target_black\":100"));
+    assert!(put(to, "/api/settings/enhance.target_white", "90").starts_with("HTTP/1.1 200"));
+
+    let spread = book("view.spread", "true");
+    assert!(spread.starts_with("HTTP/1.1 200") && spread.contains("\"spread\":true"), "{spread}");
+
+    let wrong = book("enhance.target_black", "95");
+    assert!(wrong.starts_with("HTTP/1.1 400"), "{wrong}");
+    assert!(wrong.contains("target_black must be below target_white"), "{wrong}");
+
+    // The two values of the book fit together again, so a new one must fit the other.
+    assert!(book("enhance.target_white", "150").contains("\"target_black\":100,"));
+    assert!(book("enhance.target_white", "95").starts_with("HTTP/1.1 400"));
+    let now = answer(to, "GET", "/api/books/1/settings", COOKIE);
+    assert!(
+        now.contains(
+            "\"own\":{\"enhance.target_black\":100,\"enhance.target_white\":150,\"view.spread\":true}"
+        ),
+        "{now}"
+    );
+}
