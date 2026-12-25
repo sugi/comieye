@@ -192,6 +192,18 @@ pub fn zip(entries: &[Entry], deflate: bool) -> Vec<u8> {
     z.finish().unwrap().into_inner()
 }
 
+/// Only marks the files as encrypted.
+pub fn encrypted_zip(entries: &[Entry]) -> Vec<u8> {
+    let mut out = zip(entries, false);
+    // The flags are in the header of each file and in the list at the end.
+    for (header, flags) in [(b"PK\x03\x04", 6), (b"PK\x01\x02", 8)] {
+        for at in (0..out.len()).filter(|&i| out[i..].starts_with(header)).collect::<Vec<_>>() {
+            out[at + flags] |= 1;
+        }
+    }
+    out
+}
+
 /// A PNG that is only a header, claiming the given size.
 pub fn huge_png(w: u32, h: u32) -> Vec<u8> {
     let mut out = Vec::new();

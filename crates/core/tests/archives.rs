@@ -156,6 +156,7 @@ fn encrypted_archives_say_so() {
     let pages = small_pages(2);
     let hidden = sevenz::Options { encrypted: true, encrypted_names: true, solid: false };
     for (name, bytes) in [
+        ("files.zip", testbooks::encrypted_zip(&pages)),
         ("files.rar", rar::rar(&pages, rar::Options { encrypted: true, ..Default::default() })),
         ("names.rar", rar::rar_with_encrypted_names()),
         ("files.7z", sevenz::sevenz(&pages, sevenz::Options { encrypted_names: false, ..hidden })),
