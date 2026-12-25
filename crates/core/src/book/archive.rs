@@ -66,7 +66,7 @@ impl<A: Archive> ArchiveBook<A> {
         if pages.iter().any(|&i| entries[i].encrypted) {
             return Err(Error::Encrypted);
         }
-        pages.sort_by(|&a, &b| natural_cmp(&entries[a].name, &entries[b].name));
+        pages.sort_by_cached_key(|&i| natural_key(&entries[i].name));
         let info = entries.iter().position(|e| {
             let file = e.name.rsplit(['/', '\\']).next();
             file.is_some_and(|f| f.eq_ignore_ascii_case("ComicInfo.xml"))
@@ -141,14 +141,17 @@ struct Shared {
 struct State {
     folder: Option<Arc<TempFolder>>,
     /// `None` until the page is unpacked or has failed.
-    pages: Vec<Option<Result<(), String>>>,
+    pages: Vec<Option<Result<(), Failure>>>,
 }
 
 /// Kept as text, because every later request for the page gets the error again.
-fn text(e: Error) -> String {
+type Failure = (fn(String) -> Error, String);
+
+fn failure(e: Error) -> Failure {
     match e {
-        Error::Broken(m) => m,
-        e => e.to_string(),
+        Error::Broken(m) => (Error::Broken, m),
+        e if e.is_temporary() => (Error::Incomplete, e.to_string()),
+        e => (Error::Broken, e.to_string()),
     }
 }
 
@@ -164,7 +167,7 @@ impl Unpacking {
         for (page, &entry) in pages.iter().enumerate() {
             match order.get_mut(entry) {
                 Some(o) => *o = Some(page),
-                None => state[page] = Some(Err(text(Error::TooLarge("unpacked book")))),
+                None => state[page] = Some(Err(failure(Error::TooLarge("unpacked book")))),
             }
         }
         order.truncate(order.iter().rposition(Option::is_some).map_or(0, |last| last + 1));
@@ -189,7 +192,7 @@ impl Unpacking {
         loop {
             match &state.pages[page] {
                 Some(Ok(())) => return Ok(folder.file(page)),
-                Some(Err(e)) => return Err(Error::Broken(e.clone())),
+                Some(Err((error, why))) => return Err(error(why.clone())),
                 None => cancel.check()?,
             }
             state = self.shared.changed.wait_timeout(state, Duration::from_millis(50)).unwrap().0;
@@ -206,15 +209,71 @@ impl Drop for Unpacking {
 impl Shared {
     fn unpack(&self, archive: &impl Archive, order: &[Option<usize>], folder: &TempFolder) {
         let mut each = |page, bytes: Result<Vec<u8>>| {
-            let stored = bytes.and_then(|b| Ok(folder.write(page, &b)?)).map_err(text);
+            let stored = bytes.and_then(|b| Ok(folder.write(page, &b)?)).map_err(failure);
             self.state.lock().unwrap().pages[page] = Some(stored);
             self.changed.notify_all();
         };
         let result = guarded(|| archive.unpack(order, &self.closed, &mut each));
-        let why = result.err().map_or("the archive ends before this page".into(), text);
+        let ended = Error::Broken("the archive ends before this page".into());
+        let why = failure(result.err().unwrap_or(ended));
         for p in self.state.lock().unwrap().pages.iter_mut().filter(|p| p.is_none()) {
             *p = Some(Err(why.clone()));
         }
         self.changed.notify_all();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io;
+
+    use super::*;
+
+    fn disk_failure() -> io::Error {
+        io::Error::from_raw_os_error(5)
+    }
+
+    #[test]
+    fn a_failing_disk_is_not_the_fault_of_the_archive() {
+        let rar = rars::Error::from(disk_failure());
+        let sevenz = sevenz_rust2::Error::Io(disk_failure(), "".into());
+        for e in [Error::from(rar), sevenz.into()] {
+            assert!(e.is_temporary(), "{e:?}");
+        }
+    }
+
+    struct Failing;
+
+    impl Archive for Failing {
+        fn read<T>(
+            &self,
+            _: usize,
+            _: &Cancel,
+            _: impl FnOnce(&mut dyn Read, u64) -> Result<T>,
+        ) -> Result<T> {
+            unreachable!("a solid archive is unpacked in order")
+        }
+
+        fn unpack(
+            &self,
+            _: &[Option<usize>],
+            _: &Cancel,
+            each: &mut dyn FnMut(usize, Result<Vec<u8>>),
+        ) -> Result<()> {
+            each(0, Err(disk_failure().into()));
+            Err(disk_failure().into())
+        }
+    }
+
+    #[test]
+    fn a_disk_that_fails_while_unpacking_is_not_the_fault_of_the_page() {
+        let dir = tempfile::tempdir().unwrap();
+        let entry = |n: u64| Entry { name: format!("{n}.png"), size: 1, before: n, encrypted: false };
+        let options = OpenOptions { temp: dir.path().into() };
+        let book = ArchiveBook::new(Failing, vec![entry(0), entry(1)], &options).unwrap();
+        for page in 0..2 {
+            let e = book.size(page, &Cancel::default()).unwrap_err();
+            assert!(e.is_temporary(), "{e:?}");
+        }
     }
 }

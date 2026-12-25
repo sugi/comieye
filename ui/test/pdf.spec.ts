@@ -1,20 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { copyFileSync } from "node:fs";
-import { expect, program, signIn, test, testBook } from "./app.ts";
-import type { Page } from "@playwright/test";
-
-/** The grey values drawn on screen, and how many screen pixels one row has. */
-async function pixels(page: Page) {
-  const [w, h, data] = await page.evaluate(() => {
-    const c = document.querySelector("canvas")!, copy = new OffscreenCanvas(c.width, c.height), g = copy.getContext("2d")!;
-    g.drawImage(c, 0, 0);
-    const d = g.getImageData(0, 0, c.width, c.height).data;
-    let text = "";
-    for (let i = 0; i < d.length; i += 4) text += String.fromCharCode(d[i + 1]!);
-    return [c.width, c.height, btoa(text)] as const;
-  });
-  return { w, h, data: Buffer.from(data, "base64") };
-}
+import { expect, pixels, program, signIn, test, testBook } from "./app.ts";
 
 test("a book of image, text, turned and cropped pages turns page by page", async ({ read, page }) => {
   const r = await read("mixed.pdf");
@@ -37,7 +23,7 @@ test("image pages look exactly like the same images in a ZIP book", async ({ rea
     await r.expectPages(0);
     await page.keyboard.press("PageDown");
     await r.expectPages(1);
-    seen.push(await pixels(page));
+    seen.push(await pixels(page, 1));
   }
   expect([seen[0]!.w, seen[0]!.h]).toEqual([600, 880]);
   expect(seen[0]!.data.equals(seen[1]!.data)).toBe(true);
@@ -51,7 +37,7 @@ test("text is drawn at the size on screen, not enlarged", async ({ read, page })
     await page.setViewportSize({ width, height });
     await expect.poll(async () => (await r.box()).h).toBe(Math.min(height, Math.round(width / (600 / 880))));
     await r.expectPages(0);
-    const { w, h, data } = await pixels(page);
+    const { w, h, data } = await pixels(page, 1);
     expect([w, h]).toEqual([(await r.box()).w, (await r.box()).h]);
     // An enlarged edge spreads over several pixels. A sharp one goes from paper to ink in one or two.
     let steep = 0;

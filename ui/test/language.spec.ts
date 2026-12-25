@@ -1,8 +1,8 @@
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, signIn, startProgram, test, testBook } from "./app.ts";
+import { expect, setRoots, signIn, startProgram, test, testBook } from "./app.ts";
 import { LANGUAGES, type Language } from "../src/i18n.ts";
 import { library, serve } from "./web.ts";
 
@@ -28,7 +28,7 @@ test("every screen is in Japanese", async ({ page }) => {
   copyFileSync(testBook("long.zip"), join(root, "作者/一巻.zip"));
   copyFileSync(testBook("png.zip"), join(root, "作者/二巻.zip"));
   copyFileSync(testBook("password.pdf"), join(root, "三巻.pdf"));
-  writeFileSync(join(dir, "settings.toml"), `[library]\nroots = [${JSON.stringify(root)}]\n`);
+  setRoots(dir, root);
   const s = await startProgram([], dir);
   const show = (hash: string) => page.goto(new URL(`/${hash}`, s.url).href);
   try {

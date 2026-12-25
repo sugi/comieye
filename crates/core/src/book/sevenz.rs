@@ -19,6 +19,7 @@ impl From<sevenz_rust2::Error> for Error {
             MaxMemLimited { .. } => Self::TooLarge("dictionary of the archive"),
             UnsupportedCompressionMethod(m) => Self::Unsupported(m),
             Unsupported(m) => Self::Unsupported(m.into()),
+            Io(e, _) if e.raw_os_error().is_some() => e.into(),
             e => Self::broken(e),
         }
     }

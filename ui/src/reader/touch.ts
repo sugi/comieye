@@ -56,7 +56,7 @@ export class TouchPart implements ReaderPart {
     if (!g) return;
     // Otherwise the browser also sends mouse events, which would show the toolbar.
     if (e.cancelable) e.preventDefault();
-    const { rtl } = this.#reader.settings;
+    const { rtl } = this.#reader;
     if (g.kind === "swipe") {
       const moved = e.changedTouches[0]!.clientX - g.startX;
       // The next page of a right-to-left book lies on the left, and is pulled in to the right.

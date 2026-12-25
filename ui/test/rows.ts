@@ -10,8 +10,8 @@ const TAGS = ["SF", "日常", "mystery", "歴史", "スポーツ"];
 
 const pick = <T>(from: T[], n: number) => from[n % from.length]!;
 const normalize = (s: string) => s.normalize("NFKC").toLowerCase().normalize("NFKC");
-/** The same as `scan::sort_key`. */
-export const sortKey = (s: string) => normalize(s).replace(/[0-9]+/g, (d) => { const n = d.replace(/^0+/, ""); return Math.min(n.length, 9) + n; });
+/** The same as `sort_key` of the core for numbers of up to 9 digits. */
+export const sortKey = (s: string) => normalize(s).replace(/[0-9]+/g, (d) => { const n = d.replace(/^0+/, ""); return n.length + n; });
 
 export interface Row { id: number; folder: string; name: string }
 

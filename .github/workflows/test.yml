@@ -1,4 +1,4 @@
-# The checks of check.sh, on every push to main and every pull request.
+# Runs check.sh on every push to main, on every pull request and before a release.
 name: Test
 
 on:
@@ -6,6 +6,7 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -50,35 +51,15 @@ jobs:
             target/debug
           key: ${{ matrix.part }}-${{ env.RUST }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '**/Cargo.toml') }}
           restore-keys: ${{ matrix.part }}-${{ env.RUST }}-
-      - name: Prepare
-        run: |
-          (cd ui && npm ci --no-fund --no-audit)
-          scripts/fetch-pdfium.sh
-          (cd ui && npm run --silent build)
-
-      - name: Lint and unit tests of the screens
-        if: matrix.part == 'lint'
-        run: |
-          cargo fmt --all --check
-          npm --prefix ui run types
-          npm --prefix ui run unit
-          node --test bench/proc.test.js
-          cargo clippy --workspace --all-targets -- -D warnings
-
-      - name: Build
-        if: matrix.part != 'lint'
-        run: |
-          cargo build --workspace
-          target/debug/testbooks set testbooks/out/set
-      - name: Rust tests
-        if: matrix.part == 'rust'
-        run: cargo test --workspace --no-fail-fast
-      - name: Browser tests
+      - name: Compare Cargo.lock with the manifests
+        run: cargo fetch --locked
+      - name: Install the browser
         if: matrix.part == 'browser'
         run: |
           cd ui
+          npm ci --no-fund --no-audit
           npx playwright install --with-deps --only-shell chromium
-          npm run browser
+      - run: ./check.sh ${{ matrix.part }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure() && matrix.part == 'browser'
         with:

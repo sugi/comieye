@@ -12,6 +12,8 @@ mod portal;
 mod scan;
 mod serve;
 mod server;
+#[cfg(test)]
+mod testing;
 mod thumbs;
 
 use std::path::PathBuf;

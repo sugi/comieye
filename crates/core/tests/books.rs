@@ -11,7 +11,7 @@ use comieye_core::{
     Error, Result,
     book::{Book, OpenOptions, PageData, PageSize, PageSource},
     error::Cancel,
-    image::{Fit, Levels, Manual, Pixels, RenderSpec, View, decode, render_unit, size},
+    image::{Fit, Levels, Manual, Pixels, RenderSpec, Rendered, View, decode, render_unit, size},
     units::{Pairing, units},
 };
 use testbooks::{CODE_CELLS, SMALL, code};
@@ -39,14 +39,19 @@ fn page_number(px: &Pixels, x: u32, w: u32) -> Option<usize> {
 }
 
 const VIEW: View = View { w: 1600, h: 800, fit: Fit::Both, allow_upscale: false };
+const SPEC: RenderSpec = RenderSpec { view: VIEW, rtl: true, quality: 90, scale: 1.0, turns: 0 };
+
+/// Draws pages with their brightness as it is.
+fn draw(book: &Book, unit: &[usize], spec: &RenderSpec) -> Result<Rendered> {
+    let sizes = book.wait_for_sizes(book.len(), &Cancel::default())?;
+    let none = |_, _: &_| (Levels::NONE, Manual::default());
+    render_unit(book, unit, &sizes, spec, &none, &Cancel::default())
+}
 
 type Shown = (Vec<(usize, Option<String>)>, Pixels);
 
 fn show(book: &Book, unit: &[usize], view: View, rtl: bool) -> Result<Shown> {
-    let sizes = book.wait_for_sizes(book.len(), &Cancel::default())?;
-    let spec = RenderSpec { view, rtl, quality: 90, scale: 1.0, turns: 0 };
-    let none = |_, _: &_| (Levels::NONE, Manual::default());
-    let r = render_unit(book, unit, &sizes, &spec, &none, &Cancel::default())?;
+    let r = draw(book, unit, &RenderSpec { view, rtl, ..SPEC })?;
     let px = decode(&r.jpeg)?;
     assert_eq!((px.w, px.h), (r.layout.w, r.layout.h));
     for ((page, error), at) in r.pages.iter().zip(&r.layout.pages) {
@@ -94,13 +99,8 @@ fn the_first_page_of_a_pair_is_on_the_right_in_a_right_to_left_book() {
 #[test]
 fn a_smaller_image_keeps_the_places_on_screen() {
     let book = open("jpeg-grey.zip").unwrap();
-    let sizes = book.wait_for_sizes(book.len(), &Cancel::default()).unwrap();
-    let none = |_, _: &_| (Levels::NONE, Manual::default());
-    let draw = |scale| {
-        let spec = RenderSpec { view: VIEW, rtl: true, quality: 60, scale, turns: 0 };
-        render_unit(&book, &[1, 2], &sizes, &spec, &none, &Cancel::default()).unwrap()
-    };
-    let (full, small) = (draw(1.0), draw(0.5));
+    let at_scale = |scale| draw(&book, &[1, 2], &RenderSpec { quality: 60, scale, ..SPEC }).unwrap();
+    let (full, small) = (at_scale(1.0), at_scale(0.5));
     assert_eq!(small.layout, full.layout);
     let px = decode(&small.jpeg).unwrap();
     assert_eq!((px.w, px.h), (full.layout.w.div_ceil(2), full.layout.h / 2));
@@ -112,15 +112,10 @@ fn a_smaller_image_keeps_the_places_on_screen() {
 #[test]
 fn turned_pages_fit_the_window_and_show_the_same_pixels() {
     let book = open("jpeg-grey.zip").unwrap();
-    let sizes = book.wait_for_sizes(book.len(), &Cancel::default()).unwrap();
-    let none = |_, _: &_| (Levels::NONE, Manual::default());
-    let draw = |view, turns| {
-        let spec = RenderSpec { view, rtl: true, quality: 90, scale: 1.0, turns };
-        render_unit(&book, &[1, 2], &sizes, &spec, &none, &Cancel::default()).unwrap()
-    };
+    let turned = |view, turns| draw(&book, &[1, 2], &RenderSpec { view, turns, ..SPEC }).unwrap();
     let on_its_side = View { w: VIEW.h, h: VIEW.w, ..VIEW };
     for (view, turns) in [(on_its_side, 1), (VIEW, 2), (on_its_side, 3)] {
-        let r = draw(view, turns);
+        let r = turned(view, turns);
         let mut px = decode(&r.jpeg).unwrap();
         assert_eq!((px.w, px.h), (r.layout.w, r.layout.h));
         assert!(px.w <= view.w && px.h <= view.h);
@@ -134,13 +129,13 @@ fn turned_pages_fit_the_window_and_show_the_same_pixels() {
                 (0..w).rev().flat_map(|x| (0..h).map(move |y| y * w + x)).map(|i| px.data[i]).collect();
             px = Pixels { w: px.h, h: px.w, channels: 1, data };
         }
-        let upright = draw(VIEW, 0).layout;
+        let upright = turned(VIEW, 0).layout;
         assert_eq!((px.w, px.h), (upright.w, upright.h));
         for (at, page) in upright.pages.iter().zip([2, 1]) {
             assert_eq!(page_number(&px, at.x, at.w), Some(page), "{turns} turns");
         }
     }
-    let by_width = draw(View { w: 300, h: 100, fit: Fit::Width, allow_upscale: false }, 1);
+    let by_width = turned(View { w: 300, h: 100, fit: Fit::Width, allow_upscale: false }, 1);
     assert_eq!(by_width.layout.w, 300);
 }
 
@@ -208,14 +203,8 @@ fn original_size_keeps_every_pixel() {
     let book = open("pixel-pattern.zip").unwrap();
     let px = book.pixels(2, (0, 0), &Cancel::default()).unwrap();
     assert_eq!(&px.data[..4], [0, 255, 0, 255]);
-    let (_, shown) = {
-        let sizes = book.wait_for_sizes(3, &Cancel::default()).unwrap();
-        let view = View { fit: Fit::Original, ..VIEW };
-        let none = |_, _: &_| (Levels::NONE, Manual::default());
-        let spec = RenderSpec { view, rtl: true, quality: 90, scale: 1.0, turns: 0 };
-        let r = render_unit(&book, &[2], &sizes, &spec, &none, &Cancel::default()).unwrap();
-        (r.layout.clone(), decode(&r.jpeg).unwrap())
-    };
+    let view = View { fit: Fit::Original, ..VIEW };
+    let shown = decode(&draw(&book, &[2], &RenderSpec { view, ..SPEC }).unwrap().jpeg).unwrap();
     assert_eq!((shown.w, shown.h), (1000, 1400));
     let off = shown.data.iter().zip(&px.data).filter(|(a, b)| a.abs_diff(**b) > 60).count();
     assert_eq!(off, 0);

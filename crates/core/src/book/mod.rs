@@ -18,7 +18,8 @@ use std::{
     time::Duration,
 };
 
-pub use names::{is_page_name, natural_cmp};
+pub use names::is_page_name;
+use names::natural_key;
 pub use pdf::drawer;
 pub use temp::{remove_leftovers, remove_own};
 

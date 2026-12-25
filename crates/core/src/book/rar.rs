@@ -23,6 +23,11 @@ const MAX_DICTIONARY_BYTES: u64 = 1 << 30;
 
 impl From<rars::Error> for Error {
     fn from(e: rars::Error) -> Self {
+        if let rars::Error::Io(io) = e.root_cause()
+            && let Some(n) = io.source().downcast_ref::<io::Error>().and_then(io::Error::raw_os_error)
+        {
+            return io::Error::from_raw_os_error(n).into();
+        }
         match e.kind() {
             ErrorKind::PasswordRequired | ErrorKind::BadPassword => Self::Encrypted,
             ErrorKind::Cancelled => Self::Cancelled,
@@ -77,7 +82,8 @@ pub fn open(path: &Path, options: &OpenOptions) -> Result<Arc<dyn PageSource>> {
         return Err(Error::NotABook);
     }
     let encoding = first.detect_legacy_name_encoding();
-    let mut volumes = later_volumes(path, &first)?;
+    // They may still be on their way, and the scan notices only changes of the first file.
+    let mut volumes = later_volumes(path, &first).map_err(|e| Error::Incomplete(e.to_string()))?;
     volumes.insert(0, first);
     let mut members = VolumeMembers::new();
     volumes.iter().try_for_each(|v| members.push(v))?;

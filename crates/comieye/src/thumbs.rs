@@ -24,7 +24,9 @@ pub fn run(_: Args) -> Result<()> {
     });
     let report = |done, total| Report::Progress { done, total }.print();
     match make(true, &FIRST, &mut { report }) {
-        Ok(changes) => Report::Finished { changes: changes == Some(true) }.print(),
+        Ok(changes) => {
+            Report::Finished { changes: changes == Some(true), unreadable: vec![], skipped: 0 }.print()
+        }
         Err(e) => Report::Failed { error: format!("{e:#}") }.print(),
     }
     Ok(())

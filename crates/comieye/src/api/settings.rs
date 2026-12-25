@@ -1,7 +1,7 @@
 //! The settings file, which only the desktop window can see and change, and the values of single books.
 
 use axum::{
-    Extension, Json, Router,
+    Json, Router,
     extract::{Path, State},
     http::StatusCode,
     routing::{get, put},
@@ -12,7 +12,6 @@ use serde_json::Value;
 
 use crate::{
     books::row,
-    caller::Caller,
     error::{ApiError, ApiResult, blocking},
     server::Shared,
 };
@@ -49,9 +48,10 @@ async fn set(
     Json(value): Json<Value>,
 ) -> ApiResult<Json<Applied>> {
     blocking(move || {
-        let mut own = applied(&s, id)?.own;
+        let settings = s.settings();
+        let mut own = settings.fitting(&applied(&s, id)?.own);
         own.insert(key.clone(), value.clone());
-        s.settings().for_book(&own)?;
+        settings.for_book(&own)?;
         s.db.set_override(id, &key, Some(&value))?;
         applied(&s, id).map(Json)
     })
@@ -79,18 +79,13 @@ fn in_file(s: &Shared, settings: &Settings) -> Json<InFile> {
 }
 
 /// The settings name folders of this computer and what a browser may do.
-fn only_desktop(caller: Caller) -> ApiResult<()> {
-    match caller {
-        Caller::Desktop => Ok(()),
-        Caller::Web => {
-            Err(ApiError(StatusCode::FORBIDDEN, "Only the desktop window can change the settings.".into()))
-        }
-    }
+fn only_desktop(s: &Shared) -> ApiResult<()> {
+    s.access.only_desktop("Only the desktop window can change the settings.")
 }
 
 /// Reads the file again, so that changes made in an editor are shown and apply from now on.
-async fn read_file(State(s): State<Shared>, Extension(caller): Extension<Caller>) -> ApiResult<Json<InFile>> {
-    only_desktop(caller)?;
+async fn read_file(State(s): State<Shared>) -> ApiResult<Json<InFile>> {
+    only_desktop(&s)?;
     blocking(move || {
         let now = s.change_settings(|| Settings::load(&s.places.settings))?;
         Ok(in_file(&s, &now))
@@ -100,23 +95,18 @@ async fn read_file(State(s): State<Shared>, Extension(caller): Extension<Caller>
 
 async fn set_in_file(
     State(s): State<Shared>,
-    Extension(caller): Extension<Caller>,
     Path(key): Path<String>,
     Json(value): Json<Value>,
 ) -> ApiResult<Json<InFile>> {
-    store(s, caller, key, Some(value)).await
+    store(s, key, Some(value)).await
 }
 
-async fn clear_in_file(
-    State(s): State<Shared>,
-    Extension(caller): Extension<Caller>,
-    Path(key): Path<String>,
-) -> ApiResult<Json<InFile>> {
-    store(s, caller, key, None).await
+async fn clear_in_file(State(s): State<Shared>, Path(key): Path<String>) -> ApiResult<Json<InFile>> {
+    store(s, key, None).await
 }
 
-async fn store(s: Shared, caller: Caller, key: String, value: Option<Value>) -> ApiResult<Json<InFile>> {
-    only_desktop(caller)?;
+async fn store(s: Shared, key: String, value: Option<Value>) -> ApiResult<Json<InFile>> {
+    only_desktop(&s)?;
     blocking(move || {
         let is_roots = key == "library.roots";
         if let Some(Value::Array(folders)) = value.as_ref().filter(|_| is_roots) {
