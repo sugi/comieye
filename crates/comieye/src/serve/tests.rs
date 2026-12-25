@@ -1,25 +1,21 @@
-use std::{
-    io::{Read, Write},
-    net::TcpStream,
-    os::unix::fs::PermissionsExt,
-    path::PathBuf,
-    thread::JoinHandle,
-};
+use std::{io::Read, net::TcpStream, os::unix::fs::PermissionsExt, path::PathBuf};
 
-use axum::{Extension, routing::get};
 use comieye_core::{
     Result,
-    book::{Book, PageData, PageSize, PageSource},
+    book::{PageData, PageSize, PageSource},
     error::Cancel,
     image::Pixels,
 };
 use tempfile::TempDir;
 
 use super::*;
-use crate::{api, caller, server::Ui};
+use crate::{
+    api, caller,
+    server::Ui,
+    testing::{Answer, LONG, Server, WINDOW, data, desktop, open_book, wait_until, web},
+};
 
 const PASSWORD: &str = "correct horse";
-const LOOPBACK: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 
 /// Pages that make large images.
 struct Noise(Vec<String>);
@@ -63,30 +59,6 @@ impl PageSource for Slow {
     }
 }
 
-struct Server {
-    address: SocketAddr,
-    thread: JoinHandle<()>,
-    dir: Arc<TempDir>,
-    auth: Arc<Auth>,
-}
-
-struct Answer {
-    status: u16,
-    head: String,
-    body: String,
-}
-
-impl Answer {
-    fn cookie(&self) -> String {
-        let line = self.head.lines().find_map(|l| l.strip_prefix("set-cookie: ")).expect("a cookie");
-        line.split(';').next().unwrap().into()
-    }
-}
-
-fn data() -> Arc<TempDir> {
-    Arc::new(tempfile::tempdir().unwrap())
-}
-
 fn with_password() -> Arc<TempDir> {
     let dir = data();
     auth::set_password(&Db::web(dir.path()).unwrap(), PASSWORD).unwrap();
@@ -97,7 +69,7 @@ fn start(dir: Arc<TempDir>, hosts: &[&str], idle_exit: Duration) -> Server {
     start_with(Noise((0..5000).map(|p| format!("{p}.jpg")).collect()), dir, hosts, idle_exit)
 }
 
-/// `comieye serve` on a free port, with one book that has the number 1.
+/// `comieye serve` with one book.
 fn start_with(
     source: impl PageSource + 'static,
     dir: Arc<TempDir>,
@@ -106,75 +78,17 @@ fn start_with(
 ) -> Server {
     let mut settings = Settings::default();
     settings.web.hosts = hosts.iter().map(|h| h.to_string()).collect();
-    let state = state(Places::inside(dir.path().into()), settings, LOOPBACK).unwrap();
-    let mut state = Arc::into_inner(state).unwrap();
-    state.books = Books::with_open(Book::new(Arc::new(source), None, |_| {}));
-    let row = "INSERT OR IGNORE INTO books (id, path, name, sort_key, size, mtime, added_at) VALUES (1, 't', 't', '', 0, 0, 0)";
-    state.db.write(|c| Ok(c.execute(row, [])?)).unwrap();
-    let Access::Web(web) = &state.access else { panic!("not for browsers") };
-    let auth = web.auth.clone();
-    let state = Arc::new(state);
-    let listener = TcpListener::bind((LOOPBACK, 0)).unwrap();
-    listener.set_nonblocking(true).unwrap();
-    let address = listener.local_addr().unwrap();
-    let thread = std::thread::spawn(move || {
-        tokio::runtime::Runtime::new().unwrap().block_on(async {
-            let listener = tokio::net::TcpListener::from_std(listener).unwrap();
-            serve(listener, state.clone(), idle(&state, idle_exit)).await.unwrap();
-        });
-    });
-    Server { address, thread, dir, auth }
+    let mut state = web(&dir, settings);
+    open_book(&mut state, source);
+    Server::start(dir, state, idle_exit)
 }
 
-const LONG: Duration = Duration::from_secs(60);
 /// On a busy computer, more than a second can pass before the first request is handled.
 const SHORT: Duration = Duration::from_secs(3);
 
 impl Server {
-    /// Fails when the program would go on forever. How soon it ends depends on what else the computer does.
-    fn wait_for_end(&self) {
-        let limit = Instant::now() + LONG;
-        while !self.thread.is_finished() {
-            assert!(Instant::now() < limit, "the program still runs");
-            std::thread::sleep(Duration::from_millis(50));
-        }
-    }
-
-    fn open(&self, method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> TcpStream {
-        let host = self.address.to_string();
-        let mut all =
-            vec![("Host", host.as_str()), ("Connection", "close"), ("Content-Type", "application/json")];
-        for h in headers {
-            all.retain(|(name, _)| *name != h.0);
-            all.push(*h);
-        }
-        let lines: String = all.iter().map(|(k, v)| format!("{k}: {v}\r\n")).collect();
-        let length = body.len();
-        let mut s = TcpStream::connect(self.address).unwrap();
-        s.set_read_timeout(Some(LONG)).unwrap();
-        write!(s, "{method} {path} HTTP/1.1\r\n{lines}Content-Length: {length}\r\n\r\n{body}").unwrap();
-        s
-    }
-
-    fn send(&self, method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> Answer {
-        let mut out = Vec::new();
-        self.open(method, path, headers, body).read_to_end(&mut out).unwrap();
-        let text = String::from_utf8_lossy(&out);
-        let (head, body) = text.split_once("\r\n\r\n").unwrap();
-        Answer { status: head[9..12].parse().unwrap(), head: head.into(), body: body.into() }
-    }
-
-    fn origin(&self) -> String {
-        format!("http://{}", self.address)
-    }
-
     fn log_in(&self, password: &str) -> Answer {
-        let body = serde_json::json!({ "password": password }).to_string();
-        self.send("POST", "/api/login", &[("Origin", &self.origin())], &body)
-    }
-
-    fn get(&self, path: &str, cookie: &str) -> Answer {
-        self.send("GET", path, &[("Cookie", cookie)], "")
+        self.ask("POST", "/api/login", "", &serde_json::json!({ "password": password }).to_string())
     }
 }
 
@@ -215,7 +129,7 @@ fn nothing_but_the_login_page_is_served_without_a_login() {
     for path in &paths {
         for method in METHODS {
             for cookie in ["", "comieye-web=", "comieye-web=0123456789", "comieye=secret"] {
-                let a = s.send(method, path, &[("Cookie", cookie), ("Origin", &s.origin())], "{}");
+                let a = s.ask(method, path, cookie, "{}");
                 assert_eq!((a.status, a.body.as_str()), (401, ""), "{method} {path} with {cookie:?}");
             }
         }
@@ -263,10 +177,7 @@ fn a_login_lasts_over_a_restart_and_ends_with_a_new_password() {
         }
     }
 
-    assert_eq!(
-        s.send("POST", "/api/logout", &[("Cookie", &two.cookie()), ("Origin", &s.origin())], "").status,
-        204
-    );
+    assert_eq!(s.ask("POST", "/api/logout", &two.cookie(), "").status, 204);
     assert_eq!(s.get("/api/library", &two.cookie()).status, 401);
     assert_eq!(s.get("/api/library", &one.cookie()).status, 200);
     auth::set_password(&Db::web(s.dir.path()).unwrap(), "battery staple").unwrap();
@@ -382,56 +293,33 @@ fn only_known_names_and_pages_of_comieye_itself_are_answered() {
     assert_eq!(s.get("/api/library", &https.cookie()).status, 200);
 }
 
-/// Goes through the same check as a real request, with one route that tells whom it saw.
-fn seen_by(state: Shared, cookie: &str) -> String {
-    let router = Router::new()
-        .route("/caller", get(|Extension(c): Extension<Caller>| async move { format!("{c:?}") }))
-        .layer(axum::middleware::from_fn_with_state(state.clone(), caller::identify))
-        .with_state(state);
-    let listener = TcpListener::bind((LOOPBACK, 0)).unwrap();
-    let address = listener.local_addr().unwrap();
-    listener.set_nonblocking(true).unwrap();
-    let runtime = tokio::runtime::Runtime::new().unwrap();
-    runtime.spawn(async move {
-        let listener = tokio::net::TcpListener::from_std(listener).unwrap();
-        axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>()).await
-    });
-    let mut s = TcpStream::connect(address).unwrap();
-    write!(s, "GET /caller HTTP/1.1\r\nHost: {address}\r\nCookie: {cookie}\r\nConnection: close\r\n\r\n")
-        .unwrap();
-    let mut out = String::new();
-    s.read_to_string(&mut out).unwrap();
-    out
+/// Whom the server takes the sender of this cookie for.
+fn seen_by(s: &Server, cookie: &str) -> &'static str {
+    let a = s.get("/api/library", cookie);
+    match a.status {
+        401 => "nobody",
+        200 if a.body.contains("\"can_change_settings\":true") => "the window",
+        200 => "a browser",
+        other => panic!("{other} {}", a.body),
+    }
 }
 
 #[test]
 fn a_browser_is_never_taken_for_the_desktop_window() {
-    let (dir, places) = (data(), |d: &TempDir| Places::inside(d.path().into()));
-    let token = caller::new_token();
-    let window = Access::Desktop(token.clone());
-    let books = || Books::new(Default::default());
-    let desktop = || {
-        Arc::new(
-            AppState::new(places(&dir), Settings::default(), Access::Desktop(token.clone()), books())
-                .unwrap(),
-        )
-    };
-    let from_window = format!("{}={token}", caller::COOKIE_NAME);
-    assert!(matches!(window, Access::Desktop(_)));
-    assert!(seen_by(desktop(), &from_window).ends_with("Desktop"));
+    let dir = data();
+    let window = Server::start(dir.clone(), desktop(&dir, Settings::default()), LONG);
+    assert_eq!(seen_by(&window, WINDOW), "the window");
 
-    let open = state(places(&dir), Settings::default(), LOOPBACK).unwrap();
-    assert!(seen_by(open, &from_window).ends_with("Web"));
+    let open = Server::start(dir.clone(), web(&dir, Settings::default()), LONG);
+    assert_eq!(seen_by(&open, WINDOW), "a browser");
 
-    let locked = with_password();
-    let s = start(locked.clone(), &[], LONG);
-    let cookie = s.log_in(PASSWORD).cookie();
-    let web = || state(places(&locked), Settings::default(), LOOPBACK).unwrap();
-    assert!(seen_by(web(), &format!("{from_window}; {cookie}")).ends_with("Web"));
-    assert!(seen_by(web(), &from_window).starts_with("HTTP/1.1 401"));
+    let locked = start(with_password(), &[], LONG);
+    let cookie = locked.log_in(PASSWORD).cookie();
+    assert_eq!(seen_by(&locked, &format!("{WINDOW}; {cookie}")), "a browser");
+    assert_eq!(seen_by(&locked, WINDOW), "nobody");
     let id = cookie.split_once('=').unwrap().1;
     for stolen in [cookie.clone(), format!("{}={id}", caller::COOKIE_NAME)] {
-        assert!(seen_by(desktop(), &stolen).starts_with("HTTP/1.1 401"));
+        assert_eq!(seen_by(&window, &stolen), "nobody");
     }
 }
 
@@ -440,7 +328,8 @@ fn many_logins_at_once_do_not_get_more_tries_or_stop_other_requests() {
     let s = start(with_password(), &[], LONG);
     let cookie = s.log_in(PASSWORD).cookie();
     let (begin, answers) = std::thread::scope(|scope| {
-        let held = s.auth.hold_logins();
+        let Access::Web(web) = &s.state.access else { panic!("not for browsers") };
+        let held = web.auth.hold_logins();
         let tries: Vec<_> = (0..40).map(|_| scope.spawn(|| s.log_in("wrong horse"))).collect();
         for _ in 0..10 {
             assert_eq!(s.get("/api/library", &cookie).status, 200);
@@ -458,7 +347,8 @@ fn many_logins_at_once_do_not_get_more_tries_or_stop_other_requests() {
     let status = s.log_in(PASSWORD).status;
     assert!(status == 429 || begin.elapsed() >= time_for(wrong.len() + 1), "{status}");
     // Another client behind a proxy on this computer is not held up.
-    let other = [("Origin", s.origin()), ("X-Forwarded-For", "10.9.9.9, 192.168.1.7".into())];
+    let other =
+        [("Origin", format!("http://{}", s.address)), ("X-Forwarded-For", "10.9.9.9, 192.168.1.7".into())];
     let other = other.each_ref().map(|(k, v)| (*k, v.as_str()));
     assert_eq!(s.send("POST", "/api/login", &other, &format!("{{\"password\":\"{PASSWORD}\"}}")).status, 204);
 }
@@ -477,7 +367,7 @@ fn a_running_transfer_keeps_the_program_running_and_a_stopped_one_does_not() {
     // New connections are still accepted. This file does not count as activity.
     assert_eq!(s.get("/login/login.css", "").status, 200);
     // The connection stays open, but nothing is read any more.
-    s.wait_for_end();
+    wait_until("the program ends", || s.thread.is_finished());
     drop(stream);
 }
 
@@ -537,7 +427,7 @@ fn quality_and_size_of_images_have_limits() {
 fn a_logged_in_browser_gets_no_trash_and_no_commands_by_default() {
     let s = start(with_password(), &[], LONG);
     let cookie = s.log_in(PASSWORD).cookie();
-    let post = |path: &str| s.send("POST", path, &[("Cookie", &cookie), ("Origin", &s.origin())], "").status;
+    let post = |path: &str| s.ask("POST", path, &cookie, "").status;
     assert_eq!(s.get("/api/actions", &cookie).body, r#"{"trash":false,"open_with":false,"commands":[]}"#);
     assert_eq!(post("/api/books/1/trash"), 403);
     assert_eq!(post("/api/books/1/commands/0"), 403);
@@ -552,8 +442,7 @@ fn a_browser_can_neither_see_nor_change_the_settings_file() {
         ("PUT", "/api/settings/library.allow_delete_from_web", "true"),
         ("DELETE", "/api/settings/view.fit", ""),
     ] {
-        let headers = [("Origin", &*s.origin()), ("Content-Type", "application/json")];
-        assert_eq!(s.send(method, path, &headers, body).status, 403, "{method} {path}");
+        assert_eq!(s.ask(method, path, "", body).status, 403, "{method} {path}");
     }
     assert!(!file.exists());
     assert!(s.get("/api/library", "").body.contains(r#""can_change_settings":false"#));
