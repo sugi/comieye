@@ -175,6 +175,8 @@ mod tests {
         assert!(body.contains("/no/such/program"), "{body}");
         assert_eq!(ask(&s, "POST", "/books/1/commands/2").0, 404);
         assert_eq!(ask(&s, "POST", "/books/2/commands/0").0, 404);
+        // For a book that exists, this would open a window on the desktop.
+        assert_eq!(ask(&s, "POST", "/books/2/open-with").0, 404);
 
         let contents = r#"{"folder":false,"link":false,"books":0,"files":1}"#;
         assert_eq!(ask(&s, "GET", "/books/1/trash"), (200, contents.into()));
@@ -186,17 +188,26 @@ mod tests {
 
     #[test]
     fn a_browser_never_runs_commands_and_needs_permission_for_the_trash() {
+        let refused = |why: &str| (403, serde_json::json!({ "error": why }).to_string());
         for allowed in [false, true] {
             let s = start(web, allowed);
             let there_is = |name: &str| s.dir.path().join(name).exists();
             let actions = format!(r#"{{"trash":{allowed},"open_with":false,"commands":[]}}"#);
             assert_eq!(ask(&s, "GET", "/actions"), (200, actions));
             for number in 0..3 {
-                assert_eq!(ask(&s, "POST", &format!("/books/1/commands/{number}")).0, 403);
+                let why = "Only the desktop window can run commands.";
+                assert_eq!(ask(&s, "POST", &format!("/books/1/commands/{number}")), refused(why));
             }
-            assert_eq!(ask(&s, "POST", "/books/1/open-with").0, 403);
-            assert_eq!(ask(&s, "GET", "/books/1/trash").0, if allowed { 200 } else { 403 });
-            assert_eq!(ask(&s, "POST", "/books/1/trash").0, if allowed { 204 } else { 403 });
+            let why = "Only the desktop window can open other programs.";
+            assert_eq!(ask(&s, "POST", "/books/1/open-with"), refused(why));
+            let trash = ["GET", "POST"].map(|method| ask(&s, method, "/books/1/trash"));
+            if allowed {
+                assert_eq!(trash.map(|a| a.0), [200, 204]);
+            } else {
+                let why = "Books cannot be moved to the trash from a browser. \
+                           \"Settings\" in the desktop window can allow it.";
+                assert_eq!(trash, [refused(why), refused(why)]);
+            }
             assert_eq!(there_is("book.zip"), !allowed);
             assert_eq!(there_is("Trash/files/book.zip"), allowed);
             std::thread::sleep(std::time::Duration::from_millis(200));

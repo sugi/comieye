@@ -76,6 +76,8 @@ fn folders_and_names_that_cannot_be_read_are_reported_until_a_scan_can_read_them
     // Browsers get only the last part of the path.
     let browser = start(dir.path(), &["serve", "--address", "127.0.0.1:0"]);
     assert_eq!(browser.left_out(), [json!(["comics"]), json!(1), json!(0)]);
+    assert_eq!(browser.scan("POST")["unreadable"], json!(["comics"]));
+    browser.left_out();
 
     fs::create_dir_all(&gone).unwrap();
     fs::remove_file(&bad).unwrap();

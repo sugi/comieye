@@ -10,8 +10,7 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::{
-    api, caller,
-    server::Ui,
+    caller,
     testing::{Answer, LONG, Server, WINDOW, data, desktop, open_book, wait_until, web},
 };
 
@@ -92,59 +91,23 @@ impl Server {
     }
 }
 
-const METHODS: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"];
-
-/// The paths of a router, taken from its debug output because axum has no other way to list them.
-fn paths(router: &Router<Shared>) -> Vec<String> {
-    let text = format!("{router:?}");
-    let paths = text.split('"').filter(|t| t.starts_with('/') && !t.contains("__private"));
-    paths
-        .map(|p| {
-            format!(
-                "/api{}",
-                p.replace("{id}", "1")
-                    .replace("{key}", "view.fit")
-                    .replace("{session}", "1")
-                    .replace("{number}", "0")
-            )
-        })
-        .collect()
-}
-
 #[test]
 fn nothing_but_the_login_page_is_served_without_a_login() {
     let s = start(with_password(), &[], LONG);
-    let mut paths = paths(&api::router());
-    for known in ["/api/books/1/stream", "/api/library", "/api/scan", "/api/books/1/settings/view.fit"] {
-        assert!(paths.contains(&known.to_string()), "{known} is not in {paths:?}");
-    }
-    assert!(paths.iter().all(|p| !p.contains('{')), "give the new parameter a value: {paths:?}");
-    paths.push("/api/logout".into());
-    paths.extend(Ui::iter().map(|f| format!("/{f}")));
-    paths.extend(
-        ["/none", "/api/none", "/login/../main.js", "/login/login.css/../../main.js"].map(String::from),
-    );
-    assert!(paths.contains(&"/main.js".to_string()), "the UI is not built");
-    paths.retain(|p| !["/login/login.css", "/login/login.js"].contains(&p.as_str()));
-    for path in &paths {
-        for method in METHODS {
-            for cookie in ["", "comieye-web=", "comieye-web=0123456789", "comieye=secret"] {
-                let a = s.ask(method, path, cookie, "{}");
-                assert_eq!((a.status, a.body.as_str()), (401, ""), "{method} {path} with {cookie:?}");
-            }
-        }
-    }
+    let mut paths = s.paths();
+    let open = ["/", "/login/login.css", "/login/login.js", "/api/login"];
+    paths.retain(|p| !open.contains(&p.as_str()));
+    assert!(paths.contains(&"/api/logout".to_string()), "{paths:?}");
+    let cookie = s.log_in(PASSWORD).cookie();
+    let wrong = ["", "comieye-web=", "comieye-web=0123456789", WINDOW];
+    s.check_cookies(&paths, &wrong, &cookie);
+
     let page = s.get("/", "");
     assert_eq!(page.status, 401);
     assert!(page.body.contains("type=\"password\"") && !page.body.contains("main.js"));
     for path in ["/login/login.css", "/login/login.js"] {
         assert!(page.body.contains(&path[1..]));
         assert_eq!(s.get(path, "").status, 200);
-    }
-
-    let cookie = s.log_in(PASSWORD).cookie();
-    for path in paths.iter().filter(|p| !p.contains("none") && !p.contains("stream") && !p.contains("..")) {
-        assert_ne!(s.send("HEAD", path, &[("Cookie", &cookie)], "").status, 401, "{path}");
     }
     assert!(s.get("/", &cookie).body.contains("main.js"));
 }
@@ -442,7 +405,9 @@ fn a_browser_can_neither_see_nor_change_the_settings_file() {
         ("PUT", "/api/settings/library.allow_delete_from_web", "true"),
         ("DELETE", "/api/settings/view.fit", ""),
     ] {
-        assert_eq!(s.ask(method, path, "", body).status, 403, "{method} {path}");
+        let a = s.ask(method, path, "", body);
+        let why = r#"{"error":"Only the desktop window can change the settings."}"#;
+        assert_eq!((a.status, &*a.body), (403, why), "{method} {path}");
     }
     assert!(!file.exists());
     assert!(s.get("/api/library", "").body.contains(r#""can_change_settings":false"#));

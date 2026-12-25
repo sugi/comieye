@@ -81,20 +81,10 @@ fn units_in(answer: &str) -> Vec<usize> {
 #[test]
 fn every_path_needs_the_token() {
     let (s, source) = serve(3, 3);
-    let paths = [
-        ("GET", "/"),
-        ("GET", "/main.js"),
-        ("GET", "/none"),
-        ("POST", "/api/books/1/open"),
-        ("GET", "/api/actions"),
-        ("POST", "/api/books/1/trash"),
-        ("POST", "/api/books/1/commands/0"),
-        ("GET", &stream_path(0, true, false)),
-    ];
-    for (method, path) in paths {
-        for cookie in ["", "comieye=", "comieye=wrong!", "comieye=secret2", "other=secret"] {
-            assert_eq!(s.ask(method, path, cookie, "").status, 401, "{path} with {cookie:?}");
-        }
+    let wrong = ["", "comieye=", "comieye=wrong!", "comieye=secret2", "other=secret", "comieye-web=secret"];
+    s.check_cookies(&s.paths(), &wrong, COOKIE);
+    for cookie in wrong {
+        assert_eq!(s.get(&stream_path(0, true, false), cookie).status, 401, "{cookie:?}");
     }
     assert!(source.read.lock().unwrap().is_empty());
     assert!(s.ask("POST", "/api/books/1/open", COOKIE, "").body.contains("\"pages\":3"));
@@ -181,4 +171,17 @@ fn a_stored_value_that_does_not_fit_any_more_blocks_no_other_change() {
         ),
         "{now}"
     );
+}
+
+#[test]
+fn the_window_sees_and_changes_the_settings_file() {
+    let (s, _) = serve(1, 1);
+    let file = || std::fs::read_to_string(s.dir.path().join("settings.toml"));
+    assert!(s.get("/api/library", COOKIE).body.contains("\"can_change_settings\":true"));
+    assert_eq!(s.get("/api/settings", COOKIE).status, 200);
+    assert!(file().is_err());
+    assert_eq!(s.ask("PUT", "/api/settings/library.allow_delete_from_web", COOKIE, "true").status, 200);
+    assert!(file().unwrap().contains("allow_delete_from_web = true"));
+    assert_eq!(s.ask("DELETE", "/api/settings/library.allow_delete_from_web", COOKIE, "").status, 200);
+    assert!(!file().unwrap().contains("allow_delete_from_web"));
 }

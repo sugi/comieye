@@ -18,7 +18,7 @@ use crate::{
     books::Books,
     caller::Access,
     scan, serve,
-    server::{AppState, Shared},
+    server::{self, AppState, Shared, Ui},
 };
 
 #[path = "../tests/common/mod.rs"]
@@ -92,5 +92,43 @@ impl Server {
 
     pub fn get(&self, path: &str, cookie: &str) -> Answer {
         self.send("GET", path, &[("Cookie", cookie)], "")
+    }
+
+    /// The paths of the router, the files of the UI, and some that do not exist.
+    pub fn paths(&self) -> Vec<String> {
+        // axum has no other way to list its routes.
+        let router = format!("{:?}", server::router(self.state.clone()));
+        let routes = router.split('"').filter(|t| t.starts_with('/') && !t.contains("__private"));
+        let values = [("{id}", "1"), ("{key}", "view.fit"), ("{session}", "1"), ("{number}", "0")];
+        let routes =
+            routes.map(|r| values.iter().fold(r.to_string(), |r, (name, value)| r.replace(name, value)));
+        let files = Ui::iter().map(|f| format!("/{f}"));
+        let others = ["/none", "/api/none", "/login/../main.js", "/login/login.css/../../main.js"];
+        let paths: Vec<_> = routes.chain(files).chain(others.map(String::from)).collect();
+        for known in [
+            "/",
+            "/main.js",
+            "/api/library",
+            "/api/scan",
+            "/api/books/1/stream",
+            "/api/books/1/settings/view.fit",
+        ] {
+            assert!(paths.contains(&known.to_string()), "{known} is not in {paths:?}");
+        }
+        assert!(paths.iter().all(|p| !p.contains('{')), "give the new parameter a value: {paths:?}");
+        paths
+    }
+
+    /// With a wrong cookie, the answer must not even tell which of the paths exist.
+    pub fn check_cookies(&self, paths: &[String], wrong: &[&str], right: &str) {
+        for path in paths {
+            for method in ["GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"] {
+                for cookie in wrong {
+                    let a = self.ask(method, path, cookie, "{}");
+                    assert_eq!((a.status, &*a.body), (401, ""), "{method} {path} with {cookie:?}");
+                }
+            }
+            assert_ne!(self.ask("HEAD", path, right, "").status, 401, "{path}");
+        }
     }
 }
