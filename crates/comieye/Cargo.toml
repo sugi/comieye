@@ -13,7 +13,7 @@ axum = { version = "0.8.9", features = ["macros"] }
 blake3 = "1.8.9"
 bytes = "1.12.2"
 clap = { version = "4.6.10", features = ["derive"] }
-comieye-core = { version = "0.1.0", path = "../core" }
+comieye-core = { path = "../core" }
 futures-util = "0.3.34"
 getrandom = "0.4.4"
 libc = "0.2.192"
