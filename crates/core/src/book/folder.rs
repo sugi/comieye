@@ -20,7 +20,7 @@ impl FolderBook {
         if names.is_empty() {
             return Err(Error::NotABook);
         }
-        names.sort_by(|a, b| natural_cmp(a, b));
+        names.sort_by_cached_key(|n| natural_key(n));
         Ok(Self { path: path.into(), names })
     }
 

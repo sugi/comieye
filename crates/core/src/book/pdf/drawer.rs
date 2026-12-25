@@ -4,7 +4,7 @@
 use std::{
     io::Write,
     mem::ManuallyDrop,
-    process::{Command, Stdio},
+    process::{Command, Stdio, exit},
 };
 
 use rustix::process::{Resource, Rlimit, Signal, getpid, kill_process, setrlimit};
@@ -16,6 +16,8 @@ const MEMORY: u64 = 1 << 30;
 /// Each may use that much memory.
 const AT_ONCE: usize = 4;
 const LONGEST: Duration = Duration::from_secs(20);
+/// Exit code when PDFium cannot be loaded.
+const NO_PDFIUM: i32 = 2;
 
 fn program() -> Result<PathBuf> {
     let name = "comieye-pdf";
@@ -56,6 +58,7 @@ pub(super) fn draw(file: &File, page: usize, (w, h): (u32, u32), cancel: &Cancel
     read?;
     match status.code() {
         Some(0) if bgrx.len() == size => Ok(bgrx),
+        Some(NO_PDFIUM) => Err(Error::Incomplete("PDF books need comieye-pdf: it cannot load PDFium".into())),
         // PDFium ends the program when it gets no more memory.
         None => Err(Error::TooLarge("page")),
         _ => Err(Error::Broken("damaged PDF page".into())),
@@ -76,7 +79,10 @@ pub fn main() -> Result<()> {
     });
     // Opened again, because the position in the file belongs to all who share it.
     let file = File::open("/proc/self/fd/0")?;
-    let (pdfium, _lock) = pdfium()?;
+    let (pdfium, _lock) = pdfium().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        exit(NO_PDFIUM)
+    });
     // Nothing is closed. When PDFium gets no more memory it leaves with an exception, and closing would then wait
     // for ever for a lock.
     let document = ManuallyDrop::new(load(pdfium, &file)?);
