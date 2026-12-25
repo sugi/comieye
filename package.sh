@@ -8,7 +8,7 @@ cd "$(dirname "$0")"
 [ $# -gt 0 ] || set -- deb AppImage tar.gz
 [ -x electron/node_modules/.bin/electron-builder ] || (cd electron && npm ci --no-fund --no-audit)
 # Without the generator of test books.
-./build.sh -p comieye -p comieye-core
+./build.sh --locked -p comieye -p comieye-core
 rm -rf target/licences
 node scripts/licences.js target/licences
 version=$(sed -n '/^\[workspace.package\]/,/^$/s/^version = "\(.*\)"/\1/p' Cargo.toml)
