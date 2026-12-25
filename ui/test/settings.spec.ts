@@ -144,6 +144,17 @@ test("the last change is stored when the screen is left at once", async ({ start
   await expect.poll(() => file(s)).toContain("gamma = 2");
 });
 
+test("the last change is stored before the screens appear in another language", async ({ startWith, signIn, page }) => {
+  const s = await startWith("");
+  await signIn(s);
+  await open(page, s);
+  await page.getByLabel("Gamma", { exact: true }).fill("2");
+  await page.getByLabel("Language", { exact: true }).selectOption("Deutsch");
+  await expect(page.getByRole("heading", { name: "Einstellungen" })).toBeVisible();
+  await expect(page.locator("#set-enhance-gamma")).toHaveValue("2");
+  expect(file(s)).toContain("gamma = 2");
+});
+
 test("a browser gets no settings, and an empty library names the file", async ({ page }) => {
   const data = mkdtempSync(join(tmpdir(), "comieye-test-")), s = await serve(data, { host: "127.0.0.1" });
   try {

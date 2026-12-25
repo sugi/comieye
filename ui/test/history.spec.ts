@@ -287,6 +287,24 @@ test("the panel shows the values of the book and puts them back", async ({ start
   await expect(panel.getByRole("button")).toHaveCount(0);
 });
 
+test("a value that cannot be stored stays on screen until the book is closed", async ({ start, signIn, page }) => {
+  const s = await start(testBook("jpeg-grey.zip"));
+  await signIn(s);
+  await page.route("**/settings/view.direction", (route) => route.fulfill({ status: 500, json: { error: "The disk is full" } }));
+  const r = await show(page, s);
+  await r.expectPages(0);
+  await page.keyboard.press("o");
+  const panel = page.locator(".book-settings");
+  await page.keyboard.press("d");
+  await expect(panel.getByText("Not stored: The disk is full")).toBeVisible();
+  await expect(panel.getByLabel("Direction", { exact: true })).toHaveValue("ltr");
+  await page.keyboard.press("ArrowRight");
+  await r.expectPages(1);
+  await page.keyboard.press("s");
+  await expect.poll(() => own(s)).toEqual({ "view.spread": true });
+  await expect(panel.getByText("Not stored")).toBeHidden();
+});
+
 test("the panel shows the sessions of this book", async ({ page }, info) => {
   const { s, ids: [a, b] } = await library(info.outputDir, 2);
   try {

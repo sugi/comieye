@@ -133,6 +133,18 @@ test("resetting all values includes one that is being stored", async ({ startWit
   await expect(page.getByRole("slider", { name: "Gamma" })).toHaveValue("1");
 });
 
+test("the last adjustment is stored when the reader is left at once", async ({ startWith, signIn, page }) => {
+  const s = await startWith("", testBook("jpeg-grey.zip"));
+  await signIn(s);
+  await page.goto(s.url);
+  await new ReaderPage(page).expectPages(0);
+  await page.keyboard.press("a");
+  await page.getByRole("slider", { name: "Gamma" }).fill("1.5");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".adjust")).toHaveCount(0);
+  await expect.poll(async () => (await call(s, "GET", `/books/${s.url.split("/").at(-1)}/settings`)).own).toEqual({ "enhance.gamma": 1.5 });
+});
+
 test("dragging a slider prepares the pages once, and keys turn pages again afterwards", async ({ read, page }) => {
   await page.setViewportSize({ width: 700, height: 500 });
   const r = await read("jpeg-grey.zip");
