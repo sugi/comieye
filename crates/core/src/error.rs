@@ -20,7 +20,7 @@ pub enum Error {
     Broken(String),
     #[error("{0} is not supported")]
     Unsupported(String),
-    /// A part of the installation is missing.
+    /// A part of the installation is missing or damaged.
     #[error("{0}")]
     Incomplete(String),
     #[error("{0}")]
@@ -39,6 +39,16 @@ pub enum Error {
 impl Error {
     pub fn broken(e: impl std::fmt::Display) -> Self {
         Self::Broken(e.to_string())
+    }
+
+    /// Whether the disk or the installation failed, and not the book. The same book is worth trying again.
+    pub fn is_temporary(&self) -> bool {
+        match self {
+            Self::Incomplete(_) => true,
+            // Without a number it comes from a decoder, which means a damaged file.
+            Self::Io(e) => e.raw_os_error().is_some(),
+            _ => false,
+        }
     }
 }
 

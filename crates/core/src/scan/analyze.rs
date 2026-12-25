@@ -48,8 +48,7 @@ pub fn analyze(path: &Path, stamp: Stamp, options: &OpenOptions) -> Analysis {
         }
         Err(e) => {
             a.not_a_book = matches!(e, Error::NotABook);
-            a.try_again =
-                matches!(&e, Error::Io(e) if e.raw_os_error().is_some()) || matches!(e, Error::Incomplete(_));
+            a.try_again = e.is_temporary();
             a.error = Some(e.to_string());
         }
     }

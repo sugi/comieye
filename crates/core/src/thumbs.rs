@@ -80,9 +80,8 @@ fn attempt(b: &BookRow, options: &OpenOptions, cancel: &Cancel) -> Option<Option
     }
     match catch_unwind(AssertUnwindSafe(|| draw(&b.path, options, cancel))) {
         Ok(Ok(image)) => Some(Some(image)),
-        Ok(Err(Error::Cancelled | Error::Incomplete(_))) => None,
-        // The disk failed, not the book.
-        Ok(Err(Error::Io(e))) if e.raw_os_error().is_some() => None,
+        Ok(Err(Error::Cancelled)) => None,
+        Ok(Err(e)) if e.is_temporary() => None,
         _ => Some(None),
     }
 }

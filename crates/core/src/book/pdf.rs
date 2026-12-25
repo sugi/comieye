@@ -39,7 +39,7 @@ fn pdfium() -> Result<(&'static Pdfium, Lock)> {
         None => {
             let path = library()?;
             let bindings = Pdfium::bind_to_library(&path)
-                .map_err(|e| Error::Broken(format!("PDF books need {}: {e}", path.display())))?;
+                .map_err(|e| Error::Incomplete(format!("PDF books need {}: {e}", path.display())))?;
             lock.insert(Box::leak(Box::new(Pdfium::new(bindings))))
         }
     };
