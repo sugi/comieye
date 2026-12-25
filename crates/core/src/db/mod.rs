@@ -241,6 +241,21 @@ mod tests {
     }
 
     #[test]
+    fn books_named_by_long_numbers_are_in_order_after_an_upgrade() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = Db::open(dir.path(), "library.db", &LIBRARY[..1], true).unwrap();
+        let rows = "INSERT INTO books (path, name, sort_key, size, mtime, added_at) VALUES
+            ('/1000000000', '1000000000', '91000000000', 0, 0, 0),
+            ('/a 1', 'a 1', 'a 11', 0, 0, 0),
+            ('/999999999', '999999999', '9999999999', 0, 0, 0)";
+        old.write(|c| Ok(c.execute(rows, [])?)).unwrap();
+        let sql = "SELECT group_concat(name) FROM (SELECT name FROM books ORDER BY sort_key)";
+        let names: String =
+            Db::library(dir.path()).unwrap().with(|c| Ok(c.query_row(sql, [], |r| r.get(0))?)).unwrap();
+        assert_eq!(names, "999999999,1000000000,a 1");
+    }
+
+    #[test]
     fn a_failed_upgrade_changes_nothing() {
         let dir = tempfile::tempdir().unwrap();
         Db::open(dir.path(), "x.db", &[V1], true).unwrap();

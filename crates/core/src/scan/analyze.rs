@@ -148,7 +148,26 @@ mod tests {
         assert!(keys[..5].is_sorted(), "{keys:?}");
         keys.sort();
         assert!(sort_key("vol 2") < sort_key("Vol 10") && sort_key("vol 0") < sort_key("vol 1"));
-        assert!(sort_key("123456789012") > sort_key("99"));
+    }
+
+    #[test]
+    fn numbers_of_any_length_sort_by_value() {
+        let (long, longer) = ("9".repeat(99), "1".repeat(100));
+        let numbers = ["7", "99", "999999999", "1000000000", "1000000001", "123456789012", &long, &longer];
+        for (small, large) in numbers.iter().zip(&numbers[1..]) {
+            assert!(sort_key(small) < sort_key(large), "{small} {large}");
+            assert!(
+                sort_key(&format!("a {small}~")) < sort_key(&format!("a 00{large} b")),
+                "{small} {large}"
+            );
+        }
+        // Between the same characters as a short number.
+        assert!(sort_key("/") < sort_key("1000000000") && sort_key("1000000000") < sort_key(":"));
+    }
+
+    #[test]
+    fn keys_of_short_numbers_stay_as_they_are_stored() {
+        assert_eq!(sort_key("Vol 007 (999999999) 0"), "vol 17 (9999999999) 0");
     }
 
     #[test]
