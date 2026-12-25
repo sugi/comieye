@@ -37,6 +37,10 @@ export const texts: Texts = {
   "Scanning…": "Scan läuft…",
   "Scanning {done} of {total}": "Scan: {done} von {total}",
   "Covers {done} of {total}": "Titelbilder: {done} von {total}",
+  "The folder {folder} is empty or cannot be read. Is its disk connected?": "Der Ordner {folder} ist leer oder nicht lesbar. Ist das Laufwerk angeschlossen?",
+  "{n} file or folder was skipped, because its name is not UTF-8.": "{n} Datei oder Ordner wurde übersprungen, weil der Name nicht in UTF-8 kodiert ist.",
+  "{n} files or folders were skipped, because their names are not UTF-8.":
+    "{n} Dateien oder Ordner wurden übersprungen, weil ihre Namen nicht in UTF-8 kodiert sind.",
   "Not read yet": "Noch nicht gelesen",
   "Cannot be read": "Nicht lesbar",
   "{n} page": "{n} Seite",
