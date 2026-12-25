@@ -9,6 +9,19 @@ const file = (s: Started) => readFileSync(join(s.data, "settings.toml"), "utf8")
 const state = (page: Page) => page.locator(".settings header output");
 const open = (page: Page, s: Started, hash = "#/settings") => page.goto(new URL(`/${hash}`, s.url).href);
 
+/** Changes wait for `release` before they reach the program. `sent` holds their values, in order. */
+async function hold(page: Page) {
+  const sent: unknown[] = [];
+  let release = () => {};
+  const released = new Promise<void>((ok) => { release = ok; });
+  await page.route("**/api/settings/*", async (route) => {
+    sent.push(route.request().postDataJSON());
+    await released;
+    await route.continue();
+  });
+  return { sent, release };
+}
+
 test("a folder is added in an empty library, and removed again", async ({ startWith, signIn, page }) => {
   const s = await startWith("# mine\n");
   const books = join(s.data, "my books");
@@ -22,6 +35,7 @@ test("a folder is added in an empty library, and removed again", async ({ startW
   await path.press("Enter");
   await expect(state(page)).toHaveText("Not saved: There is no folder /no/such/folder");
   await expect(path).toHaveValue("/no/such/folder");
+  await expect(page.locator(".roots li")).toHaveCount(0);
   await path.fill(`${books}/`);
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.locator(".roots li span")).toHaveText([books]);
@@ -35,6 +49,24 @@ test("a folder is added in an empty library, and removed again", async ({ startW
   await expect(page.locator(".roots li")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.locator(".count")).toHaveText("0 books");
+});
+
+test("a folder that was removed stays removed when the next one is removed before the answer", async ({ startWith, signIn, page }) => {
+  const s = await startWith("");
+  const [a, b, c] = ["a", "b", "c"].map((name) => join(s.data, name)) as [string, string, string];
+  for (const folder of [a, b, c]) mkdirSync(folder);
+  writeFileSync(join(s.data, "settings.toml"), `[library]\nroots = ${JSON.stringify([a, b, c])}\n`);
+  await signIn(s);
+  const { sent, release } = await hold(page);
+  await open(page, s);
+  await page.getByRole("button", { name: `Remove ${a}` }).click();
+  await expect.poll(() => sent).toHaveLength(1);
+  await page.getByRole("button", { name: `Remove ${b}` }).click();
+  release();
+  await expect.poll(() => sent).toHaveLength(2);
+  expect(sent.at(-1)).toEqual([c]);
+  await expect.poll(() => file(s)).toContain(`roots = ${JSON.stringify([c])}`);
+  await expect(page.locator(".roots li span")).toHaveText([c]);
 });
 
 test("values apply to the next book that is opened, and can be reset", async ({ startWith, signIn, page }) => {
@@ -166,6 +198,24 @@ test("keys of the reader are changed by pressing them, and go back to the defaul
   await page.getByRole("button", { name: "Reset all keys" }).click();
   await expect(page.getByRole("button", { name: "Reset all keys" })).toBeDisabled();
   await expect.poll(() => file(s)).not.toContain("= [");
+});
+
+test("a key that was added stays when another one is added before the answer", async ({ startWith, signIn, page }) => {
+  const s = await startWith("");
+  await signIn(s);
+  const { sent, release } = await hold(page);
+  await open(page, s);
+  const add = page.getByRole("button", { name: "Add a key: Next page", exact: true });
+  await add.click();
+  await page.keyboard.press("j");
+  await expect.poll(() => sent).toHaveLength(1);
+  await add.click();
+  await page.keyboard.press("k");
+  release();
+  await expect.poll(() => sent).toHaveLength(2);
+  expect(sent.at(-1)).toEqual(["PageDown", "j", "k"]);
+  await expect(page.getByRole("button", { name: "Remove J: Next page" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Remove K: Next page" })).toBeVisible();
 });
 
 test("a click elsewhere ends the waiting for a key", async ({ startWith, signIn, page }) => {
