@@ -49,9 +49,10 @@ async fn set(
     Json(value): Json<Value>,
 ) -> ApiResult<Json<Applied>> {
     blocking(move || {
-        let mut own = applied(&s, id)?.own;
+        let settings = s.settings();
+        let mut own = settings.fitting(&applied(&s, id)?.own);
         own.insert(key.clone(), value.clone());
-        s.settings().for_book(&own)?;
+        settings.for_book(&own)?;
         s.db.set_override(id, &key, Some(&value))?;
         applied(&s, id).map(Json)
     })

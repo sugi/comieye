@@ -473,18 +473,24 @@ pub struct BookView {
 }
 
 impl Settings {
-    /// Leaves out stored values that do not fit the global ones any more, because the book must still open.
     pub fn for_stored(&self, overrides: &Overrides) -> Result<BookSettings> {
-        self.for_book(overrides).or_else(|_| {
-            let mut fitting = Overrides::new();
-            for (key, value) in overrides {
-                fitting.insert(key.clone(), value.clone());
-                if self.for_book(&fitting).is_err() {
-                    fitting.remove(key);
-                }
+        self.for_book(&self.fitting(overrides))
+    }
+
+    /// Leaves out stored values that do not fit the global ones any more. They must keep neither the book from
+    /// opening nor its other values from being changed.
+    pub fn fitting(&self, overrides: &Overrides) -> Overrides {
+        if self.for_book(overrides).is_ok() {
+            return overrides.clone();
+        }
+        let mut fitting = Overrides::new();
+        for (key, value) in overrides {
+            fitting.insert(key.clone(), value.clone());
+            if self.for_book(&fitting).is_err() {
+                fitting.remove(key);
             }
-            self.for_book(&fitting)
-        })
+        }
+        fitting
     }
 
     pub fn for_book(&self, overrides: &Overrides) -> Result<BookSettings> {
