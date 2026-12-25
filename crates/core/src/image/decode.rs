@@ -97,8 +97,8 @@ fn bmp(bytes: &[u8]) -> Result<Pixels> {
     let mut data = vec![0; w as usize * h as usize * samples];
     d.read_image(&mut data).map_err(Error::broken)?;
     // Some programs declare transparency and leave it at zero everywhere.
-    if samples == 4 && data.chunks_exact(4).all(|p| p[3] == 0) {
-        data.chunks_exact_mut(4).for_each(|p| p[3] = 255);
+    if samples == 4 && data.as_chunks::<4>().0.iter().all(|p| p[3] == 0) {
+        data.as_chunks_mut::<4>().0.iter_mut().for_each(|p| p[3] = 255);
     }
     Ok(without_alpha(w, h, samples, data))
 }
@@ -110,10 +110,10 @@ pub(crate) fn is_coloured([r, g, b]: [u8; 3]) -> bool {
 
 /// Many grey pages are stored as RGB. One channel is faster to resize and encode.
 pub(crate) fn without_unused_colour(px: Pixels) -> Pixels {
-    if px.channels == 1 || px.data.chunks_exact(3).any(|p| is_coloured([p[0], p[1], p[2]])) {
+    if px.channels == 1 || px.data.as_chunks::<3>().0.iter().any(|&p| is_coloured(p)) {
         return px;
     }
-    Pixels { channels: 1, data: px.data.chunks_exact(3).map(|p| p[1]).collect(), ..px }
+    Pixels { channels: 1, data: px.data.as_chunks::<3>().0.iter().map(|p| p[1]).collect(), ..px }
 }
 
 /// Transparent parts become white, like paper.

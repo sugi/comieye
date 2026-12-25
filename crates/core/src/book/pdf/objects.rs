@@ -345,7 +345,8 @@ impl Objects {
             Some(i) => i,
             None => vec![0, dict.get("Size")?.number()? as usize],
         };
-        let ids = index.chunks_exact(2).flat_map(|r| (r[0]..=usize::MAX).take(r[1])).take(MAX_OBJECTS);
+        let ids =
+            index.as_chunks::<2>().0.iter().flat_map(|r| (r[0]..=usize::MAX).take(r[1])).take(MAX_OBJECTS);
         let value = |b: &[u8]| b.iter().fold(0u64, |v, &b| v << 8 | b as u64);
         let rows = data.bytes.chunks_exact(a + b + c).zip(ids).filter_map(|(row, id)| {
             let kind = if a == 0 { 1 } else { value(&row[..a]) };

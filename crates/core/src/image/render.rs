@@ -141,7 +141,7 @@ fn join(layout: &Layout, pages: &[Result<Pixels>]) -> Pixels {
             if px.channels == channels {
                 dst.copy_from_slice(src);
             } else {
-                dst.chunks_exact_mut(3).zip(src).for_each(|(d, v)| d.fill(*v));
+                dst.as_chunks_mut::<3>().0.iter_mut().zip(src).for_each(|(d, v)| d.fill(*v));
             }
         }
     }

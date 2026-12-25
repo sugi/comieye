@@ -209,11 +209,11 @@ impl PdfBook {
     fn draw(&self, page: usize, target: (u32, u32), cancel: &Cancel) -> Result<Pixels> {
         let (w, h) = within_limits(target);
         let bgrx = drawer::draw(&self.document.file, page, (w, h), cancel)?;
-        if bgrx.chunks_exact(4).any(|p| is_coloured([p[2], p[1], p[0]])) {
-            let data = bgrx.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]).collect();
+        if bgrx.as_chunks::<4>().0.iter().any(|p| is_coloured([p[2], p[1], p[0]])) {
+            let data = bgrx.as_chunks::<4>().0.iter().flat_map(|p| [p[2], p[1], p[0]]).collect();
             return Ok(Pixels { w, h, channels: 3, data });
         }
-        Ok(Pixels { w, h, channels: 1, data: bgrx.chunks_exact(4).map(|p| p[1]).collect() })
+        Ok(Pixels { w, h, channels: 1, data: bgrx.as_chunks::<4>().0.iter().map(|p| p[1]).collect() })
     }
 }
 

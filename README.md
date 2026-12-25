@@ -80,7 +80,7 @@ These are the defaults. "Settings" in the library changes them.
 
 ## Build
 
-You need Rust 1.95, Node.js 22.18 or later, and a C compiler. The first build downloads the PDFium library and Electron.
+You need Rust 1.100, Node.js 22.18 or later, and a C compiler. The first build downloads the PDFium library and Electron.
 
 ```sh
 ./build.sh          # builds everything

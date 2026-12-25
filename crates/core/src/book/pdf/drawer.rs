@@ -19,9 +19,12 @@ const LONGEST: Duration = Duration::from_secs(20);
 /// Exit code when PDFium cannot be loaded.
 const NO_PDFIUM: i32 = 2;
 
+/// The last one is for test programs, which Cargo puts into `build/PACKAGE/HASH/out`.
+const FOLDERS: &[&str] = if cfg!(debug_assertions) { &[".", "..", "../../../.."] } else { &[".", ".."] };
+
 fn program() -> Result<PathBuf> {
     let name = "comieye-pdf";
-    beside_program(&[".", ".."], name).ok_or_else(|| {
+    beside_program(FOLDERS, name).ok_or_else(|| {
         Error::Incomplete(format!("PDF books need the program {name}, which is not installed"))
     })
 }

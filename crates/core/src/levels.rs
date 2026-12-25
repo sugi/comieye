@@ -41,7 +41,7 @@ impl PageTone {
         if px.channels == 1 {
             px.data.iter().step_by(step).for_each(|&v| counts[v as usize] += 1);
         } else {
-            for p in px.data.chunks_exact(3).step_by(step) {
+            for p in px.data.as_chunks::<3>().0.iter().step_by(step) {
                 counts[luma(p) as usize] += 1;
                 let (low, high) = (p[0].min(p[1]).min(p[2]), p[0].max(p[1]).max(p[2]));
                 coloured += (high - low > COLOURED) as u32;

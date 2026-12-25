@@ -71,7 +71,7 @@ fn blend(from: u8, to: u8, amount: f32) -> u8 {
 }
 
 fn saturate(px: &mut Pixels, amount: f32) {
-    for p in px.data.chunks_exact_mut(3) {
+    for p in px.data.as_chunks_mut::<3>().0 {
         let grey = luma(p);
         p.iter_mut().for_each(|v| *v = blend(grey, *v, amount));
     }

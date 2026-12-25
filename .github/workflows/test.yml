@@ -18,7 +18,6 @@ concurrency:
 env:
   CARGO_INCREMENTAL: 0
   CARGO_TERM_COLOR: always
-  RUST: "1.95.0"
 
 jobs:
   test:
@@ -39,9 +38,7 @@ jobs:
           cache: npm
           cache-dependency-path: ui/package-lock.json
       - name: Install Rust
-        run: |
-          rustup toolchain install "$RUST" --profile minimal --component clippy,rustfmt
-          rustup default "$RUST"
+        run: rustup toolchain install
       # Compiled dependencies. The release does not use this cache.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -49,8 +46,8 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             target/debug
-          key: ${{ matrix.part }}-${{ env.RUST }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '**/Cargo.toml') }}
-          restore-keys: ${{ matrix.part }}-${{ env.RUST }}-
+          key: ${{ matrix.part }}-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '**/Cargo.toml') }}
+          restore-keys: ${{ matrix.part }}-${{ hashFiles('rust-toolchain.toml') }}-
       - name: Compare Cargo.lock with the manifests
         run: cargo fetch --locked
       - name: Install the browser
