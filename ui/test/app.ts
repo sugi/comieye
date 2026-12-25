@@ -1,5 +1,5 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -115,6 +115,12 @@ export async function watch(page: Page) {
 }
 
 interface Fixtures {
+  /** Folder of the test, for the data of the program. It is kept when the test fails. */
+  dir: string;
+  /** Starts the program, with its data in `dir` if no other folder is given. It is killed at the end, before `dir` is removed. */
+  run: (args?: string[], data?: string, file?: string) => Promise<Started>;
+  /** The same, and shows it in `page`. */
+  open: (args?: string[], data?: string) => Promise<Started>;
   start: (...args: string[]) => Promise<Started>;
   startWith: (settings: string, ...args: string[]) => Promise<Started>;
   signIn: (to: Address) => Promise<void>;
@@ -123,6 +129,27 @@ interface Fixtures {
 }
 
 export const test = base.extend<Fixtures>({
+  dir: async ({}, use, info) => {
+    mkdirSync(info.outputDir, { recursive: true });
+    await use(info.outputDir);
+  },
+  run: async ({ dir }, use) => {
+    const running: Started[] = [];
+    await use(async (args = [], data = dir, file) => {
+      const s = await startProgram(args, data, file);
+      running.push(s);
+      return s;
+    });
+    for (const s of running) s.process.kill("SIGKILL");
+  },
+  open: async ({ page, run }, use) => {
+    await use(async (args, data) => {
+      const s = await run(args, data);
+      await signIn(page, s);
+      await page.goto(s.url);
+      return s;
+    });
+  },
   start: async ({ startWith }, use) => {
     await use((...args) => startWith("", ...args));
   },

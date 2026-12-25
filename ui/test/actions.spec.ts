@@ -1,34 +1,20 @@
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, isRunning, request, signIn, startProgram, test as base, testBook, type Started } from "./app.ts";
+import { expect, isRunning, request, setRoots, test as base, testBook, type Started } from "./app.ts";
 
-interface Fixtures {
+const test = base.extend({
   /** Folder for the books, the data of the program and its trash. */
-  dir: string;
-  open: (commands?: [string, ...string[]][]) => Promise<Started>;
-}
-
-const test = base.extend<Fixtures>({
-  dir: async ({}, use, info) => {
-    mkdirSync(join(info.outputDir, "books"), { recursive: true });
-    await use(info.outputDir);
-    rmSync(info.outputDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  },
-  open: async ({ page, dir }, use) => {
-    const running: Started[] = [];
-    await use(async (commands = []) => {
-      writeFileSync(join(dir, "settings.toml"), [`[library]\nroots = [${JSON.stringify(join(dir, "books"))}]`,
-        ...commands.map(([name, ...run]) => `[[commands]]\nname = ${JSON.stringify(name)}\nrun = ${JSON.stringify(run)}`)].join("\n"));
-      const s = await startProgram([], dir);
-      running.push(s);
-      await signIn(page, s);
-      await page.goto(s.url);
-      return s;
-    });
-    for (const s of running) s.process.kill("SIGKILL");
+  dir: async ({ dir }, use) => {
+    mkdirSync(join(dir, "books"), { recursive: true });
+    setCommands(dir);
+    await use(dir);
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   },
 });
+
+const setCommands = (dir: string, ...commands: [string, ...string[]][]) => setRoots(dir, join(dir, "books"),
+  commands.map(([name, ...run]) => `[[commands]]\nname = ${JSON.stringify(name)}\nrun = ${JSON.stringify(run)}`).join("\n"));
 
 function put(dir: string, name: string, book = "jpeg-grey.zip") {
   const path = join(dir, "books", name);
@@ -174,7 +160,8 @@ test("a command gets the exact path, and goes on after comieye has ended", async
   writeFileSync(script, SCRIPT);
   chmodSync(script, 0o755);
   const run = (out: string, ...first: string[]) => [...first, script, join(dir, out), "{path}", "{dir}", "{title}", "--name={title}"];
-  const s = await open([["Short one", ...run("short")] as [string, ...string[]], ["Long one", ...run("long", "/usr/bin/env", "WAIT=1")] as [string, ...string[]]]);
+  setCommands(dir, ["Short one", ...run("short")], ["Long one", ...run("long", "/usr/bin/env", "WAIT=1")]);
+  const s = await open();
   const read = (...at: string[]) => readFileSync(join(dir, ...at), "utf8");
   const title = name.replace(".zip", ""), path = join(dir, "books", folder, name);
   const expected = Buffer.from([path, dirname(path), title, `--name=${title}`].map((a) => `${a}\0`).join(""));
@@ -204,7 +191,8 @@ test("a command gets the exact path, and goes on after comieye has ended", async
 
 test("a command that cannot start shows why", async ({ page, dir, open }) => {
   put(dir, "book.zip");
-  await open([["Broken <b>one</b>", "/no/such/program", "{path}"]]);
+  setCommands(dir, ["Broken <b>one</b>", "/no/such/program", "{path}"]);
+  await open();
   await choose(page, "book", "Broken <b>one</b>");
   await expect(dialog(page)).toContainText("Broken <b>one</b>");
   await expect(dialog(page)).toContainText("Cannot start /no/such/program. No such file or directory");

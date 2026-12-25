@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, idOf, ReaderPage, request, signIn, startProgram, test, testBook } from "./app.ts";
+import { expect, idOf, ReaderPage, request, signIn, test, testBook } from "./app.ts";
 
 /** The most common bright and dark value on screen. */
 const tones = (page: Page) => page.evaluate(() => {
@@ -52,50 +52,44 @@ test("a colour page keeps its colours", async ({ read, page }) => {
   expect(off((await tones(page)).paper, 236)).toBeLessThanOrEqual(5);
 });
 
-test("the panel changes one book, shows its own values and puts them back", async ({ page }, info) => {
-  mkdirSync(info.outputDir, { recursive: true });
-  writeFileSync(join(info.outputDir, "settings.toml"), "[enhance]\ntarget_white = 250\n");
-  const s = await startProgram([testBook("faded.zip")], info.outputDir);
-  const other = await startProgram([testBook("dark-paper.zip")], info.outputDir);
-  try {
-    await signIn(page, s);
-    await page.goto(s.url);
-    const r = new ReaderPage(page), paper = async () => (await tones(page)).paper;
-    await r.expectPages(0);
-    await page.keyboard.press("PageDown");
-    await r.expectPages(1);
-    await expect.poll(async () => off(await paper(), 250)).toBeLessThanOrEqual(3);
+test("the panel changes one book, shows its own values and puts them back", async ({ page, dir, run }) => {
+  writeFileSync(join(dir, "settings.toml"), "[enhance]\ntarget_white = 250\n");
+  const s = await run([testBook("faded.zip")]);
+  const other = await run([testBook("dark-paper.zip")]);
+  await signIn(page, s);
+  await page.goto(s.url);
+  const r = new ReaderPage(page), paper = async () => (await tones(page)).paper;
+  await r.expectPages(0);
+  await page.keyboard.press("PageDown");
+  await r.expectPages(1);
+  await expect.poll(async () => off(await paper(), 250)).toBeLessThanOrEqual(3);
 
-    await page.keyboard.press("a");
-    const white = page.getByRole("slider", { name: "Paper white" }), black = page.getByRole("slider", { name: "Ink black" });
-    await expect(white).toHaveValue("250");
-    await expect(page.getByRole("button", { name: "Reset Paper white" })).toBeHidden();
-    await expect(page.getByRole("button", { name: "Reset all" })).toBeDisabled();
-    await white.fill("220");
-    await black.fill("30");
-    await expect.poll(async () => off(await paper(), 220)).toBeLessThanOrEqual(3);
-    await expect.poll(async () => off((await tones(page)).ink, 30)).toBeLessThanOrEqual(3);
-    await r.expectPages(1);
-    await expect(page.locator(".adjust .own label")).toHaveText(["Paper white", "Ink black"]);
+  await page.keyboard.press("a");
+  const white = page.getByRole("slider", { name: "Paper white" }), black = page.getByRole("slider", { name: "Ink black" });
+  await expect(white).toHaveValue("250");
+  await expect(page.getByRole("button", { name: "Reset Paper white" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Reset all" })).toBeDisabled();
+  await white.fill("220");
+  await black.fill("30");
+  await expect.poll(async () => off(await paper(), 220)).toBeLessThanOrEqual(3);
+  await expect.poll(async () => off((await tones(page)).ink, 30)).toBeLessThanOrEqual(3);
+  await r.expectPages(1);
+  await expect(page.locator(".adjust .own label")).toHaveText(["Paper white", "Ink black"]);
 
-    await page.reload();
-    await r.expectPages(1);
-    await expect.poll(async () => off(await paper(), 220)).toBeLessThanOrEqual(3);
-    await page.keyboard.press("a");
-    await expect(white).toHaveValue("220");
-    await page.getByRole("button", { name: "Reset Paper white" }).click();
-    await expect.poll(async () => off(await paper(), 250)).toBeLessThanOrEqual(3);
-    await expect(white).toHaveValue("250");
-    await expect(page.locator(".adjust .own label")).toHaveText(["Ink black"]);
-    await page.getByRole("button", { name: "Reset all" }).click();
-    await expect(page.locator(".adjust .own")).toHaveCount(0);
-    await expect.poll(async () => off((await tones(page)).ink, 0)).toBeLessThanOrEqual(3);
+  await page.reload();
+  await r.expectPages(1);
+  await expect.poll(async () => off(await paper(), 220)).toBeLessThanOrEqual(3);
+  await page.keyboard.press("a");
+  await expect(white).toHaveValue("220");
+  await page.getByRole("button", { name: "Reset Paper white" }).click();
+  await expect.poll(async () => off(await paper(), 250)).toBeLessThanOrEqual(3);
+  await expect(white).toHaveValue("250");
+  await expect(page.locator(".adjust .own label")).toHaveText(["Ink black"]);
+  await page.getByRole("button", { name: "Reset all" }).click();
+  await expect(page.locator(".adjust .own")).toHaveCount(0);
+  await expect.poll(async () => off((await tones(page)).ink, 0)).toBeLessThanOrEqual(3);
 
-    expect((await call(other, "POST", `/books/${idOf(other)}/open`)).own).toEqual({});
-  } finally {
-    s.process.kill("SIGKILL");
-    other.process.kill("SIGKILL");
-  }
+  expect((await call(other, "POST", `/books/${idOf(other)}/open`)).own).toEqual({});
 });
 
 test("a value that cannot be stored does not hold back the ones after it", async ({ startWith, signIn, page }) => {
@@ -186,27 +180,21 @@ test("a slider reached with the Tab key moves with the arrow keys", async ({ rea
   await r.expectPages(0);
 });
 
-test("levels are stored at the first opening and later openings use them", async ({ page }, info) => {
-  const stored = () => execFileSync("sqlite3", [join(info.outputDir, "library.db"), "SELECT data FROM levels"], { encoding: "utf8" }).trim();
-  mkdirSync(info.outputDir, { recursive: true });
+test("levels are stored at the first opening and later openings use them", async ({ page, dir, open }) => {
+  const stored = () => execFileSync("sqlite3", [join(dir, "library.db"), "SELECT data FROM levels"], { encoding: "utf8" }).trim();
   for (const expected of [255, 128]) {
-    const s = await startProgram([testBook("faded.zip")], info.outputDir);
-    try {
-      await signIn(page, s);
-      await page.goto(s.url);
-      await new ReaderPage(page).expectPages(0);
-      // Without page_adapt only the stored values count.
-      await call(s, "PUT", `/books/${idOf(s)}/settings/enhance.page_adapt`, 0);
-      await page.reload();
-      await new ReaderPage(page).expectPages(0);
-      await expect.poll(stored).toContain("white");
-      await expect.poll(async () => off((await tones(page)).paper, expected)).toBeLessThanOrEqual(5);
-    } finally {
-      s.process.kill("SIGKILL");
-    }
+    const s = await open([testBook("faded.zip")]);
+    await new ReaderPage(page).expectPages(0);
+    // Without page_adapt only the stored values count.
+    await call(s, "PUT", `/books/${idOf(s)}/settings/enhance.page_adapt`, 0);
+    await page.reload();
+    await new ReaderPage(page).expectPages(0);
+    await expect.poll(stored).toContain("white");
+    await expect.poll(async () => off((await tones(page)).paper, expected)).toBeLessThanOrEqual(5);
+    s.process.kill("SIGKILL");
     // Values that no measurement of this book would give.
     const wrong = JSON.stringify([{ color: false, levels: { black: 0, white: 408 } }]);
-    execFileSync("sqlite3", [join(info.outputDir, "library.db"), `UPDATE levels SET data = '${wrong}'`]);
+    execFileSync("sqlite3", [join(dir, "library.db"), `UPDATE levels SET data = '${wrong}'`]);
   }
 });
 
