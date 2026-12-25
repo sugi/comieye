@@ -27,9 +27,11 @@ pub enum Report {
         done: usize,
         total: usize,
     },
-    /// Whether anything in the library is different now.
     Finished {
+        /// Whether anything in the library is different now.
         changes: bool,
+        unreadable: Vec<String>,
+        skipped: usize,
     },
     Failed {
         error: String,
@@ -50,6 +52,10 @@ pub struct Status {
     /// Grows with every change, so that the UI knows when to load the list again.
     pub changes: u64,
     pub error: Option<String>,
+    /// Library folders that the last scan could not read.
+    pub unreadable: Vec<String>,
+    /// How many names it left out, because they are not UTF-8.
+    pub skipped: usize,
     #[serde(skip)]
     again: bool,
 }
@@ -126,8 +132,9 @@ impl Job {
                     (s.done, s.total) = (done, total);
                     s.changes += 1;
                 }
-                Ok(Report::Finished { changes }) => {
+                Ok(Report::Finished { changes, unreadable, skipped }) => {
                     (s.done, s.total, s.error) = (0, 0, None);
+                    (s.unreadable, s.skipped) = (unreadable, skipped);
                     s.changes += changes as u64;
                     result = Ok(changes);
                 }

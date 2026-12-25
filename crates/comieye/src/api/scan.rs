@@ -1,7 +1,9 @@
-use axum::{Json, Router, extract::State, routing::get};
+use std::path::Path;
+
+use axum::{Extension, Json, Router, extract::State, routing::get};
 use serde::Serialize;
 
-use crate::{jobs::Status, server::Shared};
+use crate::{caller::Caller, jobs::Status, server::Shared};
 
 pub fn router() -> Router<Shared> {
     Router::new().route("/scan", get(status).post(request))
@@ -14,11 +16,20 @@ struct Jobs {
     thumbs: Status,
 }
 
-async fn status(State(s): State<Shared>) -> Json<Jobs> {
-    Json(Jobs { scan: s.scan.status(), thumbs: s.make_thumbs.status() })
+async fn status(State(s): State<Shared>, Extension(caller): Extension<Caller>) -> Json<Jobs> {
+    let mut scan = s.scan.status();
+    if caller == Caller::Web {
+        // Browsers need not know where this computer keeps its books.
+        for folder in &mut scan.unreadable {
+            if let Some(name) = Path::new(&*folder).file_name() {
+                *folder = name.to_string_lossy().into_owned();
+            }
+        }
+    }
+    Json(Jobs { scan, thumbs: s.make_thumbs.status() })
 }
 
-async fn request(State(s): State<Shared>) -> Json<Jobs> {
+async fn request(State(s): State<Shared>, caller: Extension<Caller>) -> Json<Jobs> {
     s.scan.request();
-    status(State(s)).await
+    status(State(s), caller).await
 }
