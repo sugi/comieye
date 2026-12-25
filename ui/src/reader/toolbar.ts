@@ -1,4 +1,4 @@
-import type { Fit } from "../api.ts";
+import { FIT_NAMES } from "../controls.ts";
 import { el } from "../dom.ts";
 import { t } from "../i18n.ts";
 import { isBrowserFullScreen, toggleFullScreen } from "./full-screen.ts";
@@ -6,7 +6,6 @@ import { shown, type Action } from "./keys.ts";
 import type { Panel } from "./parts.ts";
 import type { Reader } from "./reader.ts";
 
-export const FIT_NAMES: Record<Fit, string> = { both: t("Whole page"), width: t("Fit width"), height: t("Fit height"), original: t("Original size") };
 const HIDE_MS = 2000;
 
 function button(label: string, keys: string[], act: () => void, title = label) {

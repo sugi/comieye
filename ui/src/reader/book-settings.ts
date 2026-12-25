@@ -1,24 +1,13 @@
 import { get, type Applied, type BookHistory } from "../api.ts";
+import { BOOK_SETTINGS, choice, valueOf, type Control } from "../controls.ts";
 import { el } from "../dom.ts";
 import { counted, t } from "../i18n.ts";
 import { dateTime, duration } from "../history/format.ts";
 import { queue, type Queue } from "../queue.ts";
 import type { Panel, ReaderPart } from "./parts.ts";
 import type { Reader, ViewSettings } from "./reader.ts";
-import { FIT_NAMES } from "./toolbar.ts";
 
 type Value = string | boolean;
-interface Row { label: string; options: [Value, string][] }
-
-const ON_OFF: Row["options"] = [[true, t("On")], [false, t("Off")]];
-export const ROWS: Record<string, Row> = {
-  "view.fit": { label: t("Size on screen"), options: Object.entries(FIT_NAMES) },
-  "view.allow_upscale": { label: t("Enlarge"), options: ON_OFF },
-  "view.spread": { label: t("Spread"), options: ON_OFF },
-  "view.shift": { label: t("Shift the pairs"), options: ON_OFF },
-  "view.direction": { label: t("Direction"), options: [["rtl", t("Right to left")], ["ltr", t("Left to right")]] },
-  "reading.open_at": { label: t("Open at"), options: [["resume", t("Last position")], ["start", t("First page")]] },
-};
 
 /** The values the reader can change, by the names used in the settings file. */
 function byKey(s: Partial<ViewSettings>): Record<string, Value> {
@@ -38,11 +27,6 @@ function forReader(key: string, v: unknown): Partial<ViewSettings> {
   }
 }
 
-const valueOf = (a: Applied, key: string) => {
-  const [section, name] = key.split(".") as [string, string];
-  return (a.settings as unknown as Record<string, Record<string, Value>>)[section]![name]!;
-};
-
 /** Stores what is changed in the reader for this book, and shows it in a panel. */
 export class BookSettingsPart implements ReaderPart {
   panel: Panel;
@@ -50,7 +34,7 @@ export class BookSettingsPart implements ReaderPart {
   #applied: Applied;
   #changes: Queue;
   #resetting = false;
-  #rows = new Map<string, { select: HTMLSelectElement; global: HTMLElement; reset: HTMLButtonElement }>();
+  #rows = new Map<string, { control: Control; global: HTMLElement; reset: HTMLButtonElement }>();
   #error = el("p", { className: "error", hidden: true });
   #history = el("div", { className: "sessions" });
 
@@ -67,19 +51,18 @@ export class BookSettingsPart implements ReaderPart {
       this.#update();
     });
     const table = el("table", { className: "values" });
-    for (const [key, { label, options }] of Object.entries(ROWS)) {
-      const select = el("select", { ariaLabel: label }, ...options.map(([v, text]) => el("option", { value: String(v) }, text)));
-      select.addEventListener("change", () => {
-        const [value] = options.find(([v]) => String(v) === select.value)!;
+    for (const [key, { label, options }] of Object.entries(BOOK_SETTINGS)) {
+      const control = choice(options ?? [[true, t("On")], [false, t("Off")]])((value) => {
         if (key.startsWith("view.")) reader.change(forReader(key, value));
         else this.#changes.change(key, value);
-        select.blur();
+        control.input.blur();
       });
+      control.input.ariaLabel = label;
       const global = el("span", { className: "quiet" }, t("global"));
       const reset = el("button", { type: "button", ariaLabel: t("Use the global value: {name}", { name: label }) }, t("Use global"));
       reset.addEventListener("click", () => { this.#changes.change(key, undefined); reset.blur(); });
-      this.#rows.set(key, { select, global, reset });
-      table.append(el("tr", {}, el("th", { scope: "row" }, label), el("td", {}, select), el("td", {}, global, reset)));
+      this.#rows.set(key, { control, global, reset });
+      table.append(el("tr", {}, el("th", { scope: "row" }, label), el("td", {}, control.element), el("td", {}, global, reset)));
     }
     const element = el("div", { className: "book-settings" }, table, this.#error, this.#history);
     new MutationObserver(() => { if (!element.hidden) void this.#loadHistory(); })
@@ -99,15 +82,15 @@ export class BookSettingsPart implements ReaderPart {
 
   #show(key: string) {
     this.#resetting = true;
-    const change = forReader(key, valueOf(this.#applied, key));
+    const change = forReader(key, valueOf(this.#applied.settings, key));
     if (Object.keys(change).length) this.#reader.change(change);
     this.#resetting = false;
   }
 
   #update() {
     const now = byKey(this.#reader.settings);
-    for (const [key, { select, global, reset }] of this.#rows) {
-      select.value = String(now[key] ?? valueOf(this.#applied, key));
+    for (const [key, { control, global, reset }] of this.#rows) {
+      control.show(now[key] ?? valueOf(this.#applied.settings, key));
       reset.hidden = !(key in this.#applied.own);
       global.hidden = !reset.hidden;
     }

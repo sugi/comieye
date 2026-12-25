@@ -1,32 +1,10 @@
-import type { Applied, BookSettings } from "../api.ts";
+import type { Applied } from "../api.ts";
+import { ADJUSTMENTS, valueOf } from "../controls.ts";
 import { el } from "../dom.ts";
 import { t } from "../i18n.ts";
 import { queue } from "../queue.ts";
 import type { ReaderPart } from "./parts.ts";
 import type { Reader } from "./reader.ts";
-
-type Enhance = BookSettings["enhance"];
-type Name = keyof Enhance;
-/** A switch, or a slider with its lowest value, highest value and step. */
-type Control = [name: Name, label: string, slider?: [number, number, number]];
-
-export const CONTROLS: Control[] = [
-  ["enabled", t("Adjust images")],
-  ["auto_level", t("Match paper and ink")],
-  ["color_pages", t("Also match colour pages")],
-  ["target_white", t("Paper white"), [128, 255, 1]],
-  ["target_black", t("Ink black"), [0, 127, 1]],
-  ["page_adapt", t("Follow each page"), [0, 1, 0.05]],
-  ["gamma", t("Gamma"), [0.3, 3, 0.05]],
-  ["brightness", t("Brightness"), [0.3, 2, 0.05]],
-  ["contrast", t("Contrast"), [0.3, 3, 0.05]],
-  ["saturation", t("Saturation"), [0, 3, 0.05]],
-  ["sharpness", t("Sharpness"), [0, 5, 0.1]],
-];
-
-/** Time without a further change before the pages are prepared again, in ms. */
-const PAUSE = 200;
-const key = (name: Name) => `enhance.${name}`;
 
 /** The image adjustments of this book. Each one replaces the global value until it is reset. */
 export function adjustPanel(reader: Reader): ReaderPart {
@@ -44,40 +22,29 @@ export function adjustPanel(reader: Reader): ReaderPart {
     toRefresh = false;
   });
   const resetAll = el("button", { type: "button" }, t("Reset all"));
-  const rows = CONTROLS.map(([name, label, slider]) => {
-    const input = el("input", { type: slider ? "range" : "checkbox", id: `adjust-${name}` });
-    const value = el("output");
+  const rows = ADJUSTMENTS.map(({ key, label, kind }) => {
+    const control = kind((value, pause) => changes.change(key, value, pause)), id = `adjust-${key}`;
+    control.input.id = id;
     const reset = el("button", { type: "button", ariaLabel: t("Reset {name}", { name: label }), title: t("Back to the global value") }, "\u21ba");
-    const read = () => (slider ? input.valueAsNumber : input.checked);
+    reset.addEventListener("click", () => changes.change(key, undefined));
+    const row = el("div", { className: "row" }, el("label", { htmlFor: id }, label), control.element, reset);
     const show = () => {
-      const now = book.settings.enhance[name], own = key(name) in book.own;
-      if (typeof now === "boolean") input.checked = now;
-      else {
-        // The settings file may hold a value outside the usual range.
-        const [low, high, step] = slider!;
-        Object.assign(input, { min: Math.min(low, now), max: Math.max(high, now), step, value: now });
-        value.textContent = String(+now.toFixed(2));
-      }
-      row.classList.toggle("own", own);
-      reset.hidden = !own;
+      if (changes.waiting.has(key)) return;
+      control.show(valueOf(book.settings, key));
+      row.classList.toggle("own", key in book.own);
+      reset.hidden = !(key in book.own);
     };
-    input.addEventListener("input", () => {
-      if (slider) value.textContent = String(read());
-      changes.change(key(name), read(), slider ? PAUSE : 0);
-    });
-    reset.addEventListener("click", () => changes.change(key(name), undefined));
-    const row = el("div", { className: slider ? "row" : "row switch" }, el("label", { htmlFor: input.id }, label), input, value, reset);
-    return { name, row, show };
+    return { row, show };
   });
   const element = el("div", { className: "adjust" },
     el("p", {}, t("For this book only. Bold values replace the global ones.")), ...rows.map((r) => r.row), problem, resetAll);
   resetAll.addEventListener("click", () => {
-    for (const [name] of CONTROLS) if (key(name) in book.own || changes.waiting.has(key(name))) changes.change(key(name), undefined);
+    for (const { key } of ADJUSTMENTS) if (key in book.own || changes.waiting.has(key)) changes.change(key, undefined);
   });
 
   function show() {
-    for (const r of rows) if (!changes.waiting.has(key(r.name))) r.show();
-    resetAll.disabled = !CONTROLS.some(([name]) => key(name) in book.own);
+    for (const r of rows) r.show();
+    resetAll.disabled = !ADJUSTMENTS.some(({ key }) => key in book.own);
   }
 
   // Keys work on a control that was reached with the Tab key. After a click they turn pages again.

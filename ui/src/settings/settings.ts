@@ -1,9 +1,8 @@
 import { get, type BookSettings } from "../api.ts";
+import { ADJUSTMENTS, BOOK_SETTINGS, choice, onOff, valueOf, type Kind, type Setting } from "../controls.ts";
 import { el } from "../dom.ts";
 import { choose as chooseLanguage, chosen, LANGUAGES, t, type Language } from "../i18n.ts";
 import { queue } from "../queue.ts";
-import { CONTROLS } from "../reader/adjust-panel.ts";
-import { ROWS } from "../reader/book-settings.ts";
 import type { Keys } from "../reader/keys.ts";
 import { keyRows } from "./keys.ts";
 
@@ -19,39 +18,7 @@ interface InFile { file: string; settings: Settings; defaults: Settings }
 /** Only in the desktop window. */
 declare global { interface Window { comieyeWindow?: { chooseFolders(title: string): Promise<string[]> } } }
 
-/** Time without a further change of a slider before it is stored, in ms. */
-const PAUSE = 200;
-
-interface Control { element: HTMLElement; input: HTMLElement; show(value: unknown): void }
-type Kind = (changed: (value: unknown, pause?: number) => void) => Control;
-interface Row { key: string; label: string; hint?: string; kind: Kind }
-
-const onOff: Kind = (changed) => {
-  const input = el("input", { type: "checkbox" });
-  input.addEventListener("change", () => changed(input.checked));
-  return { element: input, input, show: (v) => { input.checked = v as boolean; } };
-};
-
-const slider = ([low, high, step]: [number, number, number]): Kind => (changed) => {
-  const input = el("input", { type: "range" }), output = el("output");
-  const text = (v: number) => { output.textContent = String(+v.toFixed(2)); };
-  input.addEventListener("input", () => { text(input.valueAsNumber); changed(input.valueAsNumber, PAUSE); });
-  return {
-    element: el("div", { className: "slider" }, input, output), input,
-    show(v) {
-      const now = v as number;
-      // The file may hold a value outside the usual range.
-      Object.assign(input, { min: Math.min(low, now), max: Math.max(high, now), step, value: now });
-      text(now);
-    },
-  };
-};
-
-const choice = (options: [string | boolean, string][]): Kind => (changed) => {
-  const input = el("select", {}, ...options.map(([v, text]) => el("option", { value: String(v) }, text)));
-  input.addEventListener("change", () => changed(input.value));
-  return { element: input, input, show: (v) => { input.value = String(v); } };
-};
+interface Row extends Setting { hint?: string }
 
 /** `read` returns `undefined` for text that is not stored. */
 const field = (type: "text" | "number", read: (i: HTMLInputElement) => unknown, limits = {}): Kind => (changed) => {
@@ -74,8 +41,8 @@ const number = (min: number, max: number) =>
   field("number", (i) => (Number.isNaN(i.valueAsNumber) ? undefined : i.valueAsNumber), { min, max, step: 1 });
 
 const fromBook = (key: string, hint?: string): Row => {
-  const { label, options } = ROWS[key]!;
-  return { key, label, kind: typeof options[0]![0] === "boolean" ? onOff : choice(options), ...(hint && { hint }) };
+  const { label, options } = BOOK_SETTINGS[key]!;
+  return { key, label, kind: options ? choice(options) : onOff, ...(hint && { hint }) };
 };
 
 const SECTIONS: { title: string; text?: string; rows: Row[] }[] = [
@@ -89,7 +56,7 @@ const SECTIONS: { title: string; text?: string; rows: Row[] }[] = [
   },
   {
     title: t("Image adjustments"), text: t("For all books that have no value of their own. The same button in the reader sets one book and shows the result."),
-    rows: CONTROLS.map(([name, label, range]) => ({ key: `enhance.${name}`, label, kind: range ? slider(range) : onOff })),
+    rows: ADJUSTMENTS,
   },
   {
     title: t("Web access"), text: t("For “comieye serve”. Changes apply when it starts the next time."), rows: [
@@ -107,10 +74,6 @@ const SECTIONS: { title: string; text?: string; rows: Row[] }[] = [
   },
 ];
 
-const valueIn = (s: Settings, key: string) => {
-  const [section, name] = key.split(".") as [string, string];
-  return (s as unknown as Record<string, Record<string, unknown>>)[section]![name];
-};
 const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 export function settingsScreen(root: HTMLElement): () => void {
@@ -124,7 +87,7 @@ export function settingsScreen(root: HTMLElement): () => void {
   const { waiting } = changes;
   /** The value on screen. The next change of a list starts from it, not from the last answer. */
   const current = (key: string) =>
-    waiting.has(key) ? waiting.get(key) ?? valueIn(now.defaults, key) : valueIn(now.settings, key);
+    waiting.has(key) ? waiting.get(key) ?? valueOf(now.defaults, key) : valueOf(now.settings, key);
 
   const state = el("output", { className: "quiet" });
   const body = el("div", {});
@@ -155,10 +118,10 @@ export function settingsScreen(root: HTMLElement): () => void {
     }
     const show = () => {
       if (waiting.has(key)) return;
-      const value = valueIn(now.settings, key);
+      const value = valueOf(now.settings, key);
       control.show(value);
       // Hidden, but it keeps its place.
-      reset.style.visibility = isSame(value, valueIn(now.defaults, key)) ? "hidden" : "";
+      reset.style.visibility = isSame(value, valueOf(now.defaults, key)) ? "hidden" : "";
     };
     return { key, show, element: el("div", { className: "row" }, name, control.element, reset) };
   });
