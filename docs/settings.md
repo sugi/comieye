@@ -43,7 +43,7 @@ name = "Open folder"
 run = ["xdg-open", "{dir}"]
 ```
 
-- A book can have its own values for `[enhance]`, `[view]` and `[reading]`. Set them in the reader.
+- A book can have its own values for `[enhance]`, `[view]` and `open_at`. Set them in the reader.
 - Commands can be changed only in the file, because a command runs any program. `{path}` is the book, `{dir}` its folder
   and `{title}` its title.
 - `[web]` is described in [web.md](web.md#settings).
