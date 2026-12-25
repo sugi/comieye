@@ -13,7 +13,7 @@ use comieye_core::{
     search::{self, Folder, Query, Sort, Window},
     thumbs::{self, State},
 };
-use testbooks::{Art, Entry, Format, numbered};
+use testbooks::{Art, Entry, Format, numbered, rar};
 
 struct Lib {
     dir: tempfile::TempDir,
@@ -219,6 +219,25 @@ fn hidden_and_broken_books() {
     assert_eq!(l.found(""), ["a", "broken"]);
     let rows = l.list(&Query::default(), &Window { limit: 9, ..Default::default() }).books;
     assert!(rows[0].error.is_none() && rows[1].error.is_some());
+}
+
+#[test]
+fn a_rar_set_is_read_once_all_its_parts_are_there() {
+    let l = Lib::new(&["books"], &[]);
+    let parts = rar::volumes(&numbered(6, Art::new(60, 88), Format::Jpeg, "jpg"), false, 9000);
+    let (last, first) = parts.split_last().unwrap();
+    let write = |i: usize, bytes: &[u8]| l.write_bytes(&format!("books/a.part{}.rar", i + 1), bytes);
+    let error = || {
+        l.scan();
+        let all = l.list(&Query::default(), &Window { limit: 9, ..Default::default() }).books;
+        all.into_iter().find(|b| b.book.name == "a.part1.rar").unwrap().error
+    };
+    first.iter().enumerate().for_each(|(i, bytes)| write(i, bytes));
+    assert!(error().is_some());
+    write(first.len(), &last[..last.len() / 2]);
+    assert!(error().is_some());
+    write(first.len(), last);
+    assert_eq!(error(), None);
 }
 
 #[test]

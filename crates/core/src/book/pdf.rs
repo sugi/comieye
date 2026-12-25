@@ -238,6 +238,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_failing_disk_does_not_look_like_a_damaged_file() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(file.path(), "%PDF-1.7\n".repeat(200)).unwrap();
+        let open = |options: &std::fs::OpenOptions| {
+            Document::open(options.open(file.path()).unwrap()).err().unwrap()
+        };
+        // A file that is open only for writing gives an error for each read.
+        assert!(open(File::options().append(true)).is_temporary());
+        assert!(!open(File::options().read(true)).is_temporary());
+    }
+
+    #[test]
     fn drawn_pages_stay_within_the_limits() {
         for (target, want) in
             [((0, 0), (1, 1)), ((2160, 3840), (2160, 3840)), ((10_000, 10_000), (10_000, 10_000))]

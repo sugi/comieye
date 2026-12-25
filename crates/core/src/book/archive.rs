@@ -218,3 +218,58 @@ impl Shared {
         self.changed.notify_all();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::io;
+
+    use super::*;
+
+    fn disk_failure() -> io::Error {
+        io::Error::from_raw_os_error(5)
+    }
+
+    #[test]
+    fn a_failing_disk_is_not_the_fault_of_the_archive() {
+        let rar = rars::Error::from(disk_failure());
+        let sevenz = sevenz_rust2::Error::Io(disk_failure(), "".into());
+        for e in [Error::from(rar), sevenz.into()] {
+            assert!(e.is_temporary(), "{e:?}");
+        }
+    }
+
+    struct Failing;
+
+    impl Archive for Failing {
+        fn read<T>(
+            &self,
+            _: usize,
+            _: &Cancel,
+            _: impl FnOnce(&mut dyn Read, u64) -> Result<T>,
+        ) -> Result<T> {
+            unreachable!("a solid archive is unpacked in order")
+        }
+
+        fn unpack(
+            &self,
+            _: &[Option<usize>],
+            _: &Cancel,
+            each: &mut dyn FnMut(usize, Result<Vec<u8>>),
+        ) -> Result<()> {
+            each(0, Err(disk_failure().into()));
+            Err(disk_failure().into())
+        }
+    }
+
+    #[test]
+    fn a_disk_that_fails_while_unpacking_is_not_the_fault_of_the_page() {
+        let dir = tempfile::tempdir().unwrap();
+        let entry = |n: u64| Entry { name: format!("{n}.png"), size: 1, before: n, encrypted: false };
+        let options = OpenOptions { temp: dir.path().into() };
+        let book = ArchiveBook::new(Failing, vec![entry(0), entry(1)], &options).unwrap();
+        for page in 0..2 {
+            let e = book.size(page, &Cancel::default()).unwrap_err();
+            assert!(e.is_temporary(), "{e:?}");
+        }
+    }
+}
