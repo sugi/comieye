@@ -98,6 +98,19 @@ export class ReaderPage {
   }
 }
 
+/** The values of one colour drawn on screen, and how many screen pixels one row has. Red is 0, green is 1. */
+export async function pixels(page: Page, colour: 0 | 1) {
+  const [w, h, data] = await page.evaluate((colour) => {
+    const c = document.querySelector("canvas")!, copy = new OffscreenCanvas(c.width, c.height), g = copy.getContext("2d")!;
+    g.drawImage(c, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    let text = "";
+    for (let i = 0; i < d.length; i += 4) text += String.fromCharCode(d[i + colour]!);
+    return [c.width, c.height, btoa(text)] as const;
+  }, colour);
+  return { w, h, data: Buffer.from(data, "base64") };
+}
+
 /** Makes the page act as the desktop window. */
 export async function signIn(page: Page, address: Address) {
   await authorize(page, address);

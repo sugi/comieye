@@ -2,22 +2,19 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, idOf, ReaderPage, request, signIn, test, testBook } from "./app.ts";
+import { expect, idOf, pixels, ReaderPage, request, signIn, test, testBook } from "./app.ts";
 
 /** The most common bright and dark value on screen. */
-const tones = (page: Page) => page.evaluate(() => {
-  const canvas = document.querySelector("canvas")!, counts = new Array<number>(256).fill(0);
-  const c = new OffscreenCanvas(canvas.width, canvas.height).getContext("2d")!;
-  c.drawImage(canvas, 0, 0);
-  const { data } = c.getImageData(0, 0, canvas.width, canvas.height);
-  for (let i = 0; i < data.length; i += 4) counts[data[i]!]!++;
+const tones = async (page: Page) => {
+  const counts = new Array<number>(256).fill(0);
+  for (const value of (await pixels(page, 0)).data) counts[value]!++;
   const most = (from: number, to: number) => {
     let best = from;
     for (let v = from; v < to; v++) if (counts[v]! > counts[best]!) best = v;
     return best;
   };
   return { paper: most(128, 256), ink: most(0, 128) };
-});
+};
 const off = (found: number, wanted: number) => Math.abs(found - wanted);
 
 const call = async (...[s, method, path, body]: Parameters<typeof request>) => {
