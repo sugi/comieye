@@ -99,6 +99,40 @@ test("the panel changes one book, shows its own values and puts them back", asyn
   }
 });
 
+test("a value that cannot be stored does not hold back the ones after it", async ({ startWith, signIn, page }) => {
+  const s = await startWith("", testBook("jpeg-grey.zip")), settings = `/books/${s.url.split("/").at(-1)}/settings`;
+  await call(s, "PUT", `${settings}/enhance.target_white`, "220");
+  await call(s, "PUT", `${settings}/enhance.target_black`, "30");
+  await signIn(s);
+  await page.route("**/settings/enhance.target_white", (route) => route.fulfill({ status: 500, json: { error: "The disk is full" } }));
+  await page.goto(s.url);
+  await new ReaderPage(page).expectPages(0);
+  await page.keyboard.press("a");
+  await page.getByRole("button", { name: "Reset all" }).click();
+  await expect(page.getByText("The disk is full")).toBeVisible();
+  await expect(page.locator(".adjust .own label")).toHaveText(["Paper white"]);
+  expect((await call(s, "GET", settings)).own).toEqual({ "enhance.target_white": 220 });
+});
+
+test("resetting all values includes one that is being stored", async ({ startWith, signIn, page }) => {
+  const s = await startWith("", testBook("jpeg-grey.zip")), settings = `/books/${s.url.split("/").at(-1)}/settings`;
+  await call(s, "PUT", `${settings}/enhance.target_white`, "220");
+  await signIn(s);
+  let release = () => {};
+  const released = new Promise<void>((ok) => { release = ok; });
+  await page.route("**/settings/enhance.gamma", async (route) => { await released; await route.continue(); });
+  await page.goto(s.url);
+  await new ReaderPage(page).expectPages(0);
+  await page.keyboard.press("a");
+  const stored = page.waitForRequest("**/settings/enhance.gamma");
+  await page.getByRole("slider", { name: "Gamma" }).fill("1.5");
+  await stored;
+  await page.getByRole("button", { name: "Reset all" }).click();
+  release();
+  await expect(page.locator(".adjust .own")).toHaveCount(0);
+  await expect(page.getByRole("slider", { name: "Gamma" })).toHaveValue("1");
+});
+
 test("dragging a slider prepares the pages once, and keys turn pages again afterwards", async ({ read, page }) => {
   await page.setViewportSize({ width: 700, height: 500 });
   const r = await read("jpeg-grey.zip");
