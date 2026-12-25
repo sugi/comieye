@@ -181,6 +181,12 @@ impl Auth {
         })
     }
 
+    /// Every login waits until this is dropped, like behind a slow check of a password.
+    #[cfg(test)]
+    pub fn hold_logins(&self) -> impl Sized + use<> {
+        self.throttle.clone().blocking_lock_owned()
+    }
+
     async fn log_out(&self, headers: &HeaderMap) -> ApiResult<()> {
         let (ids, db) = (ids(headers), self.db.clone());
         blocking(move || {
@@ -381,6 +387,36 @@ mod tests {
         assert_eq!(tries[..8], [0, 1, 2, 3, 4, 5, 7, 11]);
         assert!(tries.len() < 75, "{}", tries.len());
         assert!(t.admit(bad, start + Duration::from_secs(3600)).unwrap_err() <= LONGEST_WAIT);
+    }
+
+    #[test]
+    fn tries_at_the_same_moment_are_limited_like_others() {
+        let (mut t, bad) = (Throttle::default(), ip("192.168.1.66"));
+        let start = t.filled;
+        let mut admitted = |ms| {
+            let now = start + Duration::from_millis(ms);
+            (0..40).filter(|_| t.admit(bad, now).is_ok()).count()
+        };
+        let moments = [0, 999, 1000, 2999, 3000, 6999, 7000];
+        assert_eq!(moments.map(&mut admitted), [5, 0, 1, 0, 1, 0, 1]);
+    }
+
+    #[tokio::test]
+    async fn leaving_before_the_answer_does_not_save_a_try() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::web(dir.path()).unwrap();
+        set_password(&db, "correct horse").unwrap();
+        let (auth, bad) = (Auth::new(db, vec![], true), ip("192.168.1.66"));
+        for _ in 0..3 {
+            tokio::select! {
+                biased;
+                _ = auth.log_in(bad, "wrong horse".into()) => panic!("the answer came first"),
+                () = tokio::task::yield_now() => {}
+            }
+        }
+        let mut t = auth.throttle.lock().await;
+        let now = Instant::now();
+        assert_eq!((0..40).filter(|_| t.admit(bad, now).is_ok()).count(), 2);
     }
 
     #[test]

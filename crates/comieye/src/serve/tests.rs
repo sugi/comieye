@@ -67,6 +67,7 @@ struct Server {
     address: SocketAddr,
     thread: JoinHandle<()>,
     dir: Arc<TempDir>,
+    auth: Arc<Auth>,
 }
 
 struct Answer {
@@ -110,6 +111,8 @@ fn start_with(
     state.books = Books::with_open(Book::new(Arc::new(source), None, |_| {}));
     let row = "INSERT OR IGNORE INTO books (id, path, name, sort_key, size, mtime, added_at) VALUES (1, 't', 't', '', 0, 0, 0)";
     state.db.write(|c| Ok(c.execute(row, [])?)).unwrap();
+    let Access::Web(web) = &state.access else { panic!("not for browsers") };
+    let auth = web.auth.clone();
     let state = Arc::new(state);
     let listener = TcpListener::bind((LOOPBACK, 0)).unwrap();
     listener.set_nonblocking(true).unwrap();
@@ -120,7 +123,7 @@ fn start_with(
             serve(listener, state.clone(), idle(&state, idle_exit)).await.unwrap();
         });
     });
-    Server { address, thread, dir }
+    Server { address, thread, dir, auth }
 }
 
 const LONG: Duration = Duration::from_secs(60);
@@ -148,6 +151,7 @@ impl Server {
         let lines: String = all.iter().map(|(k, v)| format!("{k}: {v}\r\n")).collect();
         let length = body.len();
         let mut s = TcpStream::connect(self.address).unwrap();
+        s.set_read_timeout(Some(LONG)).unwrap();
         write!(s, "{method} {path} HTTP/1.1\r\n{lines}Content-Length: {length}\r\n\r\n{body}").unwrap();
         s
     }
@@ -435,27 +439,24 @@ fn a_browser_is_never_taken_for_the_desktop_window() {
 fn many_logins_at_once_do_not_get_more_tries_or_stop_other_requests() {
     let s = start(with_password(), &[], LONG);
     let cookie = s.log_in(PASSWORD).cookie();
-    let body = "{\"password\":\"wrong horse\"}";
-    // Leaving before the answer does not save a try.
-    for _ in 0..3 {
-        drop(s.open("POST", "/api/login", &[("Origin", &s.origin())], body));
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    let all: Vec<u16> = std::thread::scope(|scope| {
-        let tries: Vec<_> = (0..40).map(|_| scope.spawn(|| s.log_in("wrong horse").status)).collect();
+    let (begin, answers) = std::thread::scope(|scope| {
+        let held = s.auth.hold_logins();
+        let tries: Vec<_> = (0..40).map(|_| scope.spawn(|| s.log_in("wrong horse"))).collect();
         for _ in 0..10 {
-            let start = Instant::now();
             assert_eq!(s.get("/api/library", &cookie).status, 200);
-            assert!(start.elapsed() < Duration::from_secs(2));
         }
-        tries.into_iter().map(|t| t.join().unwrap()).collect()
+        let begin = Instant::now();
+        drop(held);
+        (begin, tries.into_iter().map(|t| t.join().unwrap()).collect::<Vec<_>>())
     });
-    let wrong = all.iter().filter(|s| **s == 403).count();
-    assert!((1..=3).contains(&wrong), "{all:?}");
-    assert_eq!(all.len() - wrong, all.iter().filter(|s| **s == 429).count());
-    let a = s.log_in(PASSWORD);
-    assert_eq!(a.status, 429);
-    assert!(a.head.contains("retry-after: "));
+    // The first five need no time, and each further one 1 s, 2 s, 4 s and so on more.
+    let time_for = |tries: usize| Duration::from_secs((1 << (tries - 5)) - 1);
+    let (wrong, refused): (Vec<_>, Vec<_>) = answers.iter().partition(|a| a.status == 403);
+    assert!(wrong.len() >= 5 && begin.elapsed() >= time_for(wrong.len()), "{} tries", wrong.len());
+    assert!(refused.iter().all(|a| a.status == 429 && a.head.contains("retry-after: ")));
+    // The right password has to wait as well.
+    let status = s.log_in(PASSWORD).status;
+    assert!(status == 429 || begin.elapsed() >= time_for(wrong.len() + 1), "{status}");
     // Another client behind a proxy on this computer is not held up.
     let other = [("Origin", s.origin()), ("X-Forwarded-For", "10.9.9.9, 192.168.1.7".into())];
     let other = other.each_ref().map(|(k, v)| (*k, v.as_str()));
