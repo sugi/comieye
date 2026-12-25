@@ -1,6 +1,6 @@
 //! The place of PDFium is set for a whole program, so this test has one of its own.
 
-use std::{fs, os::unix::fs::symlink, path::Path};
+use std::{fs, os::unix::fs::symlink, path::Path, sync::Mutex};
 
 use comieye_core::{
     book::OpenOptions,
@@ -8,6 +8,7 @@ use comieye_core::{
     error::Cancel,
     scan,
     search::{self, Query, Window},
+    thumbs::{self, State},
 };
 use testbooks::pdf;
 
@@ -32,11 +33,13 @@ fn pdf_books_are_read_again_until_pdfium_can_be_loaded() {
     fs::write(books.join("a.pdf"), pdf::texts(1, 288.0, 422.4).finish()).unwrap();
     let db = Db::library(&dir.path().join("data")).unwrap();
     let options = OpenOptions::default();
+    let listed = || {
+        let window = Window { limit: 9, ..Default::default() };
+        search::list(&db, &Query::default(), &window).unwrap().books.pop().unwrap()
+    };
     let error_after_scan = || {
-        scan::scan(&db, &[books.clone()], &options, &Cancel::default(), &mut |_, _| {}).unwrap();
-        let mut found =
-            search::list(&db, &Query::default(), &Window { limit: 9, ..Default::default() }).unwrap();
-        found.books.pop().unwrap().error
+        scan::scan(&db, std::slice::from_ref(&books), &options, &Cancel::default(), &mut |_, _| {}).unwrap();
+        listed().error
     };
 
     damage();
@@ -44,4 +47,16 @@ fn pdf_books_are_read_again_until_pdfium_can_be_loaded() {
     assert!(error.contains(library.to_str().unwrap()), "{error}");
     repair();
     assert_eq!(error_after_scan(), None);
+
+    // The program that draws pages loads PDFium for itself.
+    let thumbs_db = Db::thumbs(&dir.path().join("data")).unwrap();
+    let state_after_making = || {
+        thumbs::make(&db, &thumbs_db, &options, &Mutex::default(), &Cancel::default(), &mut |_, _| {})
+            .unwrap();
+        thumbs::states(&thumbs_db, &[listed().book]).unwrap()[0]
+    };
+    damage();
+    assert_eq!(state_after_making(), State::Missing);
+    repair();
+    assert_eq!(state_after_making(), State::Ready);
 }
