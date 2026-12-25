@@ -1,17 +1,16 @@
-//! What the library menu can do with a book. It depends on who asks.
+//! What the library menu can do with a book. Browsers can do less than the desktop window.
 
 use axum::{
-    Extension, Json, Router,
+    Json, Router,
     extract::{Path, State},
     http::StatusCode,
     routing::{get, post},
 };
-use comieye_core::{settings::Command, trash};
+use comieye_core::trash;
 use serde::Serialize;
 
 use crate::{
     books::row,
-    caller::Caller,
     commands,
     error::{ApiError, ApiResult, blocking},
     portal,
@@ -26,24 +25,14 @@ pub fn router() -> Router<Shared> {
         .route("/books/{id}/open-with", post(open_with))
 }
 
-fn commands_for(caller: Caller, s: &Shared) -> Vec<Command> {
-    match caller {
-        Caller::Desktop => s.settings().commands.clone(),
-        Caller::Web => vec![],
+fn check_discard(s: &Shared) -> ApiResult<()> {
+    if s.settings().library.allow_delete_from_web {
+        return Ok(());
     }
-}
-
-fn may_discard(caller: Caller, s: &Shared) -> bool {
-    match caller {
-        Caller::Desktop => true,
-        Caller::Web => s.settings().library.allow_delete_from_web,
-    }
-}
-
-fn check_discard(caller: Caller, s: &Shared) -> ApiResult<()> {
-    let refused = "Books cannot be moved to the trash from a browser. \
-                   \"Settings\" in the desktop window can allow it.";
-    if may_discard(caller, s) { Ok(()) } else { Err(ApiError(StatusCode::FORBIDDEN, refused.into())) }
+    s.access.only_desktop(
+        "Books cannot be moved to the trash from a browser. \
+         \"Settings\" in the desktop window can allow it.",
+    )
 }
 
 #[derive(Serialize)]
@@ -54,26 +43,20 @@ struct Actions {
     commands: Vec<String>,
 }
 
-async fn actions(State(s): State<Shared>, Extension(caller): Extension<Caller>) -> Json<Actions> {
-    let commands = commands_for(caller, &s).into_iter().map(|c| c.name).collect();
-    Json(Actions { trash: may_discard(caller, &s), open_with: caller == Caller::Desktop, commands })
+async fn actions(State(s): State<Shared>) -> Json<Actions> {
+    let desktop = s.access.is_desktop();
+    let commands =
+        if desktop { s.settings().commands.iter().map(|c| c.name.clone()).collect() } else { vec![] };
+    Json(Actions { trash: check_discard(&s).is_ok(), open_with: desktop, commands })
 }
 
-async fn contents(
-    State(s): State<Shared>,
-    Extension(caller): Extension<Caller>,
-    Path(id): Path<i64>,
-) -> ApiResult<Json<trash::Contents>> {
-    check_discard(caller, &s)?;
+async fn contents(State(s): State<Shared>, Path(id): Path<i64>) -> ApiResult<Json<trash::Contents>> {
+    check_discard(&s)?;
     blocking(move || Ok(Json(trash::contents(&s.db, id)?))).await
 }
 
-async fn discard(
-    State(s): State<Shared>,
-    Extension(caller): Extension<Caller>,
-    Path(id): Path<i64>,
-) -> ApiResult<StatusCode> {
-    check_discard(caller, &s)?;
+async fn discard(State(s): State<Shared>, Path(id): Path<i64>) -> ApiResult<StatusCode> {
+    check_discard(&s)?;
     blocking(move || {
         let gone = trash::move_book(&s.db, id, &s.places.trash)?;
         s.scan.note_change();
@@ -84,17 +67,8 @@ async fn discard(
 }
 
 /// Ends when the user has chosen a program or closed the window.
-async fn open_with(
-    State(s): State<Shared>,
-    Extension(caller): Extension<Caller>,
-    Path(id): Path<i64>,
-) -> ApiResult<StatusCode> {
-    if caller != Caller::Desktop {
-        return Err(ApiError(
-            StatusCode::FORBIDDEN,
-            "Only the desktop window can open other programs.".into(),
-        ));
-    }
+async fn open_with(State(s): State<Shared>, Path(id): Path<i64>) -> ApiResult<StatusCode> {
+    s.access.only_desktop("Only the desktop window can open other programs.")?;
     let book = blocking(move || row(&s.db, id)).await?;
     portal::open_with(&book.path).await.map_err(|e| {
         eprintln!("open with: {e:#}");
@@ -103,17 +77,12 @@ async fn open_with(
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn run(
-    State(s): State<Shared>,
-    Extension(caller): Extension<Caller>,
-    Path((id, number)): Path<(i64, usize)>,
-) -> ApiResult<StatusCode> {
-    if caller != Caller::Desktop {
-        return Err(ApiError(StatusCode::FORBIDDEN, "Only the desktop window can run commands.".into()));
-    }
+async fn run(State(s): State<Shared>, Path((id, number)): Path<(i64, usize)>) -> ApiResult<StatusCode> {
+    s.access.only_desktop("Only the desktop window can run commands.")?;
     blocking(move || {
-        let commands = commands_for(caller, &s);
-        let command = commands
+        let settings = s.settings();
+        let command = settings
+            .commands
             .get(number)
             .ok_or(ApiError(StatusCode::NOT_FOUND, "There is no such command.".into()))?;
         commands::start(command, &row(&s.db, id)?).map_err(|e| {
@@ -127,10 +96,9 @@ async fn run(
 
 #[cfg(test)]
 mod tests {
-    use comieye_core::settings::Settings;
+    use comieye_core::settings::{Command, Settings};
     use tempfile::TempDir;
 
-    use super::*;
     use crate::{
         server::AppState,
         testing::{LONG, Server, WINDOW, data, desktop, wait_until, web},

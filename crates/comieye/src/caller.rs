@@ -1,4 +1,4 @@
-//! Who sent a request.
+//! Whom this process serves, and whether a request comes from them.
 
 use std::sync::Arc;
 
@@ -9,27 +9,32 @@ use axum::{
     response::{IntoResponse, Response},
 };
 
-use crate::{serve::Web, server::Shared};
+use crate::{
+    error::{ApiError, ApiResult},
+    serve::Web,
+    server::Shared,
+};
 
 pub const COOKIE_NAME: &str = "comieye";
 
-/// Handlers take this as an extension to decide what is allowed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Caller {
-    /// The window that comieye opened on this desktop.
-    Desktop,
-    /// A browser that uses `comieye serve`, also on this computer.
-    Web,
-}
-
 /// Whom this process serves. It is one or the other, so the token of the window means nothing to `comieye serve`.
 pub enum Access {
-    /// The window that got this token.
+    /// The window that comieye opened on this desktop, which got this token.
     Desktop(String),
+    /// Browsers that use `comieye serve`, also on this computer.
     Web(Arc<Web>),
 }
 
 impl Access {
+    pub fn is_desktop(&self) -> bool {
+        matches!(self, Self::Desktop(_))
+    }
+
+    /// Refuses browsers with this message.
+    pub fn only_desktop(&self, refused: &str) -> ApiResult<()> {
+        if self.is_desktop() { Ok(()) } else { Err(ApiError(StatusCode::FORBIDDEN, refused.into())) }
+    }
+
     pub fn needs_login(&self) -> comieye_core::Result<bool> {
         match self {
             Self::Desktop(_) => Ok(false),
@@ -54,14 +59,13 @@ pub fn cookies<'a>(headers: &'a HeaderMap, name: &'a str) -> impl Iterator<Item 
     all.filter_map(|c| c.trim().split_once('=')).filter(move |(n, _)| *n == name).map(|(_, value)| value)
 }
 
-/// Lets a request through when its sender may use this server, and notes who it is.
-pub async fn identify(State(s): State<Shared>, mut req: Request, next: Next) -> Response {
+/// Lets a request through when its sender may use this server.
+pub async fn identify(State(s): State<Shared>, req: Request, next: Next) -> Response {
     match &s.access {
         Access::Desktop(token) => {
             if !cookies(req.headers(), COOKIE_NAME).any(|v| same(v, token)) {
                 return StatusCode::UNAUTHORIZED.into_response();
             }
-            req.extensions_mut().insert(Caller::Desktop);
             next.run(req).await
         }
         Access::Web(web) => web.identify(req, next).await,

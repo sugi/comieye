@@ -1,5 +1,5 @@
 use axum::{
-    Extension, Json, Router,
+    Json, Router,
     extract::{Path, Query, State},
     http::{StatusCode, header},
     response::{IntoResponse, Response},
@@ -13,7 +13,6 @@ use comieye_core::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    caller::Caller,
     error::{ApiError, ApiResult, blocking},
     server::Shared,
 };
@@ -39,12 +38,12 @@ struct About {
     roots: Vec<Root>,
 }
 
-async fn about(State(s): State<Shared>, Extension(caller): Extension<Caller>) -> ApiResult<Json<About>> {
+async fn about(State(s): State<Shared>) -> ApiResult<Json<About>> {
     blocking(move || {
         let settings = s.places.settings.display().to_string();
         Ok(Json(About {
             settings,
-            can_change_settings: caller == Caller::Desktop,
+            can_change_settings: s.access.is_desktop(),
             login: s.access.needs_login()?,
             roots: search::roots(&s.db)?,
         }))

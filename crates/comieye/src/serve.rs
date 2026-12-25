@@ -25,7 +25,7 @@ use tokio::signal::unix::{SignalKind, signal};
 use crate::{
     auth::{self, Auth},
     books::Books,
-    caller::{Access, Caller},
+    caller::Access,
     scan,
     server::{self, AppState, Shared},
 };
@@ -214,7 +214,7 @@ impl Web {
         self.auth.has_password()
     }
 
-    pub async fn identify(&self, mut req: Request, next: Next) -> Response {
+    pub async fn identify(&self, req: Request, next: Next) -> Response {
         let reads = matches!(*req.method(), Method::GET | Method::HEAD);
         if let Err(why) = self.auth.check_address(req.headers(), !reads) {
             return (StatusCode::FORBIDDEN, why).into_response();
@@ -233,7 +233,6 @@ impl Web {
         }
         // An open tab asks for this every few seconds, also when nobody looks at it.
         let is_used = !(reads && path == "/api/scan");
-        req.extensions_mut().insert(Caller::Web);
         if !is_used {
             return next.run(req).await;
         }
