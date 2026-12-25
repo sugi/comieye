@@ -66,6 +66,8 @@ test.describe("while a solid book is unpacked", () => {
       for (let i = 0; i < 3; i++) await page.keyboard.press("PageUp");
       await r.expectPages(4);
       await page.keyboard.press("Home");
+      // Otherwise a slow computer goes on before the page is on screen.
+      await r.expectPages(0);
       await page.keyboard.down("PageDown");
       await r.expectPages(9);
       await page.keyboard.up("PageDown");
