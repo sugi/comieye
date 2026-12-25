@@ -82,7 +82,6 @@ pub fn scan(
     let mut known = db.with(|c| read_known(c))?;
     let mut jobs = Vec::new();
     let mut returned = Vec::new();
-    let mut adopted = Vec::new();
     // Books that were in the library but are not at their place any more, now or since an earlier scan.
     let mut gone: HashMap<String, Known> = HashMap::new();
     // Books of folders that are not mounted or not in the settings any more. They may have moved to another folder.
@@ -112,7 +111,7 @@ pub fn scan(
                 });
                 continue;
             };
-            if k.stamp != f.stamp || k.retry || k.root_id.is_none() {
+            if k.stamp != f.stamp || k.retry || k.root_id != Some(root_id) {
                 jobs.push(Job {
                     folder: folder_of(root, &f.path),
                     path: f.path,
@@ -123,9 +122,6 @@ pub fn scan(
                 });
             } else {
                 sum.unchanged += 1;
-                if k.root_id != Some(root_id) {
-                    adopted.push((k.id, root_id, folder_of(root, &f.path)));
-                }
             }
             if k.missing {
                 returned.push(k.id);
@@ -145,7 +141,7 @@ pub fn scan(
     let missing: Vec<i64> =
         gone.values().filter(|k| !k.missing && !moved.contains(&k.id)).map(|k| k.id).collect();
     (sum.moved, sum.missing, sum.returned) = (moves.len(), missing.len(), returned.len());
-    if !(moves.is_empty() && missing.is_empty() && returned.is_empty() && adopted.is_empty()) {
+    if !(moves.is_empty() && missing.is_empty() && returned.is_empty()) {
         sum.missing += db.write(|c| {
             let time = now();
             for id in &missing {
@@ -154,10 +150,6 @@ pub fn scan(
             }
             for id in &returned {
                 c.prepare_cached("UPDATE books SET missing_since = NULL WHERE id = ?1")?.execute([id])?;
-            }
-            for (id, root_id, folder) in &adopted {
-                c.prepare_cached("UPDATE books SET root_id = ?2, folder = ?3 WHERE id = ?1")?
-                    .execute(params![id, root_id, folder])?;
             }
             moves::store(c, &moves)
         })?;
