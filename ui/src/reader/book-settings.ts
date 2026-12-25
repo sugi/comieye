@@ -1,7 +1,8 @@
-import { get, setForBook, type Applied, type BookHistory } from "../api.ts";
+import { get, type Applied, type BookHistory } from "../api.ts";
 import { el } from "../dom.ts";
 import { counted, t } from "../i18n.ts";
 import { dateTime, duration } from "../history/format.ts";
+import { queue, type Queue } from "../queue.ts";
 import type { Panel, ReaderPart } from "./parts.ts";
 import type { Reader, ViewSettings } from "./reader.ts";
 import { FIT_NAMES } from "./toolbar.ts";
@@ -47,11 +48,8 @@ export class BookSettingsPart implements ReaderPart {
   panel: Panel;
   #reader: Reader;
   #applied: Applied;
-  /** Values that are not stored yet. `undefined` goes back to the global value. */
-  #waiting = new Map<string, Value | undefined>();
-  #storing = false;
+  #changes: Queue;
   #resetting = false;
-  #closed = false;
   #rows = new Map<string, { select: HTMLSelectElement; global: HTMLElement; reset: HTMLButtonElement }>();
   #error = el("p", { className: "error", hidden: true });
   #history = el("div", { className: "sessions" });
@@ -59,18 +57,27 @@ export class BookSettingsPart implements ReaderPart {
   constructor(reader: Reader) {
     this.#reader = reader;
     this.#applied = reader.book;
+    this.#changes = queue<Applied>(`/books/${reader.book.id}/settings`, (answer, key, value) => {
+      this.#applied = answer;
+      if (value === undefined && !this.#changes.waiting.has(key)) this.#show(key);
+      this.#update();
+    }, (e) => {
+      this.#error.textContent = e ? t("Not stored: {why}", { why: e.message }) : "";
+      this.#error.hidden = !e;
+      this.#update();
+    });
     const table = el("table", { className: "values" });
     for (const [key, { label, options }] of Object.entries(ROWS)) {
       const select = el("select", { ariaLabel: label }, ...options.map(([v, text]) => el("option", { value: String(v) }, text)));
       select.addEventListener("change", () => {
         const [value] = options.find(([v]) => String(v) === select.value)!;
         if (key.startsWith("view.")) reader.change(forReader(key, value));
-        else this.#store(key, value);
+        else this.#changes.change(key, value);
         select.blur();
       });
       const global = el("span", { className: "quiet" }, t("global"));
       const reset = el("button", { type: "button", ariaLabel: t("Use the global value: {name}", { name: label }) }, t("Use global"));
-      reset.addEventListener("click", () => { this.#store(key, undefined); reset.blur(); });
+      reset.addEventListener("click", () => { this.#changes.change(key, undefined); reset.blur(); });
       this.#rows.set(key, { select, global, reset });
       table.append(el("tr", {}, el("th", { scope: "row" }, label), el("td", {}, select), el("td", {}, global, reset)));
     }
@@ -82,33 +89,12 @@ export class BookSettingsPart implements ReaderPart {
   }
 
   changed(settings: Partial<ViewSettings>) {
-    if (!this.#resetting) for (const [key, value] of Object.entries(byKey(settings))) this.#store(key, value);
+    if (!this.#resetting) for (const [key, value] of Object.entries(byKey(settings))) this.#changes.change(key, value);
     this.#update();
   }
 
   close() {
-    this.#closed = true;
-  }
-
-  /** One value at a time, so that the last of several quick changes is also the last one stored. */
-  async #store(key: string, value: Value | undefined) {
-    this.#waiting.set(key, value);
-    if (this.#storing) return;
-    this.#storing = true;
-    for (let next; (next = this.#waiting.entries().next().value);) {
-      const [k, v] = next;
-      this.#waiting.delete(k);
-      try {
-        this.#applied = await setForBook(this.#reader.book.id, k, v);
-        this.#error.hidden = true;
-        if (v === undefined && !this.#closed && !this.#waiting.has(k)) this.#show(k);
-      } catch (e) {
-        this.#error.textContent = t("Not stored: {why}", { why: (e as Error).message });
-        this.#error.hidden = false;
-      }
-      this.#update();
-    }
-    this.#storing = false;
+    this.#changes.close();
   }
 
   #show(key: string) {

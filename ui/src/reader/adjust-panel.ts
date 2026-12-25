@@ -1,6 +1,7 @@
-import { setForBook, type Applied, type BookSettings } from "../api.ts";
+import type { Applied, BookSettings } from "../api.ts";
 import { el } from "../dom.ts";
 import { t } from "../i18n.ts";
+import { queue } from "../queue.ts";
 import type { ReaderPart } from "./parts.ts";
 import type { Reader } from "./reader.ts";
 
@@ -30,11 +31,18 @@ const key = (name: Name) => `enhance.${name}`;
 /** The image adjustments of this book. Each one replaces the global value until it is reset. */
 export function adjustPanel(reader: Reader): ReaderPart {
   const book = reader.book;
-  /** Values on their way to the server. `undefined` goes back to the global value. */
-  const waiting = new Map<Name, unknown>();
-  let timer = 0, saving = Promise.resolve(), closed = false;
-
   const problem = el("p", { className: "problem", hidden: true });
+  let toRefresh = false;
+  const changes = queue<Applied>(`/books/${book.id}/settings`, ({ settings, own }) => {
+    Object.assign(book, { settings, own });
+    toRefresh = true;
+  }, (e) => {
+    problem.textContent = e?.message ?? "";
+    problem.hidden = !e;
+    show();
+    if (toRefresh) reader.refresh();
+    toRefresh = false;
+  });
   const resetAll = el("button", { type: "button" }, t("Reset all"));
   const rows = CONTROLS.map(([name, label, slider]) => {
     const input = el("input", { type: slider ? "range" : "checkbox", id: `adjust-${name}` });
@@ -55,45 +63,21 @@ export function adjustPanel(reader: Reader): ReaderPart {
     };
     input.addEventListener("input", () => {
       if (slider) value.textContent = String(read());
-      change([[name, read()]], slider ? PAUSE : 0);
+      changes.change(key(name), read(), slider ? PAUSE : 0);
     });
-    reset.addEventListener("click", () => change([[name, undefined]], 0));
+    reset.addEventListener("click", () => changes.change(key(name), undefined));
     const row = el("div", { className: slider ? "row" : "row switch" }, el("label", { htmlFor: input.id }, label), input, value, reset);
     return { name, row, show };
   });
   const element = el("div", { className: "adjust" },
     el("p", {}, t("For this book only. Bold values replace the global ones.")), ...rows.map((r) => r.row), problem, resetAll);
   resetAll.addEventListener("click", () => {
-    const own = CONTROLS.filter(([name]) => key(name) in book.own || waiting.has(name));
-    change(own.map(([name]) => [name, undefined]), 0);
+    for (const [name] of CONTROLS) if (key(name) in book.own || changes.waiting.has(key(name))) changes.change(key(name), undefined);
   });
 
   function show() {
-    for (const r of rows) if (!waiting.has(r.name)) r.show();
+    for (const r of rows) if (!changes.waiting.has(key(r.name))) r.show();
     resetAll.disabled = !CONTROLS.some(([name]) => key(name) in book.own);
-  }
-
-  function change(values: [Name, unknown][], pause: number) {
-    for (const [name, value] of values) waiting.set(name, value);
-    clearTimeout(timer);
-    timer = window.setTimeout(() => { saving = saving.then(save); }, pause);
-  }
-
-  async function save() {
-    const values = [...waiting];
-    waiting.clear();
-    problem.hidden = true;
-    let applied: Applied | undefined;
-    try {
-      for (const [name, value] of values) applied = await setForBook(book.id, key(name), value);
-    } catch (e) {
-      problem.textContent = (e as Error).message;
-      problem.hidden = false;
-    }
-    if (applied) Object.assign(book, { settings: applied.settings, own: applied.own });
-    if (closed) return;
-    show();
-    if (applied) reader.refresh();
   }
 
   // Keys work on a control that was reached with the Tab key. After a click they turn pages again.
@@ -111,10 +95,6 @@ export function adjustPanel(reader: Reader): ReaderPart {
   show();
   return {
     panel: { label: t("Image adjustments"), action: "image_adjustments", element },
-    close() {
-      closed = true;
-      clearTimeout(timer);
-      if (waiting.size) saving = saving.then(save);
-    },
+    close: changes.close,
   };
 }

@@ -1,6 +1,7 @@
-import { get, send, type BookSettings } from "../api.ts";
+import { get, type BookSettings } from "../api.ts";
 import { el } from "../dom.ts";
 import { choose as chooseLanguage, chosen, LANGUAGES, t, type Language } from "../i18n.ts";
+import { queue } from "../queue.ts";
 import { CONTROLS } from "../reader/adjust-panel.ts";
 import { ROWS } from "../reader/book-settings.ts";
 import type { Keys } from "../reader/keys.ts";
@@ -114,9 +115,13 @@ const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(
 
 export function settingsScreen(root: HTMLElement): () => void {
   const ended = new AbortController(), { signal } = ended;
-  /** Changes without an answer yet. `undefined` goes back to the default. */
-  const waiting = new Map<string, unknown>();
-  let now: InFile, timer = 0, notes = "", saving = Promise.resolve();
+  let now: InFile, notes = "";
+  const changes = queue<InFile>("/settings", (answer) => { now = answer; }, (problem) => {
+    tell(problem ? t("Not saved: {why}", { why: problem.message }) : notes ? t("Saved. {note}", { note: notes }) : t("Saved"), !!problem);
+    notes = "";
+    show();
+  });
+  const { waiting } = changes;
   /** The value on screen. The next change of a list starts from it, not from the last answer. */
   const current = (key: string) =>
     waiting.has(key) ? waiting.get(key) ?? valueIn(now.defaults, key) : valueIn(now.settings, key);
@@ -133,28 +138,8 @@ export function settingsScreen(root: HTMLElement): () => void {
     state.className = isError ? "error" : "quiet";
   };
 
-  function change(key: string, value: unknown, pause = 0) {
-    waiting.set(key, value);
-    clearTimeout(timer);
-    timer = window.setTimeout(() => { saving = saving.then(save); }, pause);
-    show();
-  }
-
-  async function save() {
-    const values = [...waiting];
-    const note = notes;
-    notes = "";
-    let problem = "";
-    for (const [key, value] of values) {
-      try {
-        now = value === undefined ? await send("DELETE", `/settings/${key}`) : await send("PUT", `/settings/${key}`, value);
-      } catch (e) {
-        problem = (e as Error).message;
-      }
-      if (waiting.get(key) === value) waiting.delete(key);
-    }
-    if (signal.aborted || !values.length) return;
-    tell(problem ? t("Not saved: {why}", { why: problem }) : note ? t("Saved. {note}", { note }) : t("Saved"), !!problem);
+  function change(key: string, value: unknown, pause?: number) {
+    changes.change(key, value, pause);
     show();
   }
 
@@ -223,9 +208,7 @@ export function settingsScreen(root: HTMLElement): () => void {
   language.value = chosen ?? "";
   language.addEventListener("change", () => {
     chooseLanguage((language.value || null) as Language | null);
-    clearTimeout(timer);
-    if (waiting.size) saving = saving.then(save);
-    void saving.then(() => location.reload());
+    void changes.flush().then(() => location.reload());
   });
 
   function build() {
@@ -249,7 +232,6 @@ export function settingsScreen(root: HTMLElement): () => void {
     (e: Error) => { if (!signal.aborted) body.append(el("p", { className: "error" }, e.message)); });
   return () => {
     ended.abort();
-    clearTimeout(timer);
-    if (waiting.size) saving = saving.then(save);
+    changes.close();
   };
 }
