@@ -157,6 +157,7 @@ pub fn now() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::image::{Pixels, encode};
 
     const V1: &str = "CREATE TABLE t (a INTEGER)";
     const V2: &str = "ALTER TABLE t ADD COLUMN b INTEGER NOT NULL DEFAULT 7";
@@ -168,6 +169,11 @@ mod tests {
             .map(|e| e.path())
             .filter(|p| p.to_string_lossy().contains(".v1."))
             .collect()
+    }
+
+    fn thumbs_after_upgrade(dir: &Path) -> String {
+        let sql = "SELECT group_concat(book_id) FROM thumbs";
+        Db::thumbs(dir).unwrap().with(|c| Ok(c.query_row(sql, [], |r| r.get(0))?)).unwrap()
     }
 
     #[test]
@@ -208,10 +214,25 @@ mod tests {
         let old = Db::open(dir.path(), "thumbs.db", &THUMBS[..1], false).unwrap();
         old.write(|c| Ok(c.execute("INSERT INTO thumbs VALUES (1, 1, 1, NULL), (2, 1, 1, x'ff')", [])?))
             .unwrap();
-        let ids = Db::thumbs(dir.path()).unwrap().with(|c| {
-            Ok(c.query_row("SELECT group_concat(book_id) FROM thumbs", [], |r| r.get::<_, String>(0))?)
-        });
-        assert_eq!(ids.unwrap(), "2");
+        assert_eq!(thumbs_after_upgrade(dir.path()), "2");
+    }
+
+    #[test]
+    fn thumbnails_that_may_be_wrong_are_made_again_after_an_upgrade() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = Db::open(dir.path(), "thumbs.db", &THUMBS[..2], false).unwrap();
+        let store = |id: i64, image: Option<Vec<u8>>| {
+            old.write(|c| Ok(c.execute("INSERT INTO thumbs VALUES (?1, 1, 1, ?2)", (id, image))?)).unwrap();
+        };
+        for (id, w, h, channels) in
+            [(1, 300, 430, 1), (2, 300, 430, 3), (3, 300, 205, 1), (4, 293, 430, 3), (5, 430, 300, 1)]
+        {
+            let data = vec![200; (w * h) as usize * channels];
+            store(id, Some(encode(&Pixels { w, h, channels, data }, 80).unwrap()));
+        }
+        // It may have failed only because PDFium could not be loaded.
+        store(6, None);
+        assert_eq!(thumbs_after_upgrade(dir.path()), "3,4,5");
     }
 
     #[test]
