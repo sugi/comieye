@@ -1,7 +1,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, isRunning, program, startProgram, test, testBook, type Started } from "./app.ts";
+import { expect, isRunning, program, signIn, startProgram, test, testBook, type Started } from "./app.ts";
 
 /** A data folder with a library of a few books, for a program that is started later. */
 function library(dir: string, books = 3) {
@@ -156,6 +156,47 @@ test("a folder that is added to the settings is scanned and watched without a re
     await expect.poll(() => rows(dir).length, { timeout: 20_000 }).toBe(2);
     copyFileSync(testBook("png.zip"), join(root, "later.zip"));
     await expect.poll(() => rows(dir).length, { timeout: 8_000 }).toBe(3);
+  } finally {
+    s.process.kill("SIGKILL");
+  }
+});
+
+test("the library tells what the last scan could not read, until a scan can read it", async ({ page }, info) => {
+  const dir = info.outputDir, root = library(dir), disk = join(dir, "disk"), comics = join(disk, "comics");
+  mkdirSync(comics, { recursive: true });
+  linkSync(testBook("png.zip"), join(comics, "far.zip"));
+  writeFileSync(join(dir, "settings.toml"), `[library]\nroots = ${JSON.stringify([root, comics])}\n`);
+  const s = await startProgram([], dir), scanNow = page.getByRole("button", { name: "Scan now" }), leftOut = page.locator(".left-out");
+  const folder = `The folder ${comics} is empty or cannot be read. Is its disk connected?`;
+  const name = "1 file or folder was skipped, because its name is not UTF-8.";
+  try {
+    await signIn(page, s);
+    await page.goto(s.url);
+    await expect(page.locator(".count")).toHaveText("4 books");
+    await expect(scanNow).toBeEnabled();
+    await expect(leftOut).toBeHidden();
+
+    renameSync(disk, join(dir, "unplugged"));
+    const bad = Buffer.concat([Buffer.from(`${root}/`), Buffer.from([0xff])]);
+    writeFileSync(bad, "");
+    await scanNow.click();
+    await expect(leftOut).toHaveText(`${folder} ${name}`);
+    await expect(page.locator(".count")).toHaveText("4 books");
+
+    // The next scan waits for this lock.
+    const other = spawn("flock", [join(dir, "scan.lock"), "-c", "echo; read _"], { stdio: ["pipe", "pipe", "inherit"] });
+    await new Promise((ok) => other.stdout.once("data", ok));
+    rmSync(bad);
+    await scanNow.click();
+    await expect(page.locator(".state")).toHaveText("Scanning…");
+    await expect(leftOut).toHaveText(`${folder} ${name}`);
+    other.stdin.end();
+    await expect(leftOut).toHaveText(folder);
+
+    // The program itself notices that the disk is back.
+    renameSync(join(dir, "unplugged"), disk);
+    await expect(leftOut).toBeHidden({ timeout: 20_000 });
+    await expect(page.locator(".state")).toHaveText("");
   } finally {
     s.process.kill("SIGKILL");
   }
