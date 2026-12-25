@@ -182,6 +182,11 @@ pub fn numbered(n: usize, a: Art, f: Format, ext: &str) -> Vec<Entry> {
     pages(n, |p| (format!("{:03}.{ext}", p + 1), page(p, a, f)))
 }
 
+/// Pages just large enough to be read, for tests of the library.
+pub fn tiny_pages(count: usize, paper: u8) -> Vec<Entry> {
+    numbered(count, Art::new(60, 88).tones(paper, 10), Format::Jpeg, "jpg")
+}
+
 pub fn zip(entries: &[Entry], deflate: bool) -> Vec<u8> {
     let method = if deflate { CompressionMethod::Deflated } else { CompressionMethod::Stored };
     let mut z = ZipWriter::new(Cursor::new(Vec::new()));

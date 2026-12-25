@@ -15,11 +15,7 @@ use comieye_core::{
 };
 use rusqlite::OptionalExtension;
 use serde_json::json;
-use testbooks::{Art, Entry, Format, numbered};
-
-fn pages(count: usize, tone: u8) -> Vec<Entry> {
-    numbered(count, Art::new(60, 88).tones(tone, 10), Format::Jpeg, "jpg")
-}
+use testbooks::{Entry, tiny_pages as pages};
 
 /// Every test runs with ZIP books and with folder books.
 #[derive(Clone, Copy, PartialEq)]

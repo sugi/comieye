@@ -13,17 +13,13 @@ use comieye_core::{
     search::{self, Folder, Query, Sort, Window},
     thumbs::{self, State},
 };
-use testbooks::{Art, Entry, Format, numbered, rar};
+use testbooks::{Entry, rar, tiny_pages as pages};
 
 struct Lib {
     dir: tempfile::TempDir,
     roots: Vec<PathBuf>,
     db: Db,
     thumbs: Db,
-}
-
-fn pages(tone: u8) -> Vec<Entry> {
-    numbered(1, Art::new(60, 88).tones(tone, 10), Format::Jpeg, "jpg")
 }
 
 impl Lib {
@@ -34,7 +30,7 @@ impl Lib {
         roots.iter().for_each(|r| fs::create_dir_all(r).unwrap());
         let l = Self { db: Db::library(&data).unwrap(), thumbs: Db::thumbs(&data).unwrap(), dir, roots };
         for (i, b) in books.iter().enumerate() {
-            l.write(b, &pages(100 + (i % 100) as u8));
+            l.write(b, &pages(1, 100 + (i % 100) as u8));
         }
         l.scan();
         l
@@ -108,7 +104,7 @@ fn search_finds_every_term_in_path_and_comic_info() {
         &["books"],
         &["books/海辺の図書館/第1巻.zip", "books/海辺の図書館/第2巻.zip", "books/ＡＢＣ ｶﾞｰﾃﾞﾝ.zip"],
     );
-    let mut with_info = pages(50);
+    let mut with_info = pages(1, 50);
     with_info.push(comic_info("Harbour", "Night Train", "Mori Ken", "mystery, 日常"));
     l.write("books/x.zip", &with_info);
     l.scan();
@@ -177,7 +173,7 @@ fn books_added_by_one_scan_follow_each_other_by_name() {
     let names: Vec<_> = (1..=60).map(|i| format!("books/{i}.zip")).collect();
     let l = Lib::new(&["books"], &names.iter().map(String::as_str).collect::<Vec<_>>());
     std::thread::sleep(std::time::Duration::from_millis(2));
-    l.write("books/later.zip", &pages(50));
+    l.write("books/later.zip", &pages(1, 50));
     l.scan();
     let mut want: Vec<_> = (1..=60).map(|i| i.to_string()).collect();
     want.insert(0, "later".into());
@@ -198,8 +194,8 @@ fn only_the_rows_asked_for_and_the_window_follows_its_anchor() {
     assert_eq!(window(99, 5, None).0, 30);
     let ten = l.id("10");
     assert_eq!(window(8, 3, Some((ten, 9))), (30, 8, Some(9), "9 10 11".into()));
-    l.write("books/3 b.zip", &pages(50));
-    l.write("books/4 b.zip", &pages(51));
+    l.write("books/3 b.zip", &pages(1, 50));
+    l.write("books/4 b.zip", &pages(1, 51));
     l.scan();
     assert_eq!(window(8, 3, Some((ten, 9))), (32, 10, Some(11), "9 10 11".into()));
     fs::remove_file(l.dir.path().join("books/10.zip")).unwrap();
@@ -212,7 +208,7 @@ fn hidden_and_broken_books() {
     let l = Lib::new(&["books"], &["books/a.zip", "books/gone.zip"]);
     l.write_bytes("books/broken.zip", b"PK\x03\x04 and then nonsense");
     l.write("books/no pages.zip", &[("readme.txt".into(), b"hi".to_vec())]);
-    l.write("elsewhere.zip", &pages(9));
+    l.write("elsewhere.zip", &pages(1, 9));
     l.db.book_at(&l.dir.path().join("elsewhere.zip")).unwrap();
     fs::remove_file(l.dir.path().join("books/gone.zip")).unwrap();
     l.scan();
@@ -224,7 +220,7 @@ fn hidden_and_broken_books() {
 #[test]
 fn a_rar_set_is_read_once_all_its_parts_are_there() {
     let l = Lib::new(&["books"], &[]);
-    let parts = rar::volumes(&numbered(6, Art::new(60, 88), Format::Jpeg, "jpg"), false, 9000);
+    let parts = rar::volumes(&pages(6, 236), false, 9000);
     let (last, first) = parts.split_last().unwrap();
     let write = |i: usize, bytes: &[u8]| l.write_bytes(&format!("books/a.part{}.rar", i + 1), bytes);
     let error = || {
@@ -309,12 +305,12 @@ fn an_edited_book_gets_a_new_thumbnail_after_the_next_scan() {
         px.data.iter().copied().max().unwrap()
     };
     let before = paper(&l);
-    l.write("books/a.zip", &numbered(2, Art::new(60, 88).tones(240, 10), Format::Jpeg, "jpg"));
+    l.write("books/a.zip", &pages(2, 240));
     assert!(!l.make_thumbs(&[], &Cancel::default(), &mut |_, _| {}));
     l.scan();
     assert_eq!(l.states(), [("a".into(), State::Missing), ("b".into(), State::Ready)]);
     // Edited again since the scan, so what the library knows is old.
-    l.write("books/a.zip", &numbered(3, Art::new(60, 88).tones(240, 10), Format::Jpeg, "jpg"));
+    l.write("books/a.zip", &pages(3, 240));
     l.make_thumbs(&[], &Cancel::default(), &mut |_, _| {});
     assert_eq!(l.states()[0].1, State::Missing);
     l.scan();
