@@ -44,6 +44,20 @@ export async function startProgram(args: string[], data: string, file = program)
 export const setRoots = (data: string, roots: string | string[], more = "") =>
   writeFileSync(join(data, "settings.toml"), `[library]\nroots = ${JSON.stringify([roots].flat())}\n${more}`);
 
+/** Number of the book that the program was started with. */
+export const idOf = (s: Started) => Number(s.url.split("/").at(-1));
+
+/** Sends a request to the API as the window does. */
+export async function request(s: Started, method: string, path: string, body?: unknown) {
+  const headers = { cookie: `comieye=${s.token}`, "content-type": "application/json" };
+  const r = await fetch(new URL(`/api${path}`, s.url), { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  return { status: r.status, body: await r.json().catch(() => null) as any };
+}
+
+/** Rows of the database in this data folder. */
+export const query = (data: string, sql: string) =>
+  JSON.parse(execFileSync("sqlite3", ["-json", join(data, "library.db"), sql], { encoding: "utf8" }) || "[]") as any[];
+
 /** Drives the reader and knows which page numbers are drawn on screen. */
 export class ReaderPage {
   page: Page;

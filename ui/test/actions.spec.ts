@@ -1,7 +1,7 @@
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, isRunning, signIn, startProgram, test as base, testBook, type Started } from "./app.ts";
+import { expect, isRunning, request, signIn, startProgram, test as base, testBook, type Started } from "./app.ts";
 
 interface Fixtures {
   /** Folder for the books, the data of the program and its trash. */
@@ -35,12 +35,7 @@ function put(dir: string, name: string, book = "jpeg-grey.zip") {
   mkdirSync(dirname(path), { recursive: true });
   copyFileSync(testBook(book), path);
 }
-const call = async (s: Started, method: string, path: string, body?: unknown) => {
-  const headers = { cookie: `comieye=${s.token}`, "content-type": "application/json" };
-  const r = await fetch(new URL(`/api${path}`, s.url), { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-  return { status: r.status, body: await r.json().catch(() => null) as any };
-};
-const books = async (s: Started) => new Map<string, number>((await call(s, "GET", "/library/books?limit=100")).body.books.map((b: any) => [b.name, b.id]));
+const books = async (s: Started) => new Map<string, number>((await request(s, "GET", "/library/books?limit=100")).body.books.map((b: any) => [b.name, b.id]));
 
 const titles = (page: Page) => page.locator(".tile .title");
 const tile = (page: Page, title: string) => page.locator(`.tile:has(.title:text-is(${JSON.stringify(title)}))`);
@@ -69,9 +64,9 @@ test("a book goes to the trash after a question, and comes back with its history
   await expect(titles(page)).toHaveCount(3);
   const ids = await books(s);
   for (const n of names) {
-    const { session } = (await call(s, "POST", `/books/${ids.get(n)}/open`)).body;
+    const { session } = (await request(s, "POST", `/books/${ids.get(n)}/open`)).body;
     const report = { started_at: session.started_at, page: 2, turned_ms: 5000, pages_read: 3, active_ms: 9000, finished: false };
-    expect((await call(s, "PUT", `/books/${ids.get(n)}/sessions/${session.id}`, report)).status).toBe(204);
+    expect((await request(s, "PUT", `/books/${ids.get(n)}/sessions/${session.id}`, report)).status).toBe(204);
   }
 
   for (const name of names) {
@@ -102,9 +97,9 @@ test("a book goes to the trash after a question, and comes back with its history
   await expect(titles(page)).toHaveCount(3);
   expect(await books(s)).toEqual(ids);
   for (const n of names) {
-    const history = (await call(s, "GET", `/books/${ids.get(n)}/sessions`)).body;
+    const history = (await request(s, "GET", `/books/${ids.get(n)}/sessions`)).body;
     expect(history.sessions).toEqual([expect.objectContaining({ pages_read: 3, active_ms: 9000 })]);
-    expect((await call(s, "POST", `/books/${ids.get(n)}/open`)).body.start).toBe(2);
+    expect((await request(s, "POST", `/books/${ids.get(n)}/open`)).body.start).toBe(2);
   }
 });
 
@@ -152,14 +147,14 @@ test("the unpacked files of a book go when it is moved to the trash", async ({ p
   await expect(titles(page)).toHaveCount(2);
   const ids = await books(s), temp = join(dir, "cache/unpacked");
   const unpacked = () => (existsSync(temp) ? readdirSync(temp) : []).filter((n) => n.startsWith(`book-${s.process.pid}-`));
-  for (const id of ids.values()) expect((await call(s, "POST", `/books/${id}/open`))).toMatchObject({ status: 200 });
+  for (const id of ids.values()) expect((await request(s, "POST", `/books/${id}/open`))).toMatchObject({ status: 200 });
   // It starts in the background.
   await expect.poll(unpacked).toHaveLength(2);
-  expect((await call(s, "POST", `/books/${ids.get("solid.7z")}/trash`)).status).toBe(204);
+  expect((await request(s, "POST", `/books/${ids.get("solid.7z")}/trash`)).status).toBe(204);
   await expect.poll(unpacked).toHaveLength(1);
   await expect(titles(page)).toHaveText(["other"]);
-  expect((await call(s, "POST", `/books/${ids.get("solid.7z")}/open`)).status).toBe(404);
-  expect((await call(s, "POST", `/books/${ids.get("other.7z")}/open`)).status).toBe(200);
+  expect((await request(s, "POST", `/books/${ids.get("solid.7z")}/open`)).status).toBe(404);
+  expect((await request(s, "POST", `/books/${ids.get("other.7z")}/open`)).status).toBe(200);
 });
 
 const SCRIPT = `#!/bin/sh

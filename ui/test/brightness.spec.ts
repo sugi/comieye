@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, ReaderPage, signIn, startProgram, test, testBook, type Started } from "./app.ts";
+import { expect, idOf, ReaderPage, request, signIn, startProgram, test, testBook } from "./app.ts";
 
 /** The most common bright and dark value on screen. */
 const tones = (page: Page) => page.evaluate(() => {
@@ -20,10 +20,10 @@ const tones = (page: Page) => page.evaluate(() => {
 });
 const off = (found: number, wanted: number) => Math.abs(found - wanted);
 
-const call = async (s: Started, method: string, path: string, body?: string) => {
-  const r = await fetch(new URL(`/api${path}`, s.url), { method, body: body ?? null, headers: { cookie: `comieye=${s.token}`, "content-type": "application/json" } });
+const call = async (...[s, method, path, body]: Parameters<typeof request>) => {
+  const r = await request(s, method, path, body);
   expect(r.status).toBe(200);
-  return r.json();
+  return r.body;
 };
 
 for (const [book, paper, ink] of [["faded.zip", 205, 85], ["dark-paper.zip", 160, 8]] as const) {
@@ -91,8 +91,7 @@ test("the panel changes one book, shows its own values and puts them back", asyn
     await expect(page.locator(".adjust .own")).toHaveCount(0);
     await expect.poll(async () => off((await tones(page)).ink, 0)).toBeLessThanOrEqual(3);
 
-    const id = other.url.split("/").at(-1);
-    expect((await call(other, "POST", `/books/${id}/open`)).own).toEqual({});
+    expect((await call(other, "POST", `/books/${idOf(other)}/open`)).own).toEqual({});
   } finally {
     s.process.kill("SIGKILL");
     other.process.kill("SIGKILL");
@@ -100,9 +99,9 @@ test("the panel changes one book, shows its own values and puts them back", asyn
 });
 
 test("a value that cannot be stored does not hold back the ones after it", async ({ startWith, signIn, page }) => {
-  const s = await startWith("", testBook("jpeg-grey.zip")), settings = `/books/${s.url.split("/").at(-1)}/settings`;
-  await call(s, "PUT", `${settings}/enhance.target_white`, "220");
-  await call(s, "PUT", `${settings}/enhance.target_black`, "30");
+  const s = await startWith("", testBook("jpeg-grey.zip")), settings = `/books/${idOf(s)}/settings`;
+  await call(s, "PUT", `${settings}/enhance.target_white`, 220);
+  await call(s, "PUT", `${settings}/enhance.target_black`, 30);
   await signIn(s);
   await page.route("**/settings/enhance.target_white", (route) => route.fulfill({ status: 500, json: { error: "The disk is full" } }));
   await page.goto(s.url);
@@ -115,8 +114,8 @@ test("a value that cannot be stored does not hold back the ones after it", async
 });
 
 test("resetting all values includes one that is being stored", async ({ startWith, signIn, page }) => {
-  const s = await startWith("", testBook("jpeg-grey.zip")), settings = `/books/${s.url.split("/").at(-1)}/settings`;
-  await call(s, "PUT", `${settings}/enhance.target_white`, "220");
+  const s = await startWith("", testBook("jpeg-grey.zip")), settings = `/books/${idOf(s)}/settings`;
+  await call(s, "PUT", `${settings}/enhance.target_white`, 220);
   await signIn(s);
   let release = () => {};
   const released = new Promise<void>((ok) => { release = ok; });
@@ -142,7 +141,7 @@ test("the last adjustment is stored when the reader is left at once", async ({ s
   await page.getByRole("slider", { name: "Gamma" }).fill("1.5");
   await page.keyboard.press("Escape");
   await expect(page.locator(".adjust")).toHaveCount(0);
-  await expect.poll(async () => (await call(s, "GET", `/books/${s.url.split("/").at(-1)}/settings`)).own).toEqual({ "enhance.gamma": 1.5 });
+  await expect.poll(async () => (await call(s, "GET", `/books/${idOf(s)}/settings`)).own).toEqual({ "enhance.gamma": 1.5 });
 });
 
 test("dragging a slider prepares the pages once, and keys turn pages again afterwards", async ({ read, page }) => {
@@ -197,7 +196,7 @@ test("levels are stored at the first opening and later openings use them", async
       await page.goto(s.url);
       await new ReaderPage(page).expectPages(0);
       // Without page_adapt only the stored values count.
-      await call(s, "PUT", `/books/${s.url.split("/").at(-1)}/settings/enhance.page_adapt`, "0");
+      await call(s, "PUT", `/books/${idOf(s)}/settings/enhance.page_adapt`, 0);
       await page.reload();
       await new ReaderPage(page).expectPages(0);
       await expect.poll(stored).toContain("white");

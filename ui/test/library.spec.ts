@@ -1,7 +1,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { commitLinks, expect, isRunning, program, setRoots, signIn, startProgram, test, testBook, type Started } from "./app.ts";
+import { commitLinks, expect, isRunning, program, query, request, setRoots, signIn, startProgram, test, testBook } from "./app.ts";
 
 /** A data folder with a library of a few books, for a program that is started later. */
 function library(dir: string, books = 3) {
@@ -14,12 +14,7 @@ function library(dir: string, books = 3) {
   return root;
 }
 
-const call = async (s: Started, path: string, init: RequestInit = {}) => {
-  const r = await fetch(new URL(`/api${path}`, s.url), { ...init, headers: { cookie: `comieye=${s.token}`, "content-type": "application/json" } });
-  return { status: r.status, body: await r.json().catch(() => null) as any };
-};
-const rows = (dir: string) => JSON.parse(execFileSync("sqlite3", ["-json", join(dir, "library.db"),
-  "SELECT id, name, pages, missing_since IS NOT NULL AS missing FROM books ORDER BY name"], { encoding: "utf8" }) || "[]") as
+const rows = (dir: string) => query(dir, "SELECT id, name, pages, missing_since IS NOT NULL AS missing FROM books ORDER BY name") as
   { id: number; name: string; pages: number; missing: number }[];
 const scan = (dir: string, ...args: string[]) => execFileSync(program, ["scan", ...args], { env: { ...process.env, COMIEYE_DATA: dir }, encoding: "utf8" });
 
@@ -50,13 +45,13 @@ test("scans go on after an update has replaced the program file", async ({}, inf
   chmodSync(file, 0o755);
   const s = await startProgram([], dir, file);
   try {
-    await expect.poll(async () => (await call(s, "/scan")).body.running).toBe(false);
+    await expect.poll(async () => (await request(s, "GET", "/scan")).body.running).toBe(false);
     rmSync(file);
     writeFileSync(file, "another version");
     copyFileSync(testBook("png.zip"), join(dir, "books/late.zip"));
-    await call(s, "/scan", { method: "POST" });
+    await request(s, "POST", "/scan");
     await expect.poll(() => rows(dir).length).toBe(4);
-    expect((await call(s, "/scan")).body.error).toBe(null);
+    expect((await request(s, "GET", "/scan")).body.error).toBe(null);
   } finally {
     s.process.kill("SIGKILL");
   }
@@ -66,19 +61,19 @@ test("a request during a scan causes one more scan, and nothing is left after th
   const dir = info.outputDir;
   library(dir, 3000);
   const s = await startProgram([], dir);
-  await expect.poll(async () => (await call(s, "/scan")).body.running).toBe(true);
+  await expect.poll(async () => (await request(s, "GET", "/scan")).body.running).toBe(true);
   const child = () => {
     try { return Number(execFileSync("pgrep", ["-P", String(s.process.pid), "-f", "scan --child"], { encoding: "utf8" })); } catch { return 0; }
   };
   await expect.poll(child).toBeGreaterThan(0);
   copyFileSync(testBook("png.zip"), join(dir, "books/late.zip"));
-  await call(s, "/scan", { method: "POST" });
-  await expect.poll(async () => (await call(s, "/scan")).body.running, { timeout: 15_000 }).toBe(false);
+  await request(s, "POST", "/scan");
+  await expect.poll(async () => (await request(s, "GET", "/scan")).body.running, { timeout: 15_000 }).toBe(false);
   expect(rows(dir)).toHaveLength(3001);
 
   for (let i = 0; i < 3000; i++) linkSync(testBook("png.zip"), join(dir, `books/more ${i}.zip`));
   commitLinks(dir);
-  await call(s, "/scan", { method: "POST" });
+  await request(s, "POST", "/scan");
   await expect.poll(child, { intervals: [2] }).toBeGreaterThan(0);
   const again = child();
   s.process.kill("SIGKILL");
@@ -108,16 +103,16 @@ test("values set for one book do not change another", async ({}, info) => {
   const s = await startProgram([], dir);
   try {
     const [a, b] = rows(dir).map((r) => r.id);
-    expect((await call(s, `/books/${a}/settings/view.fit`, { method: "PUT", body: '"width"' })).body.own).toEqual({ "view.fit": "width" });
-    expect((await call(s, `/books/${a}/open`, { method: "POST" })).body.settings.view.fit).toBe("width");
-    expect((await call(s, `/books/${b}/open`, { method: "POST" })).body.settings.view.fit).toBe("both");
-    for (const [key, value] of [["view.fit", '"wide"'], ["library.roots", "[]"], ["enhance.gamma", "0"]]) {
-      expect((await call(s, `/books/${a}/settings/${key}`, { method: "PUT", body: value! })).status).toBe(400);
+    expect((await request(s, "PUT", `/books/${a}/settings/view.fit`, "width")).body.own).toEqual({ "view.fit": "width" });
+    expect((await request(s, "POST", `/books/${a}/open`)).body.settings.view.fit).toBe("width");
+    expect((await request(s, "POST", `/books/${b}/open`)).body.settings.view.fit).toBe("both");
+    for (const [key, value] of [["view.fit", "wide"], ["library.roots", []], ["enhance.gamma", 0]]) {
+      expect((await request(s, "PUT", `/books/${a}/settings/${key}`, value)).status).toBe(400);
     }
-    expect((await call(s, `/books/${a}/settings/view.fit`, { method: "DELETE" })).body.settings.view.fit).toBe("both");
-    expect((await call(s, "/books/999/open", { method: "POST" })).status).toBe(404);
+    expect((await request(s, "DELETE", `/books/${a}/settings/view.fit`)).body.settings.view.fit).toBe("both");
+    expect((await request(s, "POST", "/books/999/open")).status).toBe(404);
     rmSync(join(dir, "books/book 0.zip"));
-    const gone = await call(s, `/books/${a}/open`, { method: "POST" });
+    const gone = await request(s, "POST", `/books/${a}/open`);
     expect([gone.status, gone.body.error]).toEqual([404, expect.stringContaining("book 0.zip")]);
   } finally {
     s.process.kill("SIGKILL");
@@ -128,7 +123,7 @@ test("page sizes are stored at the first opening", async ({}, info) => {
   const dir = info.outputDir, s = await startProgram([testBook("wide-page.zip")], dir);
   try {
     const id = rows(dir)[0]!.id;
-    await call(s, `/books/${id}/open`, { method: "POST" });
+    await request(s, "POST", `/books/${id}/open`);
     const stored = () => execFileSync("sqlite3", [join(dir, "library.db"), "SELECT json_array_length(sizes) FROM page_info"], { encoding: "utf8" }).trim();
     await expect.poll(stored).toBe("10");
   } finally {
@@ -153,7 +148,7 @@ test("the estimate stores nothing", async ({}, info) => {
 test("a folder that is added to the settings is scanned and watched without a restart", async ({}, info) => {
   const dir = info.outputDir, s = await startProgram([], dir);
   try {
-    expect((await call(s, "/scan")).body.running).toBe(false);
+    expect((await request(s, "GET", "/scan")).body.running).toBe(false);
     const root = library(dir, 2);
     await expect.poll(() => rows(dir).length, { timeout: 20_000 }).toBe(2);
     copyFileSync(testBook("png.zip"), join(root, "later.zip"));
@@ -206,7 +201,7 @@ test("the library tells what the last scan could not read, until a scan can read
 
 test("unpacked books are deleted when the program is told to end", async ({}, info) => {
   const dir = info.outputDir, s = await startProgram([testBook("solid.7z")], dir);
-  await call(s, "/books/1/open", { method: "POST" });
+  await request(s, "POST", "/books/1/open");
   const unpacked = () => { try { return readdirSync(join(dir, "cache/unpacked")).length; } catch { return 0; } };
   expect(unpacked()).toBe(1);
   s.process.kill("SIGTERM");

@@ -1,19 +1,15 @@
-import { execFileSync } from "node:child_process";
 import { copyFileSync, linkSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { commitLinks, expect, ReaderPage, setRoots, signIn, startProgram, test, testBook, type Started } from "./app.ts";
+import { commitLinks, expect, idOf, query, ReaderPage, request, setRoots, signIn, startProgram, test, testBook, type Started } from "./app.ts";
 
-const call = async (s: Started, method: string, path: string, body?: unknown) => {
-  const headers = { cookie: `comieye=${s.token}`, "content-type": "application/json" };
-  const r = await fetch(new URL(`/api${path}`, s.url), { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-  if (!r.ok) throw new Error(`${path}: ${r.status} ${await r.text()}`);
-  return r.json().catch(() => null) as Promise<any>;
+const call = async (...[s, method, path, body]: Parameters<typeof request>) => {
+  const r = await request(s, method, path, body);
+  if (r.status >= 300) throw new Error(`${path}: ${r.status} ${JSON.stringify(r.body)}`);
+  return r.body;
 };
-const idOf = (s: Started) => Number(s.url.split("/").at(-1));
-const query = (s: Started, sql: string) => JSON.parse(execFileSync("sqlite3", ["-json", join(s.data, "library.db"), sql], { encoding: "utf8" }) || "[]") as any[];
-const position = (s: Started) => query(s, "SELECT page FROM positions")[0]?.page;
-const pagesRead = (s: Started) => query(s, "SELECT pages_read FROM sessions ORDER BY started_at DESC")[0]?.pages_read;
+const position = (s: Started) => query(s.data, "SELECT page FROM positions")[0]?.page;
+const pagesRead = (s: Started) => query(s.data, "SELECT pages_read FROM sessions ORDER BY started_at DESC")[0]?.pages_read;
 const own = async (s: Started, id = idOf(s)) => (await call(s, "GET", `/books/${id}/settings`)).own;
 
 async function show(page: Page, s: Started, id = idOf(s)) {
@@ -28,7 +24,7 @@ async function library(dir: string, copies: number) {
   for (let i = 0; i < copies; i++) copyFileSync(testBook("jpeg-grey.zip"), join(root, `book ${i}.zip`));
   setRoots(dir, root);
   const s = await startProgram([], dir);
-  const ids = () => query(s, "SELECT id FROM books ORDER BY name").map((r) => r.id as number);
+  const ids = () => query(s.data, "SELECT id FROM books ORDER BY name").map((r) => r.id as number);
   await expect.poll(ids).toHaveLength(copies);
   return { s, ids: ids() };
 }
@@ -169,7 +165,7 @@ test("opening a book for a moment changes nothing", async ({ start, signIn, page
   await expect(page.locator(".stage")).toHaveCount(0);
   await page.waitForTimeout(500);
   expect(position(s)).toBe(5);
-  expect(query(s, "SELECT id FROM sessions")).toHaveLength(1);
+  expect(query(s.data, "SELECT id FROM sessions")).toHaveLength(1);
 });
 
 test("a book is finished when its last page was read, and then starts at the beginning", async ({ start, signIn, page }) => {
@@ -205,7 +201,7 @@ test("a book that is left open for long goes on in a new session", async ({ star
   await page.clock.runFor(100);
   await r.expectPages(1);
   await page.clock.runFor(1500);
-  await expect.poll(() => query(s, "SELECT pages_read, active_ms / 60000 AS minutes FROM sessions ORDER BY id"))
+  await expect.poll(() => query(s.data, "SELECT pages_read, active_ms / 60000 AS minutes FROM sessions ORDER BY id"))
     .toEqual([{ pages_read: 1, minutes: 3 }, { pages_read: 1, minutes: 0 }]);
 });
 
@@ -409,7 +405,7 @@ test("reading is stored while a scan writes", async ({ page }, info) => {
       during = i;
     }
     expect(during).toBeGreaterThan(5);
-    expect(query(s, "SELECT pages_read FROM sessions WHERE id = 5")).toEqual([{ pages_read: during }]);
+    expect(query(s.data, "SELECT pages_read FROM sessions WHERE id = 5")).toEqual([{ pages_read: during }]);
     await page.keyboard.press("End");
     await r.expectPages(8);
     await page.keyboard.press("Escape");
