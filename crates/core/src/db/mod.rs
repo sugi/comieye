@@ -168,7 +168,10 @@ pub fn now() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::image::{Pixels, encode};
+    use crate::{
+        book::PageSize,
+        image::{Pixels, encode},
+    };
 
     const V1: &str = "CREATE TABLE t (a INTEGER)";
     const V2: &str = "ALTER TABLE t ADD COLUMN b INTEGER NOT NULL DEFAULT 7";
@@ -259,6 +262,19 @@ mod tests {
         let names: String =
             Db::library(dir.path()).unwrap().with(|c| Ok(c.query_row(sql, [], |r| r.get(0))?)).unwrap();
         assert_eq!(names, "999999999,1000000000,a 1");
+    }
+
+    /// They are stored by page number, and the order of the pages has changed.
+    #[test]
+    fn page_sizes_are_read_again_after_an_upgrade() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = Db::open(dir.path(), "library.db", &LIBRARY[..2], true).unwrap();
+        let row = "INSERT INTO books (path, name, sort_key, size, mtime, added_at) VALUES ('/a', 'a', 'a', 0, 0, 0)";
+        old.write(|c| Ok(c.execute(row, [])?)).unwrap();
+        let stamp = Stamp { size: 0, mtime: 0 };
+        old.store_page_sizes(1, stamp, &[PageSize::Pixels { w: 1, h: 2 }]).unwrap();
+        assert!(old.page_sizes(1, stamp).unwrap().is_some());
+        assert!(Db::library(dir.path()).unwrap().page_sizes(1, stamp).unwrap().is_none());
     }
 
     #[test]

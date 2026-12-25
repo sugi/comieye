@@ -113,6 +113,15 @@ fn pages_are_listed_in_natural_order_and_read_by_name() {
 }
 
 #[test]
+fn pages_are_in_the_same_order_as_books_with_these_names() {
+    let sorted = ["ｶﾞ 9.png", "ガ 10.png", "第９話/1.png", "第１０話/1.png", "第11話/1.png"];
+    let entries: Vec<Entry> = sorted.iter().rev().map(|n| (n.to_string(), image(1))).collect();
+    for (name, _, bytes) in kinds(&entries) {
+        assert_eq!(Place::new().open(name, &bytes).unwrap().names(), sorted, "{name}");
+    }
+}
+
+#[test]
 fn an_unpacked_book_is_deleted_when_it_is_closed() {
     for (name, solid, bytes) in kinds(&small_pages(30)).into_iter().filter(|k| k.1) {
         let place = Place::new();
