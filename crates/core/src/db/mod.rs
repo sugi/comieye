@@ -225,6 +225,33 @@ mod tests {
     }
 
     #[test]
+    fn the_library_is_copied_before_an_upgrade() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = Db::open(dir.path(), "library.db", &LIBRARY[..1], true).unwrap();
+        old.write(|c| Ok(c.execute("INSERT INTO roots (path) VALUES ('/books')", [])?)).unwrap();
+        Db::library(dir.path()).unwrap();
+        let copy = Connection::open(copies(dir.path()).pop().expect("a copy")).unwrap();
+        assert_eq!(version(&copy).unwrap(), 1);
+        let root: String = copy.query_row("SELECT path FROM roots", [], |r| r.get(0)).unwrap();
+        assert_eq!(root, "/books");
+    }
+
+    /// Databases that exist would never get a change to a step that they have behind them.
+    /// Add the hash of a new step here. Change one only when its step was never released.
+    #[test]
+    fn steps_of_an_upgrade_stay_as_they_are() {
+        for (steps, known) in [
+            (LIBRARY, &["e6b84d2dce4de194", "f6bf9accb63b2c09", "38bef8c1782dbd29"][..]),
+            (THUMBS, &["3d3143ece4d9c4d8", "a05ce1c8b3cc0b99", "a05ce1c8b3cc0b99", "10983ae3f356a0f3"]),
+            (WEB, &["971aaf62ac834398"]),
+        ] {
+            let hashes: Vec<_> =
+                steps.iter().map(|s| blake3::hash(s.as_bytes()).to_hex()[..16].to_string()).collect();
+            assert_eq!(hashes, known);
+        }
+    }
+
+    #[test]
     fn first_pages_that_could_not_be_shown_are_tried_again_after_an_upgrade() {
         let dir = tempfile::tempdir().unwrap();
         let old = Db::open(dir.path(), "thumbs.db", &THUMBS[..1], false).unwrap();
@@ -283,8 +310,12 @@ mod tests {
     fn a_failed_upgrade_changes_nothing() {
         let dir = tempfile::tempdir().unwrap();
         Db::open(dir.path(), "x.db", &[V1], true).unwrap();
-        assert!(Db::open(dir.path(), "x.db", &[V1, "ALTER TABLE t ADD COLUMN c; nonsense"], true).is_err());
-        assert!(Db::open(dir.path(), "x.db", &[V1], true).is_ok());
+        let broken = "ALTER TABLE t ADD COLUMN c; nonsense";
+        assert!(Db::open(dir.path(), "x.db", &[V1, V2, broken], true).is_err());
+        let db = Db::open(dir.path(), "x.db", &[V1], true).unwrap();
+        let columns = "SELECT group_concat(name) FROM pragma_table_info('t')";
+        let columns: String = db.with(|c| Ok(c.query_row(columns, [], |r| r.get(0))?)).unwrap();
+        assert_eq!(columns, "a");
     }
 
     #[test]
