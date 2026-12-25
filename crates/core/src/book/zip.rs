@@ -29,6 +29,9 @@ impl ZipBook {
         if pages.is_empty() {
             return Err(Error::NotABook);
         }
+        if pages.iter().any(|(_, i)| archive.by_index_data(*i).is_ok_and(|e| e.encrypted())) {
+            return Err(Error::Encrypted);
+        }
         pages.sort_by(|a, b| natural_cmp(&a.0, &b.0));
         let (names, index) = pages.into_iter().unzip();
         Ok(Self { archive, names, index })
