@@ -1,3 +1,4 @@
+import type { Fit } from "../api.ts";
 import { FIT_NAMES } from "../controls.ts";
 import { el } from "../dom.ts";
 import { t } from "../i18n.ts";
@@ -7,9 +8,13 @@ import type { Panel } from "./parts.ts";
 import type { Reader, ViewSettings } from "./reader.ts";
 
 const HIDE_MS = 2000;
+/** Older browsers do not tell whether a list is open. */
+const TELLS_OPEN = CSS.supports("selector(:open)");
+
+const withKeys = (text: string, keys: string[]) => keys.length ? `${text} (${keys.map(shown).join(", ")})` : text;
 
 function button(label: string, keys: string[], act: () => void, title = label) {
-  const b = el("button", { type: "button", title: keys.length ? `${title} (${keys.map(shown).join(", ")})` : title }, label);
+  const b = el("button", { type: "button", title: withKeys(title, keys) }, label);
   b.addEventListener("click", () => { act(); b.blur(); });
   return b;
 }
@@ -21,7 +26,7 @@ export class Toolbar {
   #title = el("span", { className: "title" });
   #count = el("output");
   #slider = el("input", { type: "range", min: "1", ariaLabel: t("Page") });
-  #fit: HTMLButtonElement;
+  #fit = el("select", { ariaLabel: t("Size on screen") }, ...Object.entries(FIT_NAMES).map(([value, name]) => el("option", { value }, name)));
   #flags: [HTMLButtonElement, () => boolean][];
   #full: HTMLButtonElement;
   #timer = 0;
@@ -33,7 +38,8 @@ export class Toolbar {
     const { keys } = reader.book;
     const flag = (label: string, action: Action, name: Exclude<keyof ViewSettings, "fit">): [HTMLButtonElement, () => boolean] =>
       [button(label, keys[action], () => reader.toggle(name)), () => (name === "direction" ? reader.rtl : reader.settings[name])];
-    this.#fit = button(t("Whole page"), keys.fit, () => reader.nextFit(), t("Change the size on screen"));
+    this.#fit.title = Object.entries(FIT_NAMES).map(([fit, name]) => withKeys(name, keys[`fit_${fit as Fit}`])).join("\n");
+    this.#fit.addEventListener("change", () => { reader.setFit(this.#fit.value as Fit); this.#fit.blur(); });
     this.#full = button(t("Full screen"), keys.full_screen, () => toggleFullScreen());
     this.#flags = [flag(t("Enlarge"), "enlarge", "allow_upscale"), flag(t("Spread"), "spread", "spread"), flag(t("Shift pages"), "shift_pairs", "shift"),
       flag(t("Right to left"), "direction", "direction")];
@@ -80,6 +86,11 @@ export class Toolbar {
     this.#panels.get(action)?.click();
   }
 
+  /** A list in the bar keeps the focus after it closes without a choice. Keys are for the reader again then. */
+  isClosedList(e: HTMLElement) {
+    return e === this.#fit && TELLS_OPEN && !e.matches(":open");
+  }
+
   /** For touch screens, where no mouse keeps it on screen. */
   toggle() {
     this.#pinned = !this.#pinned;
@@ -92,7 +103,7 @@ export class Toolbar {
     this.#reader.element.classList.add("active");
     clearTimeout(this.#timer);
     this.#timer = window.setTimeout(() => {
-      if (this.element.querySelector(".bar:hover, :focus-visible, .panel:not([hidden])")) return this.#wake();
+      if (this.element.querySelector(`.bar:hover, ${TELLS_OPEN ? ":open, " : ""}:focus-visible, .panel:not([hidden])`)) return this.#wake();
       this.#reader.element.classList.remove("active");
     }, HIDE_MS);
   }
@@ -108,7 +119,7 @@ export class Toolbar {
     this.#slider.value = String(page + 1);
     this.#slider.dir = settings.direction;
     this.#showCount(page + 1);
-    this.#fit.textContent = FIT_NAMES[settings.fit];
+    this.#fit.value = settings.fit;
     // An iPhone cannot do it.
     this.#full.hidden = !document.fullscreenEnabled || isBrowserFullScreen();
     this.#full.ariaPressed = String(!!document.fullscreenElement);

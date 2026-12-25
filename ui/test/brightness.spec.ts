@@ -139,7 +139,7 @@ test("dragging a slider prepares the pages once, and keys turn pages again after
   await page.setViewportSize({ width: 700, height: 500 });
   const r = await read("jpeg-grey.zip");
   await r.expectPages(0);
-  await page.keyboard.press("f");
+  await page.keyboard.press("w");
   await expect.poll(async () => (await r.box()).h).toBe(880);
   await page.keyboard.press("ArrowDown");
   const { y } = await r.box();
