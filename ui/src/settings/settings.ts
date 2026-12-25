@@ -28,14 +28,24 @@ const field = (type: "text" | "number", read: (i: HTMLInputElement) => unknown, 
     if (!input.reportValidity()) return;
     const value = read(input);
     if (value === undefined) input.value = shown;
-    else changed(value);
+    else {
+      shown = input.value;
+      changed(value);
+    }
   });
   input.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || input.value === shown) return;
     input.value = shown;
     e.stopPropagation();
   });
-  return { element: input, input, show: (v) => { shown = input.value = Array.isArray(v) ? v.join(", ") : String(v); } };
+  return {
+    element: input, input,
+    show(v) {
+      const isTyping = document.activeElement === input && input.value !== shown;
+      shown = Array.isArray(v) ? v.join(", ") : String(v);
+      if (!isTyping) input.value = shown;
+    },
+  };
 };
 const number = (min: number, max: number) =>
   field("number", (i) => (Number.isNaN(i.valueAsNumber) ? undefined : i.valueAsNumber), { min, max, step: 1 });
