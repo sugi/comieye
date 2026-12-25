@@ -15,8 +15,10 @@ version=$(sed -n '/^\[workspace.package\]/,/^$/s/^version = "\(.*\)"/\1/p' Cargo
 name=${DEBFULLNAME:-$(git config user.name || echo comieye)}
 email=${DEBEMAIL:-$(git config user.email || echo comieye@localhost)}
 cd electron
-# xz uses one core on its own, and compressing the .deb takes minutes then.
+# On its own, xz uses one core.
 export XZ_DEFAULTS=${XZ_DEFAULTS:--T0}
+# For the .tar.gz. The default, 9, takes minutes and saves less than 1 %.
+export ELECTRON_BUILDER_COMPRESSION_LEVEL=${ELECTRON_BUILDER_COMPRESSION_LEVEL:-6}
 nice npx --no-install electron-builder --linux "$@" --publish never \
   "-c.extraMetadata.version=$version" \
   ${COMIEYE_HOMEPAGE:+"-c.extraMetadata.homepage=$COMIEYE_HOMEPAGE"} \
