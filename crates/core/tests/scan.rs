@@ -11,6 +11,7 @@ use comieye_core::{
     error::Cancel,
     history::Report,
     scan::{self, Summary},
+    search::{self, Query, Window},
 };
 use rusqlite::OptionalExtension;
 use serde_json::json;
@@ -369,6 +370,37 @@ fn a_library_that_moves_to_another_folder_keeps_its_history() {
         let roots = if l.kind == Kind::Zip { vec![new] } else { vec![old, new] };
         assert_eq!(l.scan_roots(&roots).moved, 2);
         assert_eq!([l.id("new/a"), l.id("new/b")], ids);
+    });
+}
+
+#[test]
+fn a_library_folder_can_give_way_to_its_parent_and_come_back() {
+    both(|l| {
+        l.write("shelf/a", &pages(3, 200));
+        l.write("shelf/x/b", &pages(2, 210));
+        l.write("other/c", &pages(1, 220));
+        let shelf = l.root().join("shelf");
+        let folders = || {
+            let books = search::list(&l.db, &Query::default(), &Window { limit: 9, ..Default::default() });
+            books.unwrap().books.into_iter().map(|b| (b.book.id, b.folder)).collect::<Vec<_>>()
+        };
+        l.scan_roots(std::slice::from_ref(&shelf));
+        let ids = [l.id("shelf/a"), l.id("shelf/x/b")];
+        mark(&l, ids[0], 5);
+        mark(&l, ids[1], 6);
+        let below_shelf = [(ids[0], "".into()), (ids[1], "x".into())];
+        assert_eq!(folders(), below_shelf);
+
+        let s = l.scan();
+        assert_eq!((s.added, s.moved, s.missing), (1, 0, 0));
+        let c = l.id("other/c");
+        assert_eq!(folders(), [(ids[0], "shelf".into()), (ids[1], "shelf/x".into()), (c, "other".into())]);
+        assert_eq!([marked(&l, "shelf/a"), marked(&l, "shelf/x/b")], [[5; 4], [6; 4]]);
+        assert_eq!(l.scan(), Summary { unchanged: 3, ..Default::default() });
+
+        l.scan_roots(&[shelf]);
+        assert_eq!(folders(), below_shelf);
+        assert_eq!([marked(&l, "shelf/a"), marked(&l, "shelf/x/b")], [[5; 4], [6; 4]]);
     });
 }
 
