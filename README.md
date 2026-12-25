@@ -21,7 +21,7 @@ comieye never changes a book. The only thing it can do to one is move it to the 
 
 ## Install
 
-comieye runs on Linux on x86-64.
+comieye runs on Linux on x86-64 and arm64.
 
 On Debian 12, Ubuntu 24.04 and later, add the apt repository. `sudo apt update && sudo apt upgrade` then also updates comieye:
 
@@ -29,7 +29,7 @@ On Debian 12, Ubuntu 24.04 and later, add the apt repository. `sudo apt update &
 sudo apt update && sudo apt install ca-certificates curl &&
 sudo curl -fsSL -o /usr/share/keyrings/comieye.asc \
   https://github.com/sugi/comieye/releases/latest/download/comieye.asc &&
-echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/comieye.asc] https://github.com/sugi/comieye/releases/latest/download ./' |
+echo 'deb [signed-by=/usr/share/keyrings/comieye.asc] https://github.com/sugi/comieye/releases/latest/download ./' |
   sudo tee /etc/apt/sources.list.d/comieye.list &&
 sudo apt update && sudo apt install comieye
 ```
@@ -38,9 +38,11 @@ Or download a package from the [releases](https://github.com/sugi/comieye/releas
 
 | File | How to use it |
 |---|---|
-| `.deb` | The same package. Without the repository it gets no updates: `sudo apt install ./comieye_*_amd64.deb` |
+| `.deb` | The same package. Without the repository it gets no updates: `sudo apt install ./comieye_*.deb` |
 | `.AppImage` | Other distributions: `chmod +x comieye-*.AppImage`, then start it |
 | `.tar.gz` | Unpack it and start `comieye` inside. Ubuntu 24.04 and other systems that restrict user namespaces may refuse to start it. Use the `.deb` there |
+
+On arm64, take the files with `arm64` in the name.
 
 The commands below start with `comieye`. With an AppImage or `tar.gz`, type the path of that file instead.
 
