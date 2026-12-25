@@ -8,7 +8,7 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use toml_edit::{Array, DocumentMut, Item, Table};
 
 use crate::{Error, Result, image::Fit};
@@ -178,35 +178,6 @@ impl Default for Keys {
     }
 }
 
-impl Keys {
-    fn all(&self) -> impl Iterator<Item = &String> {
-        [
-            &self.forward,
-            &self.back,
-            &self.left,
-            &self.right,
-            &self.next_page,
-            &self.previous_page,
-            &self.first_page,
-            &self.last_page,
-            &self.scroll_down,
-            &self.scroll_up,
-            &self.fit,
-            &self.enlarge,
-            &self.spread,
-            &self.shift_pairs,
-            &self.direction,
-            &self.rotate,
-            &self.image_adjustments,
-            &self.book_settings,
-            &self.full_screen,
-            &self.library,
-        ]
-        .into_iter()
-        .flatten()
-    }
-}
-
 /// Refuses names that no key press can have, because such a key would silently do nothing.
 fn check_key(key: &str) -> std::result::Result<(), String> {
     let mut name = key;
@@ -261,7 +232,9 @@ impl Settings {
                 )));
             }
         }
-        s.keys.all().try_for_each(|k| check_key(k)).map_err(bad)?;
+        let keys: BTreeMap<String, Vec<String>> =
+            serde_json::from_value(json!(s.keys)).map_err(|e| bad(e.to_string()))?;
+        keys.values().flatten().try_for_each(|k| check_key(k)).map_err(bad)?;
         if let Some(c) = s.commands.iter().find(|c| c.run.is_empty()) {
             return Err(bad(format!("the command \"{}\" has nothing to run", c.name)));
         }
@@ -277,53 +250,9 @@ impl Settings {
     }
 }
 
-/// Every value that the settings screen can change. `commands` is not one of them: a command runs any program,
-/// so only somebody who can edit the file may define one.
-pub const FILE_KEYS: &[&str] = &[
-    "enhance.enabled",
-    "enhance.auto_level",
-    "enhance.target_white",
-    "enhance.target_black",
-    "enhance.page_adapt",
-    "enhance.color_pages",
-    "enhance.gamma",
-    "enhance.brightness",
-    "enhance.contrast",
-    "enhance.saturation",
-    "enhance.sharpness",
-    "view.fit",
-    "view.allow_upscale",
-    "view.spread",
-    "view.direction",
-    "reading.open_at",
-    "reading.pages_per_second",
-    "reading.prepared_mb",
-    "library.roots",
-    "library.allow_delete_from_web",
-    "web.address",
-    "web.hosts",
-    "web.idle_exit_minutes",
-    "keys.forward",
-    "keys.back",
-    "keys.left",
-    "keys.right",
-    "keys.next_page",
-    "keys.previous_page",
-    "keys.first_page",
-    "keys.last_page",
-    "keys.scroll_down",
-    "keys.scroll_up",
-    "keys.fit",
-    "keys.enlarge",
-    "keys.spread",
-    "keys.shift_pairs",
-    "keys.direction",
-    "keys.rotate",
-    "keys.image_adjustments",
-    "keys.book_settings",
-    "keys.full_screen",
-    "keys.library",
-];
+/// Sections of the file in which the settings screen can change every value. `commands` is not one of them: a command
+/// runs any program, so only somebody who can edit the file may define one.
+const SCREEN_SECTIONS: [&str; 6] = ["enhance", "view", "reading", "library", "web", "keys"];
 
 fn read(path: &Path) -> Result<String> {
     match fs::read_to_string(path) {
@@ -335,7 +264,11 @@ fn read(path: &Path) -> Result<String> {
 /// Changes one value in the settings file and leaves the rest of it alone, comments too. `None` goes back to the
 /// default. A file or a value with a mistake is refused, and then the file stays as it was.
 pub fn store(path: &Path, key: &str, value: Option<&Value>) -> Result<Settings> {
-    let Some((section, name)) = key.split_once('.').filter(|_| FILE_KEYS.contains(&key)) else {
+    let all = json!(Settings::default());
+    let can_change = |(section, name): &(&str, &str)| {
+        SCREEN_SECTIONS.contains(section) && all[section].get(name).is_some()
+    };
+    let Some((section, name)) = key.split_once('.').filter(can_change) else {
         return Err(Error::Settings(format!("{key} can only be changed in the settings file")));
     };
     // A mistake that is already there is reported with the name of the file.
@@ -432,27 +365,6 @@ fn replace(path: &Path, text: &str) -> Result<()> {
 /// Values set for one book, by the names used in the settings file, such as `view.fit`.
 pub type Overrides = BTreeMap<String, Value>;
 
-/// Every value that a book can have on its own.
-pub const BOOK_KEYS: [&str; 17] = [
-    "enhance.enabled",
-    "enhance.auto_level",
-    "enhance.target_white",
-    "enhance.target_black",
-    "enhance.page_adapt",
-    "enhance.color_pages",
-    "enhance.gamma",
-    "enhance.brightness",
-    "enhance.contrast",
-    "enhance.saturation",
-    "enhance.sharpness",
-    "view.fit",
-    "view.allow_upscale",
-    "view.spread",
-    "view.direction",
-    "view.shift",
-    "reading.open_at",
-];
-
 /// What applies to one book: its own value if set, otherwise the global one.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BookSettings {
@@ -462,13 +374,13 @@ pub struct BookSettings {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BookView {
     pub fit: Fit,
     pub allow_upscale: bool,
     pub spread: bool,
     pub direction: Direction,
     /// Moves the pairs of a spread by one page. Exists only per book.
-    #[serde(default)]
     pub shift: bool,
 }
 
@@ -494,14 +406,19 @@ impl Settings {
     }
 
     pub fn for_book(&self, overrides: &Overrides) -> Result<BookSettings> {
-        let mut all =
-            serde_json::json!({ "enhance": self.enhance, "view": self.view, "reading": self.reading });
+        let mut all = json!({ "enhance": self.enhance, "view": self.view, "reading": self.reading });
+        all["view"]["shift"] = false.into();
         for (key, value) in overrides {
-            if !BOOK_KEYS.contains(&key.as_str()) {
+            let place = match key.split_once('.') {
+                Some((section @ ("enhance" | "view"), name) | (section @ "reading", name @ "open_at")) => {
+                    all[section].get_mut(name)
+                }
+                _ => None,
+            };
+            let Some(place) = place else {
                 return Err(Error::Settings(format!("{key} cannot be set for one book")));
-            }
-            let (section, name) = key.split_once('.').expect("keys have two parts");
-            all[section][name] = value.clone();
+            };
+            *place = value.clone();
         }
         let s: BookSettings = serde_json::from_value(all).map_err(|e| Error::Settings(e.to_string()))?;
         let e = &s.enhance;
@@ -528,8 +445,6 @@ impl Settings {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::*;
 
     #[test]

@@ -80,7 +80,7 @@ from the drive. comieye does one rename instead, so it can neither copy, delete 
 | "Settings" in the library changes the settings file, one value at a time. Comments and all other values in the file stay | The file remains the only place for settings | `store` in `crates/core/src/settings.rs` |
 | `comieye serve` prints a QR code of its address only in a terminal, and only when the address is not a loopback one | A phone cannot open a loopback address, and a log cannot be scanned. The code never holds the password | `qr_code` in `crates/comieye/src/serve.rs` |
 | Only the desktop window can see and change the settings | They name folders of this computer and say what browsers may do | `only_desktop` in `crates/comieye/src/api/settings.rs` |
-| The settings screen shows commands but cannot change them | The design says so: a command runs any program | `FILE_KEYS` in `crates/core/src/settings.rs` |
+| The settings screen shows commands but cannot change them | The design says so: a command runs any program | `SCREEN_SECTIONS` in `crates/core/src/settings.rs` |
 | A key does one thing in the reader. Giving it another action in "Settings" takes it away from the first | Otherwise one of the two would silently do nothing | `assign` in `ui/src/settings/keys.ts` |
 | Only the keys of the reader can be changed, not those of the library (`/`, arrows, Enter) | It was asked for while trying the reader | `ACTIONS` in `ui/src/reader/keys.ts` |
 | The button and the settings section are called "Image adjustments", not "Brightness". The switch for all of it is "Adjust images" | "Brightness" is too narrow: contrast, saturation and sharpness are there too | `ui/src/reader/adjust-panel.ts`, `ui/src/settings/settings.ts` |
