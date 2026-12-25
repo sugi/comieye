@@ -1,4 +1,4 @@
-# A tag such as v0.1.0 builds the packages and publishes them as a release.
+# A tag such as v0.1.0 runs the checks, builds the packages and publishes them as a release.
 # Started by hand, it only builds them and keeps them with the run.
 name: Release
 
@@ -11,6 +11,10 @@ permissions:
   contents: read
 
 jobs:
+  checks:
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/test.yml
+
   packages:
     strategy:
       matrix:
@@ -43,7 +47,7 @@ jobs:
 
   release:
     if: github.ref_type == 'tag'
-    needs: packages
+    needs: [checks, packages]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # Holds the signing key, and gives it only to tags. The job that builds never sees it.
