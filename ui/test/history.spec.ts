@@ -240,6 +240,24 @@ test("changes in the reader are kept for this book only", async ({ page }, info)
   }
 });
 
+test("the buttons change the same values as the keys", async ({ start, signIn, page }) => {
+  const s = await start(testBook("jpeg-grey.zip"));
+  await signIn(s);
+  const r = await show(page, s);
+  await r.expectPages(0);
+  await page.mouse.move(300, 300);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await expect(button("Right to left")).toHaveAttribute("aria-pressed", "true");
+  for (const name of ["Enlarge", "Spread", "Shift pages", "Right to left"]) await button(name).click();
+  await expect.poll(() => own(s)).toEqual({ "view.allow_upscale": true, "view.spread": true, "view.shift": true, "view.direction": "ltr" });
+  for (const name of ["Enlarge", "Spread", "Shift pages"]) await expect(button(name)).toHaveAttribute("aria-pressed", "true");
+  await expect(button("Right to left")).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(async () => (await r.box()).h).toBe(900);
+  for (const key of ["u", "s", "x", "d"]) await page.keyboard.press(key);
+  for (const name of ["Enlarge", "Spread", "Shift pages"]) await expect(button(name)).toHaveAttribute("aria-pressed", "false");
+  await expect(button("Right to left")).toHaveAttribute("aria-pressed", "true");
+});
+
 test("quick changes end with the last value stored, also on a slow connection", async ({ start, signIn, page }) => {
   const s = await start(testBook("jpeg-grey.zip"));
   await signIn(s);
