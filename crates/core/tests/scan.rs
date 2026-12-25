@@ -9,6 +9,7 @@ use comieye_core::{
     book::{OpenOptions, PageSize},
     db::{Db, Stamp},
     error::Cancel,
+    history::Report,
     scan::{self, Summary},
 };
 use rusqlite::OptionalExtension;
@@ -329,14 +330,30 @@ fn a_book_opened_by_path_joins_the_library_with_its_settings() {
     assert_eq!(l.scan(), Summary { unchanged: 1, ..Default::default() });
 }
 
-/// Gives a book something that must not get lost.
-fn mark(l: &Lib, id: i64, value: &str) {
-    l.db.set_override(id, "view.fit", Some(&json!(value))).unwrap();
+fn adjust(l: &Lib, id: i64, n: u32) {
+    l.db.set_override(id, "enhance.gamma", Some(&json!(n))).unwrap();
 }
 
-fn marked(l: &Lib, name: &str) -> Option<String> {
-    let own = l.db.overrides(l.id(name)).unwrap();
-    own.get("view.fit").map(|v| v.as_str().unwrap().to_string())
+fn read(l: &Lib, id: i64, n: u32) {
+    let (page, pages_read) = (n as usize, n);
+    let r = Report { started_at: n.into(), page, turned_ms: 0, pages_read, active_ms: 0, finished: false };
+    l.db.record(id, id, &r).unwrap();
+}
+
+/// Gives a book everything that must not get lost.
+fn mark(l: &Lib, id: i64, n: u32) {
+    adjust(l, id, n);
+    read(l, id, n);
+}
+
+/// The value that a book got from `adjust`, then the pages read, the last page and the time that it got from `read`.
+fn marked(l: &Lib, name: &str) -> [u32; 4] {
+    let id = l.id(name);
+    let own = l.db.overrides(id).unwrap().get("enhance.gamma").map_or(0, |v| v.as_u64().unwrap());
+    let pages_read = l.db.book_history(id).unwrap().sessions.iter().map(|s| s.pages_read).sum();
+    let sql = "SELECT IFNULL(last_read_at, 0) FROM books WHERE id = ?1";
+    let read_at = l.db.with(|c| Ok(c.query_row(sql, [id], |r| r.get(0))?)).unwrap();
+    [own as u32, pages_read, l.db.resume_page(id, 100).unwrap() as u32, read_at]
 }
 
 #[test]
@@ -386,36 +403,55 @@ fn a_renamed_book_that_is_opened_before_the_next_scan_keeps_its_history() {
 
 #[test]
 fn a_move_that_was_scanned_halfway_keeps_history_and_the_id_in_use() {
-    both(|l| {
-        l.write("a", &pages(3, 200));
-        l.scan();
-        mark(&l, l.id("a"), "width");
-        l.write("b", &pages(3, 200));
-        assert_eq!(l.scan().added, 1);
-        let copy = l.id("b");
-        l.remove("a");
-        assert_eq!(l.scan(), Summary { moved: 1, unchanged: 1, ..Default::default() });
-        assert_eq!((l.row("a"), l.row("b")), (None, Some((copy, 3, false))));
-        assert_eq!(marked(&l, "b").as_deref(), Some("width"));
-        assert_eq!(l.scan(), Summary { unchanged: 1, ..Default::default() });
-    });
+    for (give, own) in [(adjust as fn(&Lib, i64, u32), [5, 0, 0, 0]), (read, [0, 5, 5, 5]), (mark, [5; 4])] {
+        both(|l| {
+            l.write("a", &pages(3, 200));
+            l.scan();
+            give(&l, l.id("a"), 5);
+            l.write("b", &pages(3, 200));
+            assert_eq!(l.scan().added, 1);
+            let copy = l.id("b");
+            l.remove("a");
+            assert_eq!(l.scan(), Summary { moved: 1, unchanged: 1, ..Default::default() });
+            assert_eq!((l.row("a"), l.row("b")), (None, Some((copy, 3, false))));
+            assert_eq!(marked(&l, "b"), own);
+            assert_eq!(l.scan(), Summary { unchanged: 1, ..Default::default() });
+        });
+    }
+}
+
+#[test]
+fn a_copy_with_history_of_its_own_does_not_take_over_that_of_a_deleted_book() {
+    for (give, own) in [(adjust as fn(&Lib, i64, u32), [6, 0, 0, 0]), (read, [0, 6, 6, 6])] {
+        both(|l| {
+            l.write("a", &pages(3, 200));
+            l.write("b", &pages(3, 200));
+            l.scan();
+            let ids = [l.id("a"), l.id("b")];
+            mark(&l, ids[0], 5);
+            give(&l, ids[1], 6);
+            l.remove("a");
+            assert_eq!(l.scan(), Summary { missing: 1, unchanged: 1, ..Default::default() });
+            assert_eq!([l.row("a"), l.row("b")], [Some((ids[0], 3, true)), Some((ids[1], 3, false))]);
+            assert_eq!([marked(&l, "a"), marked(&l, "b")], [[5; 4], own]);
+        });
+    }
 }
 
 #[test]
 fn renumbered_books_keep_their_own_history() {
     both(|l| {
-        let fits = ["width", "height", "both"];
-        for (i, fit) in fits.iter().enumerate() {
+        for i in 0..3 {
             l.write(&format!("{}", 10 + i), &pages(2 + i, 200));
             l.scan();
-            mark(&l, l.id(&format!("{}", 10 + i)), fit);
+            mark(&l, l.id(&format!("{}", 10 + i)), 5 + i as u32);
         }
         for i in [2, 1, 0] {
             l.rename(&format!("{}", 10 + i), &format!("{}", 11 + i));
         }
         assert_eq!(l.scan(), Summary { moved: 3, ..Default::default() });
-        for (i, fit) in fits.iter().enumerate() {
-            assert_eq!(marked(&l, &format!("{}", 11 + i)).as_deref(), Some(*fit), "book {i}");
+        for i in 0..3 {
+            assert_eq!(marked(&l, &format!("{}", 11 + i)), [5 + i; 4], "book {i}");
         }
         assert_eq!(l.row("10"), None);
 
@@ -423,8 +459,8 @@ fn renumbered_books_keep_their_own_history() {
         l.rename("12", "11");
         l.rename("x", "12");
         assert_eq!(l.scan().moved, 2);
-        assert_eq!(marked(&l, "11").as_deref(), Some("height"));
-        assert_eq!(marked(&l, "12").as_deref(), Some("width"));
+        assert_eq!(marked(&l, "11"), [6; 4]);
+        assert_eq!(marked(&l, "12"), [5; 4]);
         assert_eq!(l.scan(), Summary { unchanged: 3, ..Default::default() });
     });
 }
@@ -436,7 +472,7 @@ fn a_new_file_in_the_place_of_a_book_is_an_edit_unless_it_has_history_itself() {
         l.write("better", &pages(4, 200));
         l.scan();
         let id = l.id("a");
-        mark(&l, id, "width");
+        mark(&l, id, 5);
         l.remove("a");
         l.rename("better", "a");
         l.scan();
@@ -445,7 +481,7 @@ fn a_new_file_in_the_place_of_a_book_is_an_edit_unless_it_has_history_itself() {
         l.write("b", &pages(5, 200));
         l.scan();
         let b = l.id("b");
-        mark(&l, b, "height");
+        mark(&l, b, 6);
         l.remove("a");
         l.rename("b", "a");
         assert_eq!(l.scan(), Summary { moved: 1, missing: 1, ..Default::default() });
@@ -453,7 +489,7 @@ fn a_new_file_in_the_place_of_a_book_is_an_edit_unless_it_has_history_itself() {
         // The replaced book comes back with its history when its file does.
         l.write("c", &pages(4, 200));
         l.scan();
-        assert_eq!((l.id("c"), marked(&l, "c").as_deref()), (id, Some("width")));
+        assert_eq!((l.id("c"), marked(&l, "c")), (id, [5; 4]));
     });
 }
 
