@@ -69,13 +69,13 @@ These are the defaults. "Settings" in the library changes them.
 | ← → | turn in the reading direction |
 | Page Up, Page Down, Home, End | previous, next, first, last page |
 | ↑ ↓, mouse wheel | scroll |
-| `f` | next fit mode |
+| `b`, `w`, `h`, `n` | whole page (best fit), fit width, fit height, original size |
 | `u` | allow enlarging |
 | `s`, `x` | spread on or off, shift the pairing by one page |
 | `d` | reading direction |
 | `r` | rotate the page to the right, until the book is closed |
 | `a`, `o` | image adjustments, other settings of this book |
-| F11 | full screen on or off while reading, also with the button in the toolbar |
+| F11, `f` | full screen on or off while reading, also with the button in the toolbar |
 | Esc | end full screen, then back to the library |
 
 ## Build

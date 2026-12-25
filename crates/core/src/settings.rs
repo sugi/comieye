@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::IgnoredAny};
 use serde_json::Value;
 use toml_edit::{Array, DocumentMut, Item, Table};
 
@@ -138,7 +138,13 @@ pub struct Keys {
     pub last_page: Vec<String>,
     pub scroll_down: Vec<String>,
     pub scroll_up: Vec<String>,
-    pub fit: Vec<String>,
+    /// Was the key for the next size on screen until 0.1.1. Files with it stay readable.
+    #[serde(skip_serializing)]
+    fit: IgnoredAny,
+    pub fit_both: Vec<String>,
+    pub fit_width: Vec<String>,
+    pub fit_height: Vec<String>,
+    pub fit_original: Vec<String>,
     pub enlarge: Vec<String>,
     pub spread: Vec<String>,
     pub shift_pairs: Vec<String>,
@@ -164,7 +170,11 @@ impl Default for Keys {
             last_page: key("End"),
             scroll_down: key("ArrowDown"),
             scroll_up: key("ArrowUp"),
-            fit: key("f"),
+            fit: IgnoredAny,
+            fit_both: key("b"),
+            fit_width: key("w"),
+            fit_height: key("h"),
+            fit_original: key("n"),
             enlarge: key("u"),
             spread: key("s"),
             shift_pairs: key("x"),
@@ -172,7 +182,7 @@ impl Default for Keys {
             rotate: key("r"),
             image_adjustments: key("a"),
             book_settings: key("o"),
-            full_screen: key("F11"),
+            full_screen: vec!["F11".into(), "f".into()],
             library: key("Escape"),
         }
     }
@@ -191,7 +201,10 @@ impl Keys {
             &self.last_page,
             &self.scroll_down,
             &self.scroll_up,
-            &self.fit,
+            &self.fit_both,
+            &self.fit_width,
+            &self.fit_height,
+            &self.fit_original,
             &self.enlarge,
             &self.spread,
             &self.shift_pairs,
@@ -313,7 +326,10 @@ pub const FILE_KEYS: &[&str] = &[
     "keys.last_page",
     "keys.scroll_down",
     "keys.scroll_up",
-    "keys.fit",
+    "keys.fit_both",
+    "keys.fit_width",
+    "keys.fit_height",
+    "keys.fit_original",
     "keys.enlarge",
     "keys.spread",
     "keys.shift_pairs",
@@ -634,6 +650,13 @@ mod tests {
     }
 
     #[test]
+    fn a_file_with_the_old_key_for_the_next_size_is_still_read() {
+        let s = Settings::parse("[keys]\nfit = [\"f\"]\nspread = [\"2\"]").unwrap();
+        assert_eq!(s.keys, Keys { spread: vec!["2".into()], ..Keys::default() });
+        assert!(serde_json::to_value(&s.keys).unwrap().get("fit").is_none());
+    }
+
+    #[test]
     fn keys_that_cannot_be_pressed_are_refused() {
         for key in ["f", "あ", "+", "Ctrl++", "?", "Shift+f", "F11", "Ctrl+Alt+Shift+Space", "ArrowLeft"] {
             assert_eq!(check_key(key), Ok(()), "{key}");
@@ -643,8 +666,8 @@ mod tests {
         {
             assert!(check_key(key).is_err(), "{key}");
         }
-        let s = Settings::parse("[keys]\nforward = [\"j\", \"Space\"]\nfit = []").unwrap();
-        assert_eq!((s.keys.forward.len(), s.keys.fit.len(), s.keys.back.len()), (2, 0, 1));
+        let s = Settings::parse("[keys]\nforward = [\"j\", \"Space\"]\nenlarge = []").unwrap();
+        assert_eq!((s.keys.forward.len(), s.keys.enlarge.len(), s.keys.back.len()), (2, 0, 1));
         assert!(Settings::parse("[keys]\nforward = [\"J\"]").is_err());
         assert!(Settings::parse("[keys]\nfoward = [\"j\"]").is_err());
     }

@@ -251,7 +251,7 @@ test("quick changes end with the last value stored, also on a slow connection", 
   });
   const r = await show(page, s);
   await r.expectPages(0);
-  for (const key of ["f", "f", "s", "s", "s"]) await page.keyboard.press(key);
+  for (const key of ["w", "h", "s", "s", "s"]) await page.keyboard.press(key);
   await expect.poll(() => own(s)).toEqual({ "view.fit": "height", "view.spread": true });
   await page.waitForTimeout(600);
   expect(await own(s)).toEqual({ "view.fit": "height", "view.spread": true });

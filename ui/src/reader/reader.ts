@@ -24,7 +24,6 @@ export interface ViewSettings {
 }
 
 const HOLD_MS = 300;
-const FITS: Fit[] = ["both", "width", "height", "original"];
 const NONE: Size = { w: 0, h: 0 };
 /** The reader rests on a page after this time. */
 const REST_MS = 300;
@@ -147,8 +146,8 @@ export class Reader {
     this.#prepareAgain(false);
   }
 
-  nextFit() {
-    this.change({ fit: FITS[(FITS.indexOf(this.settings.fit) + 1) % FITS.length]! });
+  setFit(fit: Fit) {
+    if (fit !== this.settings.fit) this.change({ fit });
   }
 
   /** Turns what is on screen to the right. A spread turns as one. */
@@ -403,7 +402,7 @@ export class Reader {
   }
 
   #keyDown(e: KeyboardEvent) {
-    if (e.target instanceof HTMLElement && e.target.closest("input:not([type=range]), select, textarea")) return;
+    if (e.target instanceof HTMLElement && e.target.closest("input:not([type=range]), select, textarea") && !this.#toolbar.isClosedList(e.target)) return;
     const action = this.#actionOf(e);
     if (!action) return;
     const { rtl, upscale, spread, shift } = this.settings;
@@ -425,7 +424,10 @@ export class Reader {
       case "scroll_up": this.#scroll({ ...this.#offset, y: this.#offset.y - line }); break;
       case "first_page": once(() => this.goTo(0)); break;
       case "last_page": once(() => this.goTo(this.book.pages - 1)); break;
-      case "fit": once(() => this.nextFit()); break;
+      case "fit_both": once(() => this.setFit("both")); break;
+      case "fit_width": once(() => this.setFit("width")); break;
+      case "fit_height": once(() => this.setFit("height")); break;
+      case "fit_original": once(() => this.setFit("original")); break;
       case "enlarge": once(() => this.change({ upscale: !upscale })); break;
       case "spread": once(() => this.change({ spread: !spread })); break;
       case "shift_pairs": once(() => this.change({ shift: !shift })); break;

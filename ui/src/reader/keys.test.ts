@@ -22,12 +22,12 @@ test("a key press has one name", () => {
 
 test("Shift changes nothing unless it has an action of its own", () => {
   const none = Object.fromEntries(["left", "right", "next_page", "previous_page", "first_page", "last_page", "scroll_down", "scroll_up",
-    "enlarge", "spread", "shift_pairs", "direction", "rotate", "image_adjustments", "book_settings", "full_screen", "library"].map((a) => [a, []]));
-  const find = finder({ ...none, forward: ["Space"], back: ["Shift+Space"], fit: ["f", "Space"] } as unknown as Keys);
+    "fit_both", "fit_height", "fit_original", "enlarge", "spread", "shift_pairs", "direction", "rotate", "image_adjustments", "book_settings", "full_screen", "library"].map((a) => [a, []]));
+  const find = finder({ ...none, forward: ["Space"], back: ["Shift+Space"], fit_width: ["w", "Space"] } as unknown as Keys);
   assert.equal(find(press(" ")), "forward");
   assert.equal(find(press(" ", "shiftKey")), "back");
-  assert.equal(find(press("F", "shiftKey")), "fit");
-  assert.equal(find(press("f", "ctrlKey")), undefined);
+  assert.equal(find(press("W", "shiftKey")), "fit_width");
+  assert.equal(find(press("w", "ctrlKey")), undefined);
   assert.equal(find(press("g")), undefined);
 });
 

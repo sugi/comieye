@@ -70,7 +70,7 @@ test("a held key keeps turning back when the pages are prepared again meanwhile"
   await r.expectPages(199);
   await page.keyboard.down("PageUp");
   await expect.poll(async () => (await r.drawn())[0]).toBeLessThan(180);
-  await page.keyboard.press("f");
+  await page.keyboard.press("w");
   await r.expectPages(0);
 });
 
@@ -146,16 +146,16 @@ test("fit modes and enlarging give the described size", async ({ read, page }) =
   await r.expectPages(0);
   const size = async () => { const { w, h } = await r.box(); return [w, h]; };
   await expect.poll(size).toEqual([341, 500]);
-  await page.keyboard.press("f");
+  await page.keyboard.press("w");
   await expect.poll(size).toEqual([600, 880]);
   await page.keyboard.press("u");
   await expect.poll(size).toEqual([1000, 1467]);
-  await page.keyboard.press("f");
+  await page.keyboard.press("h");
   await expect.poll(size).toEqual([341, 500]);
-  await page.keyboard.press("f");
+  await page.keyboard.press("n");
   await expect.poll(size).toEqual([600, 880]);
   await page.setViewportSize({ width: 1000, height: 1100 });
-  await page.keyboard.press("f");
+  await page.keyboard.press("b");
   await expect.poll(size).toEqual([750, 1100]);
   await page.keyboard.press("s");
   await page.keyboard.press("PageDown");
@@ -169,7 +169,7 @@ test("Space scrolls a page larger than the window before it turns", async ({ rea
   await page.setViewportSize({ width: 600, height: 500 });
   const r = await read("jpeg-grey.zip");
   await r.expectPages(0);
-  await page.keyboard.press("f");
+  await page.keyboard.press("w");
   await expect.poll(async () => (await r.box()).h).toBe(880);
   expect((await r.box()).y).toBe(0);
   await page.keyboard.press("Space");
@@ -193,7 +193,7 @@ test("the wheel scrolls, then turns", async ({ read, page }) => {
   await page.mouse.move(300, 250);
   await page.mouse.wheel(0, 120);
   await r.expectPages(1);
-  await page.keyboard.press("f");
+  await page.keyboard.press("w");
   await expect.poll(async () => (await r.box()).h).toBe(880);
   await page.mouse.wheel(0, 300);
   await expect.poll(async () => (await r.box()).y).toBe(-300);
@@ -338,8 +338,8 @@ for (const scale of [1, 1.1, 1.5]) {
     await page.goto(s.url);
     const r = new ReaderPage(page);
     await r.expectPages(0);
-    for (let i = 0; i < 3; i++) await page.keyboard.press("f");
-    await expect(page.locator(".toolbar")).toContainText("Original size");
+    await page.keyboard.press("n");
+    await expect(page.locator(".bar").getByLabel("Size on screen")).toHaveValue("original");
     await page.keyboard.press("End");
     await expect.poll(async () => (await r.box()).w).toBe(1000);
     const [ratio, width] = await page.evaluate(() => [devicePixelRatio, innerWidth] as const);
@@ -386,6 +386,38 @@ test("the program ends when its parent is killed", async ({}, info) => {
   await expect.poll(() => isRunning(pid), { timeout: 5000 }).toBe(false);
 });
 
+test("the size on screen is chosen from a list, which leaves the keys to the reader", async ({ read, page }) => {
+  await page.setViewportSize({ width: 1000, height: 500 });
+  const r = await read("jpeg-grey.zip"), list = page.locator(".bar").getByLabel("Size on screen");
+  await r.expectPages(0);
+  const height = async () => (await r.box()).h;
+  await page.mouse.move(300, 300);
+  await page.mouse.move(310, 300);
+  await expect(list).toHaveValue("both");
+  await expect(list).toHaveAttribute("title", "Whole page (B)\nFit width (W)\nFit height (H)\nOriginal size (N)");
+  await list.selectOption("Fit width");
+  await expect.poll(height).toBe(880);
+  await page.keyboard.press("PageDown");
+  await r.expectPages(1);
+  await page.keyboard.press("b");
+  await expect.poll(height).toBe(500);
+  await expect(list).toHaveValue("both");
+
+  // Longer than the toolbar stays without the mouse.
+  await list.click();
+  await page.mouse.move(310, 310);
+  await page.waitForTimeout(2500);
+  expect(await list.evaluate((e) => e.matches(":open"))).toBe(true);
+  await expect(list).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect.poll(() => list.evaluate((e) => e.matches(":open"))).toBe(false);
+  await r.expectPages(1);
+  await page.keyboard.press("PageDown");
+  await r.expectPages(2);
+  await page.keyboard.press("w");
+  await expect.poll(height).toBe(880);
+});
+
 test("full screen is switched with the button and F11, and ends before the reader does", async ({ read, page }) => {
   const r = await read("jpeg-grey.zip"), isFull = () => page.evaluate(() => !!document.fullscreenElement);
   await r.expectPages(0);
@@ -396,7 +428,7 @@ test("full screen is switched with the button and F11, and ends before the reade
   await button.click();
   await expect.poll(isFull).toBe(true);
   await expect(button).toHaveAttribute("aria-pressed", "true");
-  await page.keyboard.press("F11");
+  await page.keyboard.press("f");
   await expect.poll(isFull).toBe(false);
   await page.keyboard.press("F11");
   await expect.poll(isFull).toBe(true);
