@@ -2,35 +2,17 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, linkSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
-import { commitLinks, expect, isRunning, signIn, startProgram, test as base, testBook, type Started } from "./app.ts";
+import { commitLinks, expect, isRunning, setRoots, signIn, test as base, testBook } from "./app.ts";
 import { fill, row, sortKey } from "./rows.ts";
 
-interface Fixtures {
-  /** Folder for the data of the program. It is removed afterwards. */
-  dir: string;
-  open: () => Promise<Started>;
-}
-
-const test = base.extend<Fixtures>({
-  dir: async ({}, use, info) => {
-    mkdirSync(info.outputDir, { recursive: true });
-    await use(info.outputDir);
-    rmSync(info.outputDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  },
-  open: async ({ page, dir }, use) => {
-    const running: Started[] = [];
-    await use(async () => {
-      const s = await startProgram([], dir);
-      running.push(s);
-      await signIn(page, s);
-      await page.goto(s.url);
-      return s;
-    });
-    for (const s of running) s.process.kill("SIGKILL");
+const test = base.extend({
+  // Removed also when a test fails, because of its many files.
+  dir: async ({ dir }, use) => {
+    await use(dir);
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   },
 });
 
-const setRoots = (dir: string, ...roots: string[]) => writeFileSync(join(dir, "settings.toml"), `[library]\nroots = ${JSON.stringify(roots)}\n`);
 function put(root: string, name: string, book = "jpeg-grey.zip") {
   mkdirSync(dirname(join(root, name)), { recursive: true });
   copyFileSync(testBook(book), join(root, name));
@@ -248,9 +230,9 @@ test("the folder list stays at the folder that was opened", async ({ page, dir, 
   await expect(folder(page, author)).toBeInViewport();
 });
 
-test("on a narrow screen the folders open over the books, and the last of 100,000 can be reached", async ({ browser, dir }) => {
+test("on a narrow screen the folders open over the books, and the last of 100,000 can be reached", async ({ browser, dir, run }) => {
   fill(dir, "/nowhere", BOOKS);
-  const s = await startProgram([], dir);
+  const s = await run();
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 });
   try {
     await signIn(page, s);
@@ -266,7 +248,6 @@ test("on a narrow screen the folders open over the books, and the last of 100,00
     await page.locator(".tile").nth(5).click();
     await expect(page).toHaveURL(/#\/read\/\d+$/);
   } finally {
-    s.process.kill("SIGKILL");
     await page.close();
   }
 });

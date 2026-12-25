@@ -2,7 +2,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, ReaderPage, test, testBook, type Started } from "./app.ts";
+import { expect, ReaderPage, setRoots, test, testBook, type Started } from "./app.ts";
 import { serve } from "./web.ts";
 
 const file = (s: Started) => readFileSync(join(s.data, "settings.toml"), "utf8");
@@ -56,7 +56,7 @@ test("a folder that was removed stays removed when the next one is removed befor
   const s = await startWith("");
   const [a, b, c] = ["a", "b", "c"].map((name) => join(s.data, name)) as [string, string, string];
   for (const folder of [a, b, c]) mkdirSync(folder);
-  writeFileSync(join(s.data, "settings.toml"), `[library]\nroots = ${JSON.stringify([a, b, c])}\n`);
+  setRoots(s.data, [a, b, c]);
   await signIn(s);
   const { sent, release } = await hold(page);
   await open(page, s);
