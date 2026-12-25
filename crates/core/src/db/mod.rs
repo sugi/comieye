@@ -10,14 +10,18 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use rusqlite::{Connection, ErrorCode, TransactionBehavior};
+use rusqlite::{Connection, ErrorCode, TransactionBehavior, functions::FunctionFlags};
 
 pub use books::{BookRow, Stamp};
 
-use crate::{Error, Result};
+use crate::{Error, Result, scan::sort_key};
 
 /// Each entry upgrades the database by one version. Never change an entry that was released, add a new one.
-const LIBRARY: &[&str] = &[include_str!("schema.sql")];
+const LIBRARY: &[&str] = &[
+    include_str!("schema.sql"),
+    // Numbers of ten digits and more were not in order.
+    "UPDATE books SET sort_key = sort_key(name) WHERE sort_key <> sort_key(name)",
+];
 
 /// Thumbnails can be made again, so they are kept apart from the file that is copied before an upgrade.
 const THUMBS: &[&str] = &[
@@ -135,6 +139,8 @@ fn upgrade(c: &mut Connection, path: &Path, versions: &[&str], keep_copy: bool) 
     if found > versions.len() {
         return Err(newer(found));
     }
+    let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC;
+    c.create_scalar_function("sort_key", 1, flags, |x| Ok(sort_key(x.get_raw(0).as_str()?)))?;
     let t = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
     // Another process may have upgraded it while this one waited.
     let found = version(&t)?;
