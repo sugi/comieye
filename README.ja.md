@@ -16,6 +16,8 @@ Linux デスクトップと Web ブラウザで使え、ZIP、RAR、7z、PDF、�
 
 comieye が本のファイルを書き換えることはありません。行う操作は、指示されたときにゴミ箱へ移すことだけです。
 
+これらを実現する技術については、[comieye の売りと仕組み](docs/overview.ja.md)をご覧ください。
+
 [^speed]: Intel UHD 770 を搭載した 1 台のデスクトップ PC で、自動生成した JPEG の ZIP を 3840x2160 で表示して測定しました。
     ソリッド形式の 7z や一部の PDF はこれより遅くなります。詳しくは [Decisions and limits](docs/decisions.md) をご覧ください。
 

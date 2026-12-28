@@ -16,6 +16,8 @@ and in web browsers. It reads ZIP, RAR, 7z, PDF and folders of images.
 
 comieye never changes a book. The only thing it can do to one is move it to the trash, when you ask for it.
 
+For the technology behind these points, see [What comieye offers, and how it works](docs/overview.md).
+
 [^speed]: Measured with a generated ZIP book of JPEG pages at 3840x2160 on one desktop computer with Intel UHD 770 graphics.
     Solid 7z archives and some PDF files are slower, see [Decisions and limits](docs/decisions.md).
 
