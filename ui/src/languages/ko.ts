@@ -49,6 +49,7 @@ export const texts: Texts = {
   "Close": "닫기",
   "Cancel": "취소",
   "Open with…": "다른 프로그램으로 열기…",
+  "Other…": "기타…",
   "Move to trash…": "휴지통으로 이동…",
   "Move to trash": "휴지통으로 이동",
   "Move “{name}” to the trash?": "“{name}” 책을 휴지통으로 이동하시겠습니까?",

@@ -49,6 +49,7 @@ export const texts: Texts = {
   "Close": "Fermer",
   "Cancel": "Annuler",
   "Open with…": "Ouvrir avec…",
+  "Other…": "Autre programme…",
   "Move to trash…": "Mettre à la corbeille…",
   "Move to trash": "Mettre à la corbeille",
   "Move “{name}” to the trash?": "Mettre « {name} » à la corbeille ?",

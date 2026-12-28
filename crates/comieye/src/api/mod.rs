@@ -13,6 +13,8 @@ mod tests;
 
 use axum::Router;
 
+pub use actions::Words;
+
 use crate::server::Shared;
 
 pub fn router() -> Router<Shared> {

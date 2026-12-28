@@ -49,6 +49,7 @@ export const texts = {
   "Close": "閉じる",
   "Cancel": "キャンセル",
   "Open with…": "プログラムから開く…",
+  "Other…": "その他…",
   "Move to trash…": "ゴミ箱へ移動…",
   "Move to trash": "ゴミ箱へ移動",
   "Move “{name}” to the trash?": "「{name}」をゴミ箱へ移動しますか？",

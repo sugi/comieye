@@ -7,7 +7,7 @@ use axum::{
     routing::{get, post},
 };
 use comieye_core::trash;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     books::row,
@@ -47,7 +47,7 @@ async fn actions(State(s): State<Shared>) -> Json<Actions> {
     let desktop = s.access.is_desktop();
     let commands =
         if desktop { s.settings().commands.iter().map(|c| c.name.clone()).collect() } else { vec![] };
-    Json(Actions { trash: check_discard(&s).is_ok(), open_with: desktop && portal::AVAILABLE, commands })
+    Json(Actions { trash: check_discard(&s).is_ok(), open_with: desktop, commands })
 }
 
 async fn contents(State(s): State<Shared>, Path(id): Path<i64>) -> ApiResult<Json<trash::Contents>> {
@@ -66,11 +66,24 @@ async fn discard(State(s): State<Shared>, Path(id): Path<i64>) -> ApiResult<Stat
     .await
 }
 
+/// What the window for choosing a program says on macOS, in the language of the UI. On Linux the desktop has its own words.
+#[derive(Deserialize)]
+#[cfg_attr(target_os = "linux", expect(dead_code))]
+pub struct Words {
+    pub title: String,
+    /// Leads to the programs that do not claim to know the format.
+    pub other: String,
+}
+
 /// Ends when the user has chosen a program or closed the window.
-async fn open_with(State(s): State<Shared>, Path(id): Path<i64>) -> ApiResult<StatusCode> {
+async fn open_with(
+    State(s): State<Shared>,
+    Path(id): Path<i64>,
+    Json(words): Json<Words>,
+) -> ApiResult<StatusCode> {
     s.access.only_desktop("Only the desktop window can open other programs.")?;
     let book = blocking(move || row(&s.db, id)).await?;
-    portal::open_with(&book.path).await.map_err(|e| {
+    portal::open_with(&book.path, &words).await.map_err(|e| {
         eprintln!("open with: {e:#}");
         ApiError(StatusCode::UNPROCESSABLE_ENTITY, e.to_string())
     })?;
@@ -123,7 +136,9 @@ mod tests {
 
     /// Status and body of the answer. The cookie means something only to the server of the window.
     fn ask(s: &Server, method: &str, path: &str) -> (u16, String) {
-        let a = s.ask(method, &format!("/api{path}"), WINDOW, "");
+        let body =
+            if path.ends_with("/open-with") { r#"{"title":"Open with…","other":"Other…"}"# } else { "" };
+        let a = s.ask(method, &format!("/api{path}"), WINDOW, body);
         (a.status, a.body)
     }
 
@@ -133,13 +148,7 @@ mod tests {
         let there_is = |name: &str| s.dir.path().join(name).exists();
         assert_eq!(
             ask(&s, "GET", "/actions"),
-            (
-                200,
-                format!(
-                    r#"{{"trash":true,"open_with":{},"commands":["Touch","Wrong"]}}"#,
-                    crate::portal::AVAILABLE
-                )
-            )
+            (200, r#"{"trash":true,"open_with":true,"commands":["Touch","Wrong"]}"#.into())
         );
         assert_eq!(ask(&s, "POST", "/books/1/commands/0").0, 204);
         wait_until("the command has run", || there_is("book.zip.touched"));

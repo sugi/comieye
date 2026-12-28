@@ -9,7 +9,7 @@ use zbus::{
     Connection, Fd, MatchRule, MessageStream, OwnedObjectPath, OwnedVariant, Variant, message, proxy,
 };
 
-pub const AVAILABLE: bool = true;
+use crate::api::Words;
 
 #[proxy(
     interface = "org.freedesktop.portal.OpenURI",
@@ -26,7 +26,7 @@ trait OpenUri {
 }
 
 /// Shows the window and waits until it is closed.
-pub async fn open_with(path: &Path) -> Result<()> {
+pub async fn open_with(path: &Path, _: &Words) -> Result<()> {
     let bus = Connection::session().await.context("The desktop cannot be reached.")?;
     ask(&bus, path).await
 }
