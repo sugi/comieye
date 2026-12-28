@@ -92,8 +92,8 @@ You need Rust 1.100, Node.js 22.18 or later, and a C compiler. The first build d
 ./check.sh          # all checks except speed. ./check.sh lint runs one part
 ```
 
-On a Mac with Apple silicon, `./build.sh` and `./run.sh serve` work too. There are no packages for macOS yet,
-and "Move to trash" and "Open with…" are missing there.
+On a Mac with Apple silicon, these commands work too, except `./package.sh`. There are no packages for macOS yet,
+and "Open with…" is missing there.
 
 `./package.sh` makes the packages in `target/packages`. They need at least the glibc version of the computer that built them.
 `contrib/package/build.sh` makes them in a Debian 12 container instead, and needs podman.

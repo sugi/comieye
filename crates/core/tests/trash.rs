@@ -16,7 +16,7 @@ use comieye_core::{
     history::Report,
     scan::{self, Summary},
     search,
-    trash::{self, Contents},
+    trash::{self, Contents, Place},
 };
 use testbooks::{Art, Format, tiny_pages};
 
@@ -82,7 +82,7 @@ impl Lib {
     }
 
     fn discard(&self, name: &str) -> Result<Vec<i64>> {
-        trash::move_book(&self.db, self.id(name), &self.trash())
+        trash::move_book(&self.db, self.id(name), &Place::Folder(self.trash()))
     }
 
     /// Everything except folders made for the trash, which may stay behind empty.
@@ -267,7 +267,7 @@ fn books_that_are_not_as_expected_stay() {
     let _ = fs::remove_file(locked.join("probe"));
 
     lib.discard("locked/more.zip").unwrap();
-    let again = trash::move_book(&lib.db, lib.id("locked/more.zip"), &lib.trash());
+    let again = trash::move_book(&lib.db, lib.id("locked/more.zip"), &Place::Folder(lib.trash()));
     assert!(matches!(again, Err(Error::Trash(_))), "{again:?}");
 }
 
@@ -396,7 +396,7 @@ fn a_book_on_another_drive_goes_to_the_trash_of_that_drive() {
     lib.scan();
     let before = tree(&lib.root());
     for n in [&name[..], "pages"] {
-        trash::move_book(&lib.db, lib.id(n), &home.path().join("Trash")).unwrap();
+        trash::move_book(&lib.db, lib.id(n), &Place::Folder(home.path().join("Trash"))).unwrap();
     }
     assert!(lib.listed().is_empty());
     assert_eq!(fs::read_dir(home.path()).unwrap().count(), 0);
