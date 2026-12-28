@@ -79,7 +79,7 @@ These are the defaults. "Settings" in the library changes them.
 | `d` | reading direction |
 | `r` | rotate the page to the right, until the book is closed |
 | `a`, `o` | image adjustments, other settings of this book |
-| F11, `f` | full screen on or off while reading, also with the button in the toolbar |
+| F11, `f` | full screen on or off while reading, also with the button in the toolbar. On a Mac use `f`, because F11 normally shows the desktop |
 | Esc | end full screen, then back to the library |
 
 ## Build
@@ -94,10 +94,10 @@ You need Rust 1.100, Node.js 22.18 or later, and a C compiler. The first build d
 ./check.sh          # all checks except speed. ./check.sh lint runs one part
 ```
 
-On a Mac with Apple silicon, these commands work too, except `./package.sh`. There are no packages for macOS yet,
-and "Open with…" is missing there.
+On a Mac with Apple silicon, these commands work too. "Open with…" is missing there. `./package.sh` makes a `.dmg` that is not
+signed by a developer whom Apple knows, so macOS blocks it at first on any Mac that downloads it. The releases do not contain it yet.
 
-`./package.sh` makes the packages in `target/packages`. They need at least the glibc version of the computer that built them.
+`./package.sh` makes the packages in `target/packages`. On Linux they need at least the glibc version of the computer that built them.
 `contrib/package/build.sh` makes them in a Debian 12 container instead, and needs podman.
 
 To publish a release, set the version in `Cargo.toml`, run `cargo check` so that `Cargo.lock` follows, commit both, and push a tag
@@ -109,7 +109,8 @@ Please report security problems as described in [SECURITY.md](SECURITY.md).
 ## Licence
 
 Either of these, as you prefer: [Apache License 2.0](LICENSE-APACHE) or [MIT License](LICENSE-MIT).
-Packages also contain other software. Its licences are in `resources/licences` inside the package.
+Packages also contain other software. Its licences are in `resources/licences` inside the package,
+or in `Contents/Resources` on macOS.
 
 Unless you say otherwise, any contribution you submit for inclusion in comieye, as defined in the Apache License 2.0,
 is licensed under both, without further conditions.
