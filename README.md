@@ -77,7 +77,7 @@ These are the defaults. "Settings" in the library changes them.
 | `d` | reading direction |
 | `r` | rotate the page to the right, until the book is closed |
 | `a`, `o` | image adjustments, other settings of this book |
-| F11, `f` | full screen on or off while reading, also with the button in the toolbar |
+| F11, `f` | full screen on or off while reading, also with the button in the toolbar. On a Mac use `f`, because F11 normally shows the desktop |
 | Esc | end full screen, then back to the library |
 
 ## Build
