@@ -14,6 +14,9 @@ What the [design](design.md) left open, and what comieye cannot do.
   `crates/core/src/book/pdf/drawer.rs`.
 - **On macOS the memory limit for drawing a PDF page can be passed for a moment.** The system refuses the limit that Linux
   has, so `comieye-pdf` looks at its own memory every 2 ms and ends when it is over: `limit_memory` in the same file.
+- **The `.dmg` for macOS is signed without a Developer ID and not checked by Apple.** macOS blocks the first start of a download,
+  and may ask again for access to folders after an update. `electron/entitlements.plist` lets the programs load libraries of
+  other teams, because this signature names no team and PDFium would be refused.
 - **On macOS "Open with…" is missing**, because there is no `xdg-desktop-portal`.
 - **PDF images with an unusual colour profile** are drawn at about 20 pages per second, so a held key shows waits.
 - **Fit width with enlarging uses more than 1 GB** at 3840x2160 while a key is held: 1272 MB for 200 pages in one run.

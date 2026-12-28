@@ -92,9 +92,10 @@ Rust 1.100、Node.js 22.18 以降、C コンパイラが必要です。初回の
 ./check.sh          # 速度以外のすべてのチェック。./check.sh lint で一部だけ実行
 ```
 
-Apple silicon の Mac でも これらのコマンドが使えます。macOS 用のパッケージはまだなく、「プログラムから開く」も使えません。
+Apple silicon の Mac でもこれらのコマンドが使えます。ただし「プログラムから開く」は使えません。
+`./package.sh` で作成される `.dmg` には、Apple に登録された開発者の署名がありません。そのため、ダウンロードした Mac では最初に起動を止められます。リリースにはまだ含めていません。
 
-`./package.sh` で `target/packages` にパッケージを作成します。動作には、ビルドした環境と同じかそれ以降の glibc が必要です。
+`./package.sh` で `target/packages` にパッケージを作成します。Linux での動作には、ビルドした環境と同じかそれ以降の glibc が必要です。
 `contrib/package/build.sh` を使うと、Debian 12 のコンテナ内で作成します。podman が必要です。
 
 リリースするには、`Cargo.toml` のバージョンを変え、`cargo check` で `Cargo.lock` を更新して、両方をコミットします。そのあと同じバージョンのタグ（例：`v0.1.0`）を push すると、GitHub Actions がチェックを実行し、パッケージを作成して公開します。
@@ -105,6 +106,6 @@ Apple silicon の Mac でも これらのコマンドが使えます。macOS 用
 ## ライセンス
 
 [Apache License 2.0](LICENSE-APACHE) と [MIT License](LICENSE-MIT) のどちらかを選んで利用できます。
-パッケージには他のソフトウェアも含まれます。それらのライセンスは、パッケージ内の `resources/licences` にあります。
+パッケージには他のソフトウェアも含まれます。それらのライセンスは、パッケージ内の `resources/licences`（macOS では `Contents/Resources`）にあります。
 
 特に明示しない限り、comieye への収録を意図して提出されたコントリビューション（Apache License 2.0 の定義による）は、追加条件なしで両方のライセンスのもとで提供されるものとします。
