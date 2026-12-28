@@ -31,10 +31,24 @@ pub fn start(command: &settings::Command, book: &BookRow) -> io::Result<()> {
 /// Out of the reach of signals to comieye's process group, and with none of its files or pipes, not even the ones
 /// that comieye itself got from the program that started it.
 fn detach() -> io::Result<()> {
-    // Not closed at once, because the standard library reports a failed start through one of them.
-    let flags = libc::CLOSE_RANGE_CLOEXEC as libc::c_int;
-    let done = unsafe { libc::setsid() != -1 && libc::close_range(3, libc::c_uint::MAX, flags) == 0 };
+    let done = unsafe { libc::setsid() != -1 && close_at_exec() };
     if done { Ok(()) } else { Err(io::Error::last_os_error()) }
+}
+
+/// All files except standard input and output. Not closed at once, because the standard library reports a failed
+/// start through one of them.
+#[cfg(target_os = "linux")]
+unsafe fn close_at_exec() -> bool {
+    unsafe { libc::close_range(3, libc::c_uint::MAX, libc::CLOSE_RANGE_CLOEXEC as libc::c_int) == 0 }
+}
+
+#[cfg(not(target_os = "linux"))]
+unsafe fn close_at_exec() -> bool {
+    for fd in 3..unsafe { libc::getdtablesize() } {
+        // Fails for the numbers that are not in use.
+        unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) };
+    }
+    true
 }
 
 /// Replaces each name once. What is put in is not searched again.

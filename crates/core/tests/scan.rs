@@ -39,7 +39,8 @@ impl Lib {
     }
 
     fn root(&self) -> PathBuf {
-        self.dir.path().join("books")
+        // The folder for temporary files is behind a link on macOS.
+        self.dir.path().canonicalize().unwrap().join("books")
     }
 
     fn path(&self, name: &str) -> PathBuf {

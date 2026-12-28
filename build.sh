@@ -5,7 +5,9 @@ set -euo pipefail
 cd "$(dirname "$0")"
 [ -d ui/node_modules ] || (cd ui && npm ci --no-fund --no-audit)
 [ -d electron/node_modules ] || (cd electron && npm ci --no-fund --no-audit)
-[ -x electron/node_modules/electron/dist/electron ] || (cd electron/node_modules/electron && node install.js)
+electron=electron/node_modules/electron/dist/electron
+[ "$(uname)" != Darwin ] || electron=electron/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron
+[ -x "$electron" ] || (cd electron/node_modules/electron && node install.js)
 scripts/fetch-pdfium.sh
 (cd ui && npm run --silent build)
 nice cargo build -q --release "${@:---workspace}"

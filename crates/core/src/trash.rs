@@ -12,7 +12,7 @@ use std::{
 
 use rusqlite::{OptionalExtension, params};
 use rustix::{
-    fs::{AtFlags, CWD, RenameFlags, StatxFlags, renameat_with, statx},
+    fs::{CWD, RenameFlags, renameat_with},
     process::getuid,
 };
 use serde::Serialize;
@@ -23,6 +23,9 @@ use crate::{
     scan,
     search::LISTED,
 };
+
+/// Whether the desktop uses this kind of trash. Finder does not: it would never show the books.
+pub const AVAILABLE: bool = cfg!(target_os = "linux");
 
 /// What goes to the trash with a book.
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -194,8 +197,15 @@ struct Taken {
     receipt: PathBuf,
 }
 
+#[cfg(target_os = "linux")]
 fn mount(path: &Path) -> io::Result<u64> {
+    use rustix::fs::{AtFlags, StatxFlags, statx};
     Ok(statx(CWD, path, AtFlags::empty(), StatxFlags::MNT_ID)?.stx_mnt_id)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn mount(path: &Path) -> io::Result<u64> {
+    Ok(fs::metadata(path)?.dev())
 }
 
 /// The trash of the drive whose highest folder is `top`: `.Trash/UID` if the administrator has prepared `.Trash`,

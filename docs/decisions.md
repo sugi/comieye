@@ -12,6 +12,10 @@ What the [design](design.md) left open, and what comieye cannot do.
 - **PDF files are opened by PDFium inside comieye**, which reads the number and sizes of the pages without a limit on memory or time.
   Pages are drawn in a process of their own, `comieye-pdf`, with limits: `MEMORY`, `LONGEST` and `AT_ONCE` in
   `crates/core/src/book/pdf/drawer.rs`.
+- **On macOS the memory limit for drawing a PDF page can be passed for a moment.** The system refuses the limit that Linux
+  has, so `comieye-pdf` looks at its own memory every 2 ms and ends when it is over: `limit_memory` in the same file.
+- **On macOS "Move to trash" and "Open with…" are missing.** Finder does not show the kind of trash that comieye uses,
+  and there is no `xdg-desktop-portal`.
 - **PDF images with an unusual colour profile** are drawn at about 20 pages per second, so a held key shows waits.
 - **Fit width with enlarging uses more than 1 GB** at 3840x2160 while a key is held: 1272 MB for 200 pages in one run.
   `prepared_mb = 128` lowers it to 1126 MB and makes turning slower.

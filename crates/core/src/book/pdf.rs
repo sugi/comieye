@@ -14,7 +14,7 @@ use std::{
 use pdfium_render::prelude::*;
 use zune_jpeg::zune_core::options::DecoderOptions;
 
-use super::*;
+use super::{shared_file::SharedFile, *};
 use crate::image::{MAX_PIXELS, Pixels, check_size, is_coloured, without_unused_colour};
 use images::{Kind, PageImage};
 use objects::Objects;
@@ -62,6 +62,8 @@ fn library() -> Result<PathBuf> {
 
 fn beside_program(folders: &[&str], name: impl AsRef<Path>) -> Option<PathBuf> {
     let program = std::env::current_exe().ok()?;
+    // On macOS it can be a link to the program.
+    let program = program.canonicalize().unwrap_or(program);
     folders
         .iter()
         .map(|f| program.parent().unwrap_or(Path::new(".")).join(f).join(&name))
@@ -87,7 +89,7 @@ struct Document {
 
 fn load(pdfium: &'static Pdfium, file: &File) -> Result<PdfDocument<'static>> {
     let failed = Arc::<OnceLock<i32>>::default();
-    let source = Source { file: file.try_clone()?, failed: failed.clone() };
+    let source = Source { file: SharedFile::new(file.try_clone()?)?, failed: failed.clone() };
     let document = pdfium.load_pdf_from_reader(source, None);
     match failed.get() {
         Some(&n) => Err(io::Error::from_raw_os_error(n).into()),
@@ -97,7 +99,7 @@ fn load(pdfium: &'static Pdfium, file: &File) -> Result<PdfDocument<'static>> {
 
 /// To PDFium a read that fails is the end of the file. So the number of the first error is kept here.
 struct Source {
-    file: File,
+    file: SharedFile,
     failed: Arc<OnceLock<i32>>,
 }
 

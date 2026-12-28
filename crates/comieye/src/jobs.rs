@@ -115,8 +115,7 @@ impl Job {
 
     fn run(&self) -> Result<bool, String> {
         let failed = |e: std::io::Error| format!("cannot run comieye {}: {e}", self.command);
-        // Still this program after an update has replaced its file.
-        let mut child = Command::new("/proc/self/exe")
+        let mut child = Command::new(this_program().map_err(failed)?)
             .arg0("comieye")
             .args([self.command, "--child"])
             .stdin(Stdio::piped())
@@ -153,6 +152,11 @@ impl Job {
             let _ = writeln!(c, "{line}");
         }
     }
+}
+
+fn this_program() -> std::io::Result<PathBuf> {
+    // Still this program after an update has replaced its file.
+    if cfg!(target_os = "linux") { Ok("/proc/self/exe".into()) } else { std::env::current_exe() }
 }
 
 /// Ends this process when standard input closes, which the system does even if the parent is killed.

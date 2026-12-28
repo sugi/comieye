@@ -456,6 +456,7 @@ dependencies = [
  "image",
  "imagesize",
  "jpeg-encoder",
+ "libc",
  "memchr",
  "pdfium-render",
  "png",

@@ -18,19 +18,24 @@ fi
 scripts/fetch-pdfium.sh
 (cd ui && npm run --silent build)
 
+# The tests of the server run in one process, and macOS allows it 256 open files at first.
+[ "$(uname)" != Darwin ] || ulimit -n 4096
+
 # The log of GitHub is the only one there.
 lines=60
 [ -z "${CI:-}" ] || lines=+1
 logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
-declare -A jobs
-start() { local name=$1; shift; "$@" >"$logs/$name" 2>&1 & jobs[$name]=$!; }
+# macOS has bash 3.2, without associative arrays.
+names=() pids=()
+start() { names+=("$1"); local log=$logs/$1; shift; "$@" >"$log" 2>&1 & pids+=($!); }
 finish() {
-  local failed=0 name
-  for name in "${!jobs[@]}"; do
-    if wait "${jobs[$name]}"; then echo "ok      $name"; else echo "FAILED  $name"; tail -n "$lines" "$logs/$name"; failed=1; fi
+  local failed=0 i name
+  for i in "${!names[@]}"; do
+    name=${names[$i]}
+    if wait "${pids[$i]}"; then echo "ok      $name"; else echo "FAILED  $name"; tail -n "$lines" "$logs/$name"; failed=1; fi
   done
-  jobs=()
+  names=() pids=()
   return $failed
 }
 
@@ -38,7 +43,8 @@ if wants lint; then
   start format cargo fmt --all --check
   start types npm --prefix ui run --silent types
   start ui-unit npm --prefix ui run --silent unit
-  start bench-unit node --test bench/proc.test.js
+  # The speed checks read /proc.
+  [ "$(uname)" != Linux ] || start bench-unit node --test bench/proc.test.js
   start clippy nice cargo clippy -q --workspace --all-targets -- -D warnings
   finish
 fi

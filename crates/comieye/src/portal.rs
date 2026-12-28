@@ -9,6 +9,8 @@ use zbus::{
     Connection, Fd, MatchRule, MessageStream, OwnedObjectPath, OwnedVariant, Variant, message, proxy,
 };
 
+pub const AVAILABLE: bool = true;
+
 #[proxy(
     interface = "org.freedesktop.portal.OpenURI",
     default_service = "org.freedesktop.portal.Desktop",
