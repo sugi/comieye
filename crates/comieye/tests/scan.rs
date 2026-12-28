@@ -67,20 +67,22 @@ fn folders_and_names_that_cannot_be_read_are_reported_until_a_scan_can_read_them
     let (gone, here) = (dir.path().join("disk/comics"), dir.path().join("here"));
     let bad = here.join(OsStr::from_bytes(b"\xff.zip"));
     fs::create_dir(&here).unwrap();
-    fs::write(&bad, "").unwrap();
+    // macOS refuses such a name.
+    let skipped = fs::write(&bad, "").is_ok() as usize;
+    assert!(skipped == 1 || cfg!(target_os = "macos"));
     fs::write(dir.path().join("settings.toml"), format!("[library]\nroots = [{gone:?}, {here:?}]\n"))
         .unwrap();
 
     let window = start(dir.path(), &["app"]);
-    assert_eq!(window.left_out(), [json!([gone]), json!(1), json!(0)]);
+    assert_eq!(window.left_out(), [json!([gone]), json!(skipped), json!(0)]);
     // Browsers get only the last part of the path.
     let browser = start(dir.path(), &["serve", "--address", "127.0.0.1:0"]);
-    assert_eq!(browser.left_out(), [json!(["comics"]), json!(1), json!(0)]);
+    assert_eq!(browser.left_out(), [json!(["comics"]), json!(skipped), json!(0)]);
     assert_eq!(browser.scan("POST")["unreadable"], json!(["comics"]));
     browser.left_out();
 
     fs::create_dir_all(&gone).unwrap();
-    fs::remove_file(&bad).unwrap();
+    let _ = fs::remove_file(&bad);
     window.scan("POST");
     assert_eq!(window.left_out(), [json!([]), json!(0), json!(0)]);
 }
