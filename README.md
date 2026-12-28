@@ -1,5 +1,7 @@
 # comieye
 
+<img src="electron/icon.svg" alt="" width="128" height="128" align="right">
+
 [日本語](README.ja.md)
 
 **A blazing fast comic reader for one: you.**

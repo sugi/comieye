@@ -1,5 +1,7 @@
 # comieye
 
+<img src="electron/icon.svg" alt="" width="128" height="128" align="right">
+
 [English](README.md)
 
 **自分ひとりのための、爆速コミックリーダー。**
