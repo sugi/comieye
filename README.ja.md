@@ -92,7 +92,7 @@ Rust 1.100、Node.js 22.18 以降、C コンパイラが必要です。初回の
 ./check.sh          # 速度以外のすべてのチェック。./check.sh lint で一部だけ実行
 ```
 
-Apple silicon の Mac でも `./build.sh` と `./run.sh serve` が使えます。macOS 用のパッケージはまだなく、「ゴミ箱へ移動」と「プログラムから開く」も使えません。
+Apple silicon の Mac でも これらのコマンドが使えます。macOS 用のパッケージはまだなく、「プログラムから開く」も使えません。
 
 `./package.sh` で `target/packages` にパッケージを作成します。動作には、ビルドした環境と同じかそれ以降の glibc が必要です。
 `contrib/package/build.sh` を使うと、Debian 12 のコンテナ内で作成します。podman が必要です。

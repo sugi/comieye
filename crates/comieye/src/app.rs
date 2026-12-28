@@ -1,7 +1,11 @@
-use std::{io::Write, path::PathBuf, sync::Arc};
+use std::{
+    io::Write,
+    path::{Path, PathBuf},
+    sync::{Arc, mpsc},
+};
 
 use anyhow::Result;
-use comieye_core::{places::Places, settings::Settings};
+use comieye_core::{db::Db, places::Places, settings::Settings};
 use serde_json::json;
 
 use crate::{
@@ -10,9 +14,20 @@ use crate::{
     jobs, scan, server,
 };
 
-/// Prints one JSON line for the window: `url` and `token`, or `error`.
+/// What the window sends on standard input, one JSON line each.
+#[derive(serde::Deserialize)]
+struct Open {
+    open: PathBuf,
+}
+
+/// Prints one JSON line for the window: `url` and `token`, or `error`. Then one for each [`Open`]: `page` or `error`.
 pub fn run(book: Option<PathBuf>) -> Result<()> {
-    jobs::end_with_parent();
+    let (asked, asks) = mpsc::channel();
+    jobs::listen_to_parent(move |line| {
+        if let Ok(Open { open }) = serde_json::from_str(line) {
+            let _ = asked.send(open);
+        }
+    });
     jobs::end_on_signals();
     let token = caller::new_token();
     let started = start(book, &token);
@@ -30,9 +45,23 @@ pub fn run(book: Option<PathBuf>) -> Result<()> {
         println!("{}", json!({ "url": url, "token": token }));
         std::io::stdout().flush()?;
         state.start_scans();
+        let db = state.db.clone();
+        std::thread::spawn(move || {
+            for book in asks {
+                let answer = match page_of(&db, &book) {
+                    Ok(page) => json!({ "page": page }),
+                    Err(e) => json!({ "error": format!("{}: {e:#}", book.display()) }),
+                };
+                println!("{answer}");
+            }
+        });
         axum::serve(listener, server::router(state)).await?;
         Ok(())
     })
+}
+
+fn page_of(db: &Db, book: &Path) -> comieye_core::Result<String> {
+    Ok(format!("#/read/{}", db.book_at(book)?))
 }
 
 fn start(book: Option<PathBuf>, token: &str) -> Result<(server::Shared, String)> {
@@ -41,7 +70,7 @@ fn start(book: Option<PathBuf>, token: &str) -> Result<(server::Shared, String)>
     let books = Books::new(scan::options(&places));
     let state = Arc::new(server::AppState::new(places, settings, Access::Desktop(token.into()), books)?);
     let page = match book {
-        Some(b) => format!("#/read/{}", state.db.book_at(&b)?),
+        Some(b) => page_of(&state.db, &b)?,
         None => String::new(),
     };
     Ok((state, page))

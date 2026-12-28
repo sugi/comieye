@@ -32,10 +32,6 @@ fn check_discard(s: &Shared) -> ApiResult<()> {
              \"Settings\" in the desktop window can allow it.",
         )?;
     }
-    if !trash::AVAILABLE {
-        let why = "comieye cannot use the trash of this system.";
-        return Err(ApiError(StatusCode::NOT_IMPLEMENTED, why.into()));
-    }
     Ok(())
 }
 
@@ -108,9 +104,6 @@ mod tests {
         testing::{LONG, Server, WINDOW, data, desktop, wait_until, web},
     };
 
-    /// The trash and the window for choosing a program are there on the same systems.
-    const AVAILABLE: bool = cfg!(target_os = "linux");
-
     /// A server with one book in a folder of its own, which is also the place of the trash.
     fn start(state: fn(&TempDir, Settings) -> AppState, allow_delete_from_web: bool) -> Server {
         let dir = data();
@@ -140,7 +133,13 @@ mod tests {
         let there_is = |name: &str| s.dir.path().join(name).exists();
         assert_eq!(
             ask(&s, "GET", "/actions"),
-            (200, format!(r#"{{"trash":{AVAILABLE},"open_with":{AVAILABLE},"commands":["Touch","Wrong"]}}"#))
+            (
+                200,
+                format!(
+                    r#"{{"trash":true,"open_with":{},"commands":["Touch","Wrong"]}}"#,
+                    crate::portal::AVAILABLE
+                )
+            )
         );
         assert_eq!(ask(&s, "POST", "/books/1/commands/0").0, 204);
         wait_until("the command has run", || there_is("book.zip.touched"));
@@ -152,11 +151,6 @@ mod tests {
         // For a book that exists, this would open a window on the desktop.
         assert_eq!(ask(&s, "POST", "/books/2/open-with").0, 404);
 
-        if !AVAILABLE {
-            assert_eq!(ask(&s, "GET", "/books/1/trash").0, 501);
-            assert_eq!(ask(&s, "POST", "/books/1/trash").0, 501);
-            return assert!(there_is("book.zip"));
-        }
         let contents = r#"{"folder":false,"link":false,"books":0,"files":1}"#;
         assert_eq!(ask(&s, "GET", "/books/1/trash"), (200, contents.into()));
         assert_eq!(ask(&s, "POST", "/books/1/trash").0, 204);
@@ -171,8 +165,7 @@ mod tests {
         for allowed in [false, true] {
             let s = start(web, allowed);
             let there_is = |name: &str| s.dir.path().join(name).exists();
-            let trash = allowed && AVAILABLE;
-            let actions = format!(r#"{{"trash":{trash},"open_with":false,"commands":[]}}"#);
+            let actions = format!(r#"{{"trash":{allowed},"open_with":false,"commands":[]}}"#);
             assert_eq!(ask(&s, "GET", "/actions"), (200, actions));
             for number in 0..3 {
                 let why = "Only the desktop window can run commands.";
@@ -182,14 +175,14 @@ mod tests {
             assert_eq!(ask(&s, "POST", "/books/1/open-with"), refused(why));
             let trash = ["GET", "POST"].map(|method| ask(&s, method, "/books/1/trash"));
             if allowed {
-                assert_eq!(trash.map(|a| a.0), if AVAILABLE { [200, 204] } else { [501, 501] });
+                assert_eq!(trash.map(|a| a.0), [200, 204]);
             } else {
                 let why = "Books cannot be moved to the trash from a browser. \
                            \"Settings\" in the desktop window can allow it.";
                 assert_eq!(trash, [refused(why), refused(why)]);
             }
-            assert_eq!(there_is("book.zip"), !(allowed && AVAILABLE));
-            assert_eq!(there_is("Trash/files/book.zip"), allowed && AVAILABLE);
+            assert_eq!(there_is("book.zip"), !allowed);
+            assert_eq!(there_is("Trash/files/book.zip"), allowed);
             std::thread::sleep(std::time::Duration::from_millis(200));
             assert!(!there_is("book.zip.touched"));
         }

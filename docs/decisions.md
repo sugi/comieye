@@ -14,8 +14,7 @@ What the [design](design.md) left open, and what comieye cannot do.
   `crates/core/src/book/pdf/drawer.rs`.
 - **On macOS the memory limit for drawing a PDF page can be passed for a moment.** The system refuses the limit that Linux
   has, so `comieye-pdf` looks at its own memory every 2 ms and ends when it is over: `limit_memory` in the same file.
-- **On macOS "Move to trash" and "Open with…" are missing.** Finder does not show the kind of trash that comieye uses,
-  and there is no `xdg-desktop-portal`.
+- **On macOS "Open with…" is missing**, because there is no `xdg-desktop-portal`.
 - **PDF images with an unusual colour profile** are drawn at about 20 pages per second, so a held key shows waits.
 - **Fit width with enlarging uses more than 1 GB** at 3840x2160 while a key is held: 1272 MB for 200 pages in one run.
   `prepared_mb = 128` lowers it to 1126 MB and makes turning slower.
@@ -24,7 +23,7 @@ What the [design](design.md) left open, and what comieye cannot do.
 - **`comieye serve` speaks plain HTTP.** Others in the same network could read the password and what you read.
   The program and the login page say so. [web.md](web.md#https-through-a-proxy) describes HTTPS through a proxy.
 - **`comieye serve` does not limit the number of open connections without a login.** Keep the port inside your home network.
-- **The trash does not follow `COMIEYE_DATA`.** Set `XDG_DATA_HOME` as well for trials.
+- **The trash does not follow `COMIEYE_DATA`.** Set `XDG_DATA_HOME` as well for trials, also on macOS.
 
 ## RAR
 
@@ -39,6 +38,9 @@ is: it forbids using the source to develop a RAR packer, so it is not a free-sof
 
 The crate `trash` is not used. When the folder of a book is read-only, it copies the book to the home trash and deletes the pages
 from the drive. comieye does one rename instead, so it can neither copy, delete nor overwrite a book.
+
+On macOS the system moves the book (`trashItemAtURL`), so that Finder shows it. In a trial on macOS 27.2, books on the internal
+drive, on APFS and on ExFAT stayed on their drive, and a book in a read-only folder was refused.
 
 ## Choices
 
