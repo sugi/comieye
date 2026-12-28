@@ -101,7 +101,7 @@ pub fn move_book(db: &Db, id: i64, place: &Place) -> Result<Vec<i64>> {
     match place {
         Place::Folder(home) => Trash::find(&path, home).and_then(|t| t.take_all(&files, &date)),
         #[cfg(target_os = "macos")]
-        Place::Finder => finder::take_all(&files),
+        Place::Finder => finder::take_all(&files).map(drop),
     }
     .map_err(refused)?;
     db.write(|c| {
@@ -211,8 +211,8 @@ mod finder {
 
     use super::*;
 
-    /// Moves all files or none.
-    pub fn take_all(files: &[PathBuf]) -> io::Result<()> {
+    /// Moves all files or none. Returns their places in the trash.
+    pub fn take_all(files: &[PathBuf]) -> io::Result<Vec<PathBuf>> {
         let mut taken = Vec::new();
         for f in files {
             match take(f) {
@@ -225,7 +225,7 @@ mod finder {
                 }
             }
         }
-        Ok(())
+        Ok(taken.into_iter().map(|(_, place)| place).collect())
     }
 
     /// Returns the place in the trash.
@@ -401,5 +401,26 @@ mod tests {
         finder::take_all(&files).unwrap_err();
         assert_eq!(std::fs::read(path("book.zip")).unwrap(), b"book");
         assert!(path("pages").is_dir() && path("link.zip").is_symlink());
+    }
+
+    /// Uses the real trash, so the test removes from there what it put in.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn finder_keeps_the_books_that_it_gets() {
+        let dir = tempfile::Builder::new().prefix("comieye-test-").tempdir().unwrap();
+        let name = dir.path().file_name().unwrap().to_str().unwrap();
+        let files = ["1", "2"].map(|n| dir.path().join(format!("{name}-{n}.zip")));
+        for f in &files {
+            fs::write(f, "book").unwrap();
+        }
+        let places = finder::take_all(&files).unwrap();
+        let kept: Vec<_> = places.iter().map(|p| fs::read(p).unwrap()).collect();
+        for p in &places {
+            assert!(p.file_name().unwrap().to_str().unwrap().starts_with(name), "{}", p.display());
+            assert!(p.parent().unwrap().ends_with(".Trash"), "{}", p.display());
+            fs::remove_file(p).unwrap();
+        }
+        assert_eq!(kept, [b"book", b"book"]);
+        assert!(files.iter().all(|f| !f.exists()));
     }
 }
