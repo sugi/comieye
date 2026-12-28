@@ -4,6 +4,7 @@
 use std::{
     io::Write,
     mem::ManuallyDrop,
+    os::fd::AsFd,
     process::{Command, Stdio, exit},
 };
 
@@ -68,20 +69,54 @@ pub(super) fn draw(file: &File, page: usize, (w, h): (u32, u32), cancel: &Cancel
     }
 }
 
+fn limit(what: Resource, most: u64) -> io::Result<()> {
+    Ok(setrlimit(what, Rlimit { current: Some(most), maximum: Some(most) })?)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn limit_memory(most: u64) -> io::Result<()> {
+    limit(Resource::Data, most)
+}
+
+/// macOS counts everything that is mapped against its limits, which is hundreds of GiB from the start, and refuses
+/// lower ones. So a thread looks at the memory in use, and what is used between two looks can go over the limit.
+#[cfg(target_os = "macos")]
+fn limit_memory(most: u64) -> io::Result<()> {
+    if memory_in_use()? > most {
+        return Err(io::ErrorKind::OutOfMemory.into());
+    }
+    std::thread::spawn(move || {
+        while memory_in_use().is_ok_and(|n| n <= most) {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        kill_process(getpid(), Signal::KILL)
+    });
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn memory_in_use() -> io::Result<u64> {
+    let mut usage = std::mem::MaybeUninit::<libc::rusage_info_v0>::zeroed();
+    // SAFETY: the buffer is of the type that belongs to this flavor, and all zeros are a value of it.
+    let (done, usage) = unsafe {
+        let done = libc::proc_pid_rusage(libc::getpid(), libc::RUSAGE_INFO_V0, usage.as_mut_ptr().cast());
+        (done, usage.assume_init())
+    };
+    if done == 0 { Ok(usage.ri_phys_footprint) } else { Err(io::Error::last_os_error()) }
+}
+
 /// The other side: draws the page of the file on standard input.
 pub fn main() -> Result<()> {
     let numbers: Vec<u32> = std::env::args().skip(1).filter_map(|a| a.parse().ok()).collect();
     let [page, w, h] = numbers[..] else { return Err(Error::NoSuchPage) };
     let mut bgrx = vec![0; w as usize * h as usize * 4];
-    let limit = |what, most| setrlimit(what, Rlimit { current: Some(most), maximum: Some(most) });
-    limit(Resource::Data, MEMORY + bgrx.len() as u64).map_err(io::Error::from)?;
-    limit(Resource::Core, 0).map_err(io::Error::from)?;
+    limit_memory(MEMORY + bgrx.len() as u64)?;
+    limit(Resource::Core, 0)?;
     std::thread::spawn(|| {
         std::thread::sleep(LONGEST);
         kill_process(getpid(), Signal::KILL)
     });
-    // Opened again, because the position in the file belongs to all who share it.
-    let file = File::open("/proc/self/fd/0")?;
+    let file = File::from(io::stdin().as_fd().try_clone_to_owned()?);
     let (pdfium, _lock) = pdfium().unwrap_or_else(|e| {
         eprintln!("{e}");
         exit(NO_PDFIUM)

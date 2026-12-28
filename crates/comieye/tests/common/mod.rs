@@ -43,7 +43,9 @@ pub fn open(to: SocketAddr, method: &str, path: &str, headers: &[(&str, &str)], 
     let length = body.len();
     let mut s = TcpStream::connect(to).unwrap();
     s.set_read_timeout(Some(LONG)).unwrap();
-    write!(s, "{method} {path} HTTP/1.1\r\n{lines}Content-Length: {length}\r\n\r\n{body}").unwrap();
+    // In one piece. A server that refuses the request closes the connection, and what comes after that resets it.
+    let all = format!("{method} {path} HTTP/1.1\r\n{lines}Content-Length: {length}\r\n\r\n{body}");
+    s.write_all(all.as_bytes()).unwrap();
     s
 }
 

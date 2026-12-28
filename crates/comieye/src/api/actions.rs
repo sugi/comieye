@@ -26,13 +26,13 @@ pub fn router() -> Router<Shared> {
 }
 
 fn check_discard(s: &Shared) -> ApiResult<()> {
-    if s.settings().library.allow_delete_from_web {
-        return Ok(());
+    if !s.settings().library.allow_delete_from_web {
+        s.access.only_desktop(
+            "Books cannot be moved to the trash from a browser. \
+             \"Settings\" in the desktop window can allow it.",
+        )?;
     }
-    s.access.only_desktop(
-        "Books cannot be moved to the trash from a browser. \
-         \"Settings\" in the desktop window can allow it.",
-    )
+    Ok(())
 }
 
 #[derive(Serialize)]
@@ -47,7 +47,7 @@ async fn actions(State(s): State<Shared>) -> Json<Actions> {
     let desktop = s.access.is_desktop();
     let commands =
         if desktop { s.settings().commands.iter().map(|c| c.name.clone()).collect() } else { vec![] };
-    Json(Actions { trash: check_discard(&s).is_ok(), open_with: desktop, commands })
+    Json(Actions { trash: check_discard(&s).is_ok(), open_with: desktop && portal::AVAILABLE, commands })
 }
 
 async fn contents(State(s): State<Shared>, Path(id): Path<i64>) -> ApiResult<Json<trash::Contents>> {
@@ -109,8 +109,7 @@ mod tests {
         let dir = data();
         let mut settings = Settings::default();
         settings.library.allow_delete_from_web = allow_delete_from_web;
-        for (name, run) in [("Touch", ["/bin/touch", "{path}.touched"]), ("Wrong", ["/no/such/program", ""])]
-        {
+        for (name, run) in [("Touch", ["touch", "{path}.touched"]), ("Wrong", ["/no/such/program", ""])] {
             settings.commands.push(Command { name: name.into(), run: run.map(String::from).into() });
         }
         let state = state(&dir, settings);
@@ -134,7 +133,13 @@ mod tests {
         let there_is = |name: &str| s.dir.path().join(name).exists();
         assert_eq!(
             ask(&s, "GET", "/actions"),
-            (200, r#"{"trash":true,"open_with":true,"commands":["Touch","Wrong"]}"#.into())
+            (
+                200,
+                format!(
+                    r#"{{"trash":true,"open_with":{},"commands":["Touch","Wrong"]}}"#,
+                    crate::portal::AVAILABLE
+                )
+            )
         );
         assert_eq!(ask(&s, "POST", "/books/1/commands/0").0, 204);
         wait_until("the command has run", || there_is("book.zip.touched"));

@@ -2,6 +2,8 @@
 
 use std::{env, path::PathBuf};
 
+use crate::trash::Place;
+
 #[derive(Clone, Debug)]
 pub struct Places {
     pub settings: PathBuf,
@@ -9,8 +11,7 @@ pub struct Places {
     pub data: PathBuf,
     /// Unpacked solid archives. Can be deleted while comieye is not running.
     pub cache: PathBuf,
-    /// The trash of the desktop, for books on the same drive.
-    pub trash: PathBuf,
+    pub trash: Place,
 }
 
 impl Places {
@@ -21,7 +22,13 @@ impl Places {
             let set = env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute());
             set.unwrap_or_else(|| home.join(default))
         };
-        let trash = dir("XDG_DATA_HOME", ".local/share").join("Trash");
+        let trash = Place::Folder(dir("XDG_DATA_HOME", ".local/share").join("Trash"));
+        // For trials, the two variables together keep books out of the real trash.
+        #[cfg(target_os = "macos")]
+        let trash = match (env::var_os("COMIEYE_DATA"), env::var_os("XDG_DATA_HOME")) {
+            (Some(_), Some(_)) => trash,
+            _ => Place::Finder,
+        };
         if let Some(d) = env::var_os("COMIEYE_DATA") {
             return Self { trash, ..Self::inside(d.into()) };
         }
@@ -37,7 +44,7 @@ impl Places {
         Self {
             settings: dir.join("settings.toml"),
             cache: dir.join("cache"),
-            trash: dir.join("Trash"),
+            trash: Place::Folder(dir.join("Trash")),
             data: dir,
         }
     }
