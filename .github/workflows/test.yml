@@ -19,6 +19,11 @@ env:
   CARGO_INCREMENTAL: 0
   CARGO_TERM_COLOR: always
 
+# On Windows this is Git Bash.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   test:
     strategy:
@@ -29,6 +34,8 @@ jobs:
         include:
           - { part: lint, system: macos-26, suffix: " (macOS)" }
           - { part: rust, system: macos-26, suffix: " (macOS)" }
+          - { part: lint, system: windows-2025, suffix: " (Windows)" }
+          - { part: rust, system: windows-2025, suffix: " (Windows)" }
     name: ${{ matrix.part }}${{ matrix.suffix }}
     runs-on: ${{ matrix.system }}
     timeout-minutes: 45

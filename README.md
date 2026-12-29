@@ -97,6 +97,10 @@ You need Rust 1.100, Node.js 22.18 or later, and a C compiler. The first build d
 On a Mac with Apple silicon, these commands work too. `./package.sh` makes a `.dmg` that is not
 signed by a developer whom Apple knows, so macOS blocks it at first on any Mac that downloads it. The releases do not contain it yet.
 
+On Windows on x86-64, run them in Git Bash, with the C++ build tools of Visual Studio installed. `./package.sh` makes an installer
+without a signature, so Windows can warn before it starts. The releases do not contain it yet. After the installation, commands
+such as `serve` belong to `resources\comieye\comieye.exe` in the folder of the program.
+
 `./package.sh` makes the packages in `target/packages`. On Linux they need at least the glibc version of the computer that built them.
 `contrib/package/build.sh` makes them in a Debian 12 container instead, and needs podman.
 

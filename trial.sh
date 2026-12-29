@@ -5,7 +5,10 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 [ -x target/release/comieye ] && [ -x target/release/testbooks ] || ./build.sh
-trial=$PWD/testbooks/out/trial
+here=$PWD open=xdg-open
+# Programs of Windows do not know the paths of Git Bash.
+case "$(uname)" in Darwin) open=open ;; MINGW*) here=$(pwd -W) open=explorer ;; esac
+trial=$here/testbooks/out/trial
 if [ ! -d "$trial/books" ]; then
   echo "Making the books. This takes about a minute the first time."
   nice target/release/testbooks set testbooks/out/set
@@ -22,7 +25,7 @@ roots = ["$trial/books"]
 
 [[commands]]
 name = "Open folder"
-run = ["xdg-open", "{dir}"]
+run = ["$open", "{dir}"]
 T
 # The trash follows XDG_DATA_HOME, so a book moved to the trash here never reaches your own.
 export COMIEYE_DATA=$trial XDG_DATA_HOME=$trial/share

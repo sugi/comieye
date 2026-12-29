@@ -5,7 +5,8 @@ use std::{
         fd::AsFd,
         unix::fs::{DirBuilderExt, FileExt, MetadataExt, OpenOptionsExt},
     },
-    path::Path,
+    path::{Path, PathBuf},
+    process::ExitStatus,
 };
 
 use rustix::process::{Signal, getpid, kill_process};
@@ -25,6 +26,11 @@ pub struct FileId(u64, u64);
 
 pub fn file_id(path: &Path) -> io::Result<FileId> {
     fs::metadata(path).map(|m| FileId(m.dev(), m.ino()))
+}
+
+/// The path without links and relative parts.
+pub fn full_path(path: &Path) -> io::Result<PathBuf> {
+    path.canonicalize()
 }
 
 /// Makes a file that only its owner can read. One that exists stays as it is.
@@ -61,4 +67,9 @@ pub fn standard_input() -> io::Result<File> {
 /// Ends this process without running any more of its code.
 pub fn end_at_once() {
     let _ = kill_process(getpid(), Signal::KILL);
+}
+
+/// Whether the process did not end by itself.
+pub fn was_ended(status: ExitStatus) -> bool {
+    status.code().is_none()
 }

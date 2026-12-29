@@ -16,7 +16,6 @@ clap = { version = "4.6.10", features = ["derive"] }
 comieye-core = { path = "../core" }
 futures-util = "0.3.34"
 getrandom = "0.4.4"
-libc = "0.2.192"
 notify = "9.0.1"
 qrcode = { version = "0.15.0", default-features = false }
 rpassword = "8.0.0"
@@ -24,6 +23,12 @@ rust-embed = "8.14.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 tokio = { version = "1.55.0", features = ["rt-multi-thread", "net", "io-util", "io-std", "time", "signal", "sync", "macros", "process"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.192"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.101.0", features = ["Win32_System_Com", "Win32_System_Threading", "Win32_UI_Shell_Common"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = { version = "6.8.0", default-features = false, features = ["proxy", "tokio"] }

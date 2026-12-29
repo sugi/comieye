@@ -1,4 +1,5 @@
 //! Starts the program the way a systemd socket unit does.
+#![cfg(unix)]
 
 mod common;
 

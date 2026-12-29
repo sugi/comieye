@@ -195,7 +195,9 @@ fn history_is_stored_while_a_scan_writes() {
     });
     println!("{stored} reports during the scan, the slowest took {longest:?}");
     assert!(stored > 20, "the scan ended too early to say anything: {stored}");
-    assert!(longest < Duration::from_secs(5), "{longest:?}");
+    // The computers of GitHub with Windows have slow disks, which the other tests use at the same time.
+    let most = Duration::from_secs(if cfg!(windows) { 10 } else { 5 });
+    assert!(longest < most, "{longest:?}");
     assert_eq!(sessions(&db, 1)[0].2, stored as u32);
 }
 

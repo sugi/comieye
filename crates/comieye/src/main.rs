@@ -10,6 +10,7 @@ mod jobs;
 mod os;
 mod page;
 #[cfg_attr(target_os = "macos", path = "portal_mac.rs")]
+#[cfg_attr(windows, path = "portal_windows.rs")]
 mod portal;
 mod scan;
 mod serve;

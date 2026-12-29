@@ -135,7 +135,10 @@ fn search_finds_every_term_in_path_and_comic_info() {
 #[test]
 fn every_character_of_a_search_is_plain_text() {
     let names = ["100% a", "100 b", "under_score", "underscore", r#"it's 5"disk"#, r"back\slash", "star*"];
-    let l = Lib::new(&["books"], &names.map(|n| format!("books/{n}.zip")).each_ref().map(String::as_str));
+    // Windows does not allow some of them in names.
+    let can_be = |n: &str| !cfg!(windows) || !n.contains(['"', '\\', '*']);
+    let books: Vec<_> = names.iter().filter(|n| can_be(n)).map(|n| format!("books/{n}.zip")).collect();
+    let l = Lib::new(&["books"], &books.iter().map(String::as_str).collect::<Vec<_>>());
     for (search, want) in [
         ("%", "100% a"),
         ("0% a", "100% a"),
@@ -146,7 +149,7 @@ fn every_character_of_a_search_is_plain_text() {
         ("*", "star*"),
         ("' OR 1=1", ""),
     ] {
-        assert_eq!(l.found(search).join(","), want, "{search}");
+        assert_eq!(l.found(search).join(","), if can_be(want) { want } else { "" }, "{search}");
     }
 }
 

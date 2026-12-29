@@ -5,8 +5,9 @@ const { join } = require("node:path");
 const { createInterface } = require("node:readline");
 const { fileURLToPath } = require("node:url");
 
+const name = process.platform === "win32" ? "comieye.exe" : "comieye";
 const program = process.env.COMIEYE_BIN
-  ?? (app.isPackaged ? join(process.resourcesPath, "comieye/comieye") : join(__dirname, "../target/release/comieye"));
+  ?? (app.isPackaged ? join(process.resourcesPath, `comieye/${name}`) : join(__dirname, "../target/release", name));
 
 // An installed comieye has one command for the window and everything else.
 // An AppImage puts --no-sandbox before it on systems that restrict user namespaces.
@@ -28,7 +29,7 @@ let openAsked = () => {};
 app.on("open-file", (e, path) => { e.preventDefault(); asked.push(path); openAsked(); });
 
 // The program ends when this pipe closes, which happens even if this process is killed.
-const child = spawn(program, ["app", ...args], { stdio: ["pipe", "pipe", "inherit"] });
+const child = spawn(program, ["app", ...args], { stdio: ["pipe", "pipe", "inherit"], windowsHide: true });
 let quitting = false, origin = "";
 
 const TROUBLE = {

@@ -19,7 +19,6 @@ png = "0.18.1"
 rars = { version = "0.13.6", default-features = false, features = ["cjk-names", "encryption", "parallel"] }
 roxmltree = "0.21.3"
 rusqlite = { version = "0.44.0", features = ["bundled", "functions"] }
-rustix = { version = "1.1.7", features = ["fs", "process"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sevenz-rust2 = { version = "0.30.0", default-features = false, features = ["aes256", "bzip2", "deflate", "ppmd"] }
@@ -31,10 +30,18 @@ webp = { version = "0.3.1", default-features = false }
 zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 zune-jpeg = "0.5.19"
 
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.7", features = ["fs", "process"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2.192"
 objc2 = "0.6.5"
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSError", "NSFileManager", "NSString", "NSURL"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.101.0", features = ["Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Diagnostics_Debug", "Win32_System_JobObjects", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem"] }
+# The macro `implement` of `windows` needs it by name.
+windows-core = "0.101.0"
 
 [dev-dependencies]
 anyhow = "1.0.105"

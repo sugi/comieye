@@ -2,7 +2,7 @@
 
 [日本語](overview.ja.md)
 
-comieye is a comic reader and library for one person, on the desktop of Linux and macOS and in web browsers.
+comieye is a comic reader and library for one person, on the desktop of Linux, macOS and Windows and in web browsers.
 This page describes its strong points and the mechanism behind each of them.
 To install and use it, see the [README](../README.md).
 
@@ -143,7 +143,7 @@ comieye installs no background service.
 
 ## Limits
 
-- comieye runs on Linux, and on Macs with Apple silicon when you build it yourself. All speeds here were measured on Linux.
+- comieye runs on Linux. When you build it yourself, it also runs on Macs with Apple silicon and on Windows on x86-64. All speeds here were measured on Linux.
 - Solid 7z books are slower while they unpack: a held key took 7.4 seconds for 200 pages.
 - The look-ahead costs memory. Reading at 3840x2160 took about 570 MB in Chromium without a window, and about 650 MB
   in the desktop window. Fit width with enlarging can use more than 1 GB.

@@ -25,14 +25,6 @@
     "npmRebuild": false,
     "extraResources": [
       {
-        "from": "../target/release/comieye",
-        "to": "comieye/comieye"
-      },
-      {
-        "from": "../target/release/comieye-pdf",
-        "to": "comieye/comieye-pdf"
-      },
-      {
         "from": "../target/licences",
         "to": "licences"
       }
@@ -54,6 +46,14 @@
       ],
       "syncDesktopName": true,
       "extraResources": [
+        {
+          "from": "../target/release/comieye",
+          "to": "comieye/comieye"
+        },
+        {
+          "from": "../target/release/comieye-pdf",
+          "to": "comieye/comieye-pdf"
+        },
         {
           "from": "../lib/libpdfium.so",
           "to": "comieye/libpdfium.so"
@@ -82,6 +82,14 @@
       ],
       "extraResources": [
         {
+          "from": "../target/release/comieye",
+          "to": "comieye/comieye"
+        },
+        {
+          "from": "../target/release/comieye-pdf",
+          "to": "comieye/comieye-pdf"
+        },
+        {
           "from": "../lib/libpdfium.dylib",
           "to": "comieye/libpdfium.dylib"
         }
@@ -89,6 +97,40 @@
     },
     "dmg": {
       "writeUpdateInfo": false
+    },
+    "win": {
+      "icon": "icon.png",
+      "fileAssociations": [
+        {
+          "ext": "cbz",
+          "name": "Comic book"
+        },
+        {
+          "ext": "cbr",
+          "name": "Comic book"
+        },
+        {
+          "ext": "cb7",
+          "name": "Comic book"
+        }
+      ],
+      "extraResources": [
+        {
+          "from": "../target/release/comieye.exe",
+          "to": "comieye/comieye.exe"
+        },
+        {
+          "from": "../target/release/comieye-pdf.exe",
+          "to": "comieye/comieye-pdf.exe"
+        },
+        {
+          "from": "../lib/pdfium.dll",
+          "to": "comieye/pdfium.dll"
+        }
+      ]
+    },
+    "nsis": {
+      "artifactName": "${productName}-${version}-setup.${ext}"
     },
     "deb": {
       "depends": [

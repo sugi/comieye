@@ -3,7 +3,6 @@ mod common;
 
 use std::{
     fs,
-    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
 };
 
@@ -286,8 +285,10 @@ fn an_unmounted_disk_marks_nothing_as_missing() {
     });
 }
 
+#[cfg(unix)]
 #[test]
 fn a_folder_that_cannot_be_read_marks_nothing_below_it() {
+    use std::os::unix::fs::PermissionsExt;
     let l = Lib::new(Kind::Zip);
     l.write("locked/a", &pages(3, 200));
     l.write("b", &pages(3, 201));
@@ -330,7 +331,11 @@ fn a_stopped_scan_can_be_finished_later() {
 fn links_are_followed_once() {
     let l = Lib::new(Kind::Zip);
     l.write("sub/a", &pages(1, 200));
-    std::os::unix::fs::symlink(l.root(), l.root().join("sub/loop")).unwrap();
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink;
+    #[cfg(windows)]
+    use std::os::windows::fs::symlink_dir as symlink;
+    symlink(l.root(), l.root().join("sub/loop")).unwrap();
     assert_eq!(l.scan().added, 1);
 }
 
@@ -543,8 +548,10 @@ fn a_new_file_in_the_place_of_a_book_is_an_edit_unless_it_has_history_itself() {
     });
 }
 
+#[cfg(unix)]
 #[test]
 fn a_book_that_could_not_be_read_for_a_moment_is_read_again() {
+    use std::os::unix::fs::PermissionsExt;
     let l = Lib::new(Kind::Zip);
     l.write("a", &pages(3, 200));
     let set = |mode| fs::set_permissions(l.path("a"), fs::Permissions::from_mode(mode)).unwrap();
@@ -582,6 +589,7 @@ fn a_huge_comic_info_is_left_out_and_the_scan_goes_on() {
     });
 }
 
+#[cfg(unix)]
 #[test]
 fn a_pipe_in_the_place_of_a_comic_info_is_not_read() {
     let l = Lib::new(Kind::Folder);
@@ -591,6 +599,7 @@ fn a_pipe_in_the_place_of_a_comic_info_is_not_read() {
     assert_eq!(l.scan().added, 1);
 }
 
+#[cfg(unix)]
 #[test]
 fn pipes_and_links_to_nowhere_are_left_out() {
     let l = Lib::new(Kind::Folder);

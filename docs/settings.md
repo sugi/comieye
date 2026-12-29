@@ -1,7 +1,7 @@
 # Settings
 
 "Settings" in the library of the desktop window changes most values. They are stored in
-`~/.config/comieye/settings.toml`, which you can also edit yourself. Comments in the file stay.
+`~/.config/comieye/settings.toml`, on Windows in `%APPDATA%\comieye\settings.toml`. You can also edit that file yourself. Comments in the file stay.
 A value that is not in the file has its default.
 
 The language is not in the file, because it only applies to the desktop window. Browsers show the screens

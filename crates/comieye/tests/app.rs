@@ -8,6 +8,7 @@ use std::{
     io::{BufRead, BufReader, Lines, Write},
     path::Path,
     process::{Child, ChildStdout, Command, Stdio},
+    time::{Duration, Instant},
 };
 
 use common::{ask, wait_until};
@@ -72,6 +73,27 @@ fn the_window_gets_the_address_and_the_place_of_each_book_that_it_asks_for() {
     assert_eq!(app.hear(), json!({ "page": "#/read/1" }));
 
     drop(app.child.stdin.take());
+    app.ends();
+}
+
+/// The window waits for the end of its pipe, and a command that goes on must not hold that open.
+#[test]
+fn a_command_that_goes_on_does_not_keep_the_window_waiting() {
+    let dir = tempfile::tempdir().unwrap();
+    let book = dir.path().join("1.zip");
+    fs::write(&book, zip(&tiny_pages(2, 236), false)).unwrap();
+    let wait = if cfg!(windows) { r#"["ping", "-n", "20", "127.0.0.1"]"# } else { r#"["sleep", "20"]"# };
+    let settings = format!("[[commands]]\nname = \"Wait\"\nrun = {wait}\n");
+    fs::write(dir.path().join("settings.toml"), settings).unwrap();
+    let mut app = App::start(dir.path(), &book);
+    let started = app.hear();
+    let address = started["url"].as_str().unwrap().split('/').nth(2).unwrap().parse().unwrap();
+    let cookie = format!("comieye={}", started["token"].as_str().unwrap());
+    assert_eq!(ask(address, "POST", "/api/books/1/commands/0", &cookie, "").status, 204);
+    let begin = Instant::now();
+    drop(app.child.stdin.take());
+    assert!(app.lines.next().is_none());
+    assert!(begin.elapsed() < Duration::from_secs(10));
     app.ends();
 }
 

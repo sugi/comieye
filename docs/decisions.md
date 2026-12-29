@@ -18,6 +18,12 @@ What the [design](design.md) left open, and what comieye cannot do.
 - **The `.dmg` for macOS is signed without a Developer ID and not checked by Apple.** macOS blocks the first start of a download,
   and may ask again for access to folders after an update. `electron/entitlements.plist` lets the programs load libraries of
   other teams, because this signature names no team and PDFium would be refused.
+- **The installer for Windows is not signed**, so Windows can warn before it starts.
+- **On Windows, thumbnails are made with a low priority for the processor, but not for the disk.** The mode of Windows that
+  has both leaves a program only 32 MiB of memory: `lower_priority` in `crates/comieye/src/os/windows.rs`.
+- **On Windows, `web.db` has no permissions of its own.** The folder `%LOCALAPPDATA%` keeps other users out. A folder that you
+  choose with `COMIEYE_DATA` may not.
+- **On Windows, `comieye serve` cannot start on demand**, because that needs systemd. Start it yourself.
 - **PDF images with an unusual colour profile** are drawn at about 20 pages per second, so a held key shows waits.
 - **Fit width with enlarging uses more than 1 GB** at 3840x2160 while a key is held: 1272 MB for 200 pages in one run.
   `prepared_mb = 128` lowers it to 1126 MB and makes turning slower.
@@ -26,7 +32,7 @@ What the [design](design.md) left open, and what comieye cannot do.
 - **`comieye serve` speaks plain HTTP.** Others in the same network could read the password and what you read.
   The program and the login page say so. [web.md](web.md#https-through-a-proxy) describes HTTPS through a proxy.
 - **`comieye serve` does not limit the number of open connections without a login.** Keep the port inside your home network.
-- **The trash does not follow `COMIEYE_DATA`.** Set `XDG_DATA_HOME` as well for trials, also on macOS.
+- **The trash does not follow `COMIEYE_DATA`.** Set `XDG_DATA_HOME` as well for trials, also on macOS and Windows.
 
 ## RAR
 
@@ -44,6 +50,11 @@ from the drive. comieye does one rename instead, so it can neither copy, delete 
 
 On macOS the system moves the book (`trashItemAtURL`), so that Finder shows it. In a trial on macOS 27.2, books on the internal
 drive, on APFS and on ExFAT stayed on their drive, and a book in a read-only folder was refused.
+
+On Windows the shell moves the book (`IFileOperation`), so that the Explorer shows it. By itself, the shell deletes for good what
+the Recycle Bin does not take, such as books on a network drive or larger than the bin. comieye refuses those: `largest` and
+`PreDeleteItem` in `crates/core/src/trash/recycle_bin.rs`. The size of the bin is in the registry, in a place that Microsoft does
+not document. If that changes, the shell still has to ask the user before it deletes a book for good (`FOF_WANTNUKEWARNING`).
 
 ## Choices
 
@@ -97,6 +108,6 @@ drive, on APFS and on ExFAT stayed on their drive, and a book in a read-only fol
 | Pages and thumbnails are sent as JPEG, not WebP | Measured on 2026-12-24 with 16 generated pages of 1495x2160: JPEG takes 19 ms to encode and 9 ms to decode at 1200 KB, the fastest WebP setting 102 ms and 50 ms at 880 KB. For thumbnails WebP would save about 5 to 30% | `encode` in `crates/core/src/image/render.rs` |
 | Thumbnails are in SQLite, not in files | The image and the stamp of its book are stored together, one query tells which covers in view exist, and there are no 100,000 small files. The speed was not compared | `crates/core/src/thumbs.rs` |
 | Rotating (`r`) turns what is on screen, a spread as one, and is forgotten when the book is closed | It was asked for without storing it. The server draws it, so the page fits the window and stays sharp | `turn` in `crates/core/src/image/render.rs`, `rotate` in `ui/src/reader/reader.ts` |
-| "Open with…" in the menu of a book shows the program chooser of the desktop, only in the desktop window | It uses `xdg-desktop-portal`, which works on every desktop. macOS has no such window, so a script shows the programs that know the format, and "Other…" shows all. The chosen program gets the real file and can change it | `crates/comieye/src/portal.rs`, `portal_mac.rs` |
+| "Open with…" in the menu of a book shows the program chooser of the desktop, only in the desktop window | It uses `xdg-desktop-portal`, which works on every desktop. macOS has no such window, so a script shows the programs that know the format, and "Other…" shows all. Windows has a window of its own. The chosen program gets the real file and can change it | `crates/comieye/src/portal.rs`, `portal_mac.rs`, `portal_windows.rs` |
 | The window opens in its last size, maximized or not. The position is left to the desktop, and closing in full screen does not bring full screen back | Wayland does not let a program place its window | `storeSize` in `electron/main.js` |
 | The speed checks still run in full screen, with the option `--fullscreen` | The results stay comparable with the recorded ones | `bench/run.js`, `electron/main.js` |

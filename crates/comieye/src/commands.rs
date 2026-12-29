@@ -43,7 +43,8 @@ fn fill(entry: &str, values: &[(&str, &OsStr)]) -> OsString {
     out
 }
 
-#[cfg(test)]
+/// On Windows, `tests/app.rs` checks this from the outside.
+#[cfg(all(test, unix))]
 mod tests {
     use std::{
         fs::{self, File},
