@@ -235,6 +235,24 @@ fn books_with_the_same_content_are_not_guessed() {
 }
 
 #[test]
+fn long_books_that_differ_only_near_the_end_are_told_apart() {
+    both(|l| {
+        let long = |end: &str| {
+            let last = [&[0; 100_000], end.as_bytes()].concat();
+            [("1.jpg".to_string(), vec![0; 100_000]), ("2.jpg".to_string(), last)]
+        };
+        l.write("a", &long("one"));
+        l.write("b", &long("two"));
+        l.scan();
+        let ids = [l.id("a"), l.id("b")];
+        l.rename("a", "c");
+        l.rename("b", "d");
+        assert_eq!(l.scan(), Summary { moved: 2, ..Default::default() });
+        assert_eq!([l.id("c"), l.id("d")], ids);
+    });
+}
+
+#[test]
 fn renamed_and_edited_is_a_new_book() {
     both(|l| {
         l.write("a", &pages(3, 200));
