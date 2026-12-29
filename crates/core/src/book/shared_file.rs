@@ -1,10 +1,11 @@
 use std::{
     fs::File,
     io::{self, Read, Seek, SeekFrom},
-    os::unix::fs::FileExt,
     path::Path,
     sync::Arc,
 };
+
+use crate::os;
 
 /// A file that many readers can use at once, each with its own position.
 #[derive(Clone)]
@@ -27,7 +28,7 @@ impl SharedFile {
 
 impl Read for SharedFile {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let n = self.file.read_at(buf, self.pos)?;
+        let n = os::read_at(&self.file, buf, self.pos)?;
         self.pos += n as u64;
         Ok(n)
     }

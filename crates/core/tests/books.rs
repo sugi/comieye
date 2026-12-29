@@ -1,3 +1,6 @@
+#[expect(dead_code, reason = "other tests use the rest")]
+mod common;
+
 use std::{
     path::PathBuf,
     sync::{
@@ -11,10 +14,11 @@ use comieye_core::{
     Error, Result,
     book::{Book, OpenOptions, PageData, PageSize, PageSource},
     error::Cancel,
-    image::{Fit, Levels, Manual, Pixels, RenderSpec, Rendered, View, decode, render_unit, size},
+    image::{Fit, Pixels, RenderSpec, View, decode, size},
     units::{Pairing, units},
 };
-use testbooks::{CODE_CELLS, SMALL, code};
+use common::{draw, page_number};
+use testbooks::SMALL;
 
 fn set() -> PathBuf {
     static DIR: OnceLock<tempfile::TempDir> = OnceLock::new();
@@ -30,23 +34,8 @@ fn open(name: &str) -> Result<Book> {
     Book::open(&set().join(name), &OpenOptions { temp: set().join("unpacked") })
 }
 
-fn page_number(px: &Pixels, x: u32, w: u32) -> Option<usize> {
-    let y = px.h as usize / 80;
-    let at = |i: usize| x as usize + (i * 2 + 1) * w as usize / (CODE_CELLS * 2);
-    let cells: Vec<bool> =
-        (0..CODE_CELLS).map(|i| px.data[(y * px.w as usize + at(i)) * px.channels] < 128).collect();
-    (0..4096).find(|&n| code(n)[..] == cells[..])
-}
-
 const VIEW: View = View { w: 1600, h: 800, fit: Fit::Both, allow_upscale: false };
 const SPEC: RenderSpec = RenderSpec { view: VIEW, rtl: true, quality: 90, scale: 1.0, turns: 0 };
-
-/// Draws pages with their brightness as it is.
-fn draw(book: &Book, unit: &[usize], spec: &RenderSpec) -> Result<Rendered> {
-    let sizes = book.wait_for_sizes(book.len(), &Cancel::default())?;
-    let none = |_, _: &_| (Levels::NONE, Manual::default());
-    render_unit(book, unit, &sizes, spec, &none, &Cancel::default())
-}
 
 type Shown = (Vec<(usize, Option<String>)>, Pixels);
 
@@ -94,6 +83,32 @@ fn the_first_page_of_a_pair_is_on_the_right_in_a_right_to_left_book() {
     let order = |rtl| show(&book, &[1, 2], VIEW, rtl).unwrap().0.into_iter().map(|p| p.0).collect::<Vec<_>>();
     assert_eq!(order(true), [2, 1]);
     assert_eq!(order(false), [1, 2]);
+}
+
+#[test]
+fn a_shorter_page_is_joined_at_half_the_height() {
+    let dir = tempfile::tempdir().unwrap();
+    // Multiples of 16, so that no block of the JPEG holds two colours.
+    let (tall, short) = ((96, 208, vec![60]), (80, 112, vec![200, 40, 90]));
+    for (name, (w, h, color)) in [("1.png", &tall), ("2.png", &short)] {
+        let png = testbooks::encode(&color.repeat(w * h), *w, *h, color.len(), testbooks::Format::Png);
+        std::fs::write(dir.path().join(name), png).unwrap();
+    }
+    let book = Book::open(dir.path(), &OpenOptions::default()).unwrap();
+    let view = View { fit: Fit::Original, ..VIEW };
+    for (rtl, tall_at, short_at) in [(false, 0, 96), (true, 80, 0)] {
+        let px = decode(&draw(&book, &[0, 1], &RenderSpec { view, rtl, ..SPEC }).unwrap().jpeg).unwrap();
+        assert_eq!((px.w, px.h, px.channels), (176, 208, 3));
+        for (i, got) in px.data.as_chunks::<3>().0.iter().enumerate() {
+            let (x, y) = (i % 176, i / 176);
+            let want = match () {
+                _ if (tall_at..tall_at + 96).contains(&x) => [60; 3],
+                _ if (short_at..short_at + 80).contains(&x) && (48..160).contains(&y) => [200, 40, 90],
+                _ => [0; 3],
+            };
+            assert!(got.iter().zip(want).all(|(a, b)| a.abs_diff(b) < 6), "{got:?} at {x},{y}, not {want:?}");
+        }
+    }
 }
 
 #[test]
@@ -196,6 +211,19 @@ fn sizes_come_from_image_headers() {
     let sizes = book.wait_for_sizes(10, &Cancel::default()).unwrap();
     assert_eq!(sizes[4], PageSize::Pixels { w: 1200, h: 880 });
     assert_eq!(sizes[5], PageSize::Pixels { w: SMALL.w as u32, h: SMALL.h as u32 });
+}
+
+#[test]
+fn the_size_of_a_jpeg_can_come_after_long_metadata() {
+    let page = testbooks::page(0, SMALL, testbooks::Format::Jpeg);
+    let segment = [&[0xff, 0xe1, 0xff, 0xff][..], &[0; 0xfffd]].concat();
+    let page = [&page[..2], &segment.repeat(3), &page[2..]].concat();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("a.zip");
+    std::fs::write(&path, testbooks::zip(&[("1.jpg".into(), page)], false)).unwrap();
+    let book = Book::open(&path, &OpenOptions::default()).unwrap();
+    let sizes = book.wait_for_sizes(1, &Cancel::default()).unwrap();
+    assert_eq!(sizes, [PageSize::Pixels { w: SMALL.w as u32, h: SMALL.h as u32 }]);
 }
 
 #[test]

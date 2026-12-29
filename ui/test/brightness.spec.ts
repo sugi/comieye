@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, idOf, pixels, ReaderPage, request, signIn, test, testBook } from "./app.ts";
+import { call, expect, idOf, pixels, ReaderPage, signIn, test, testBook } from "./app.ts";
 
 /** The most common bright and dark value on screen. */
 const tones = async (page: Page) => {
@@ -16,12 +16,6 @@ const tones = async (page: Page) => {
   return { paper: most(128, 256), ink: most(0, 128) };
 };
 const off = (found: number, wanted: number) => Math.abs(found - wanted);
-
-const call = async (...[s, method, path, body]: Parameters<typeof request>) => {
-  const r = await request(s, method, path, body);
-  expect(r.status).toBe(200);
-  return r.body;
-};
 
 for (const [book, paper, ink] of [["faded.zip", 205, 85], ["dark-paper.zip", 160, 8]] as const) {
   test(`${book} gets white paper and black ink, and its own tones without correction`, async ({ read, page }) => {

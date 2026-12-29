@@ -1,22 +1,17 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, linkSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { copyFileSync, linkSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { commitLinks, expect, isRunning, setRoots, signIn, test as base, testBook } from "./app.ts";
+import { addBook, commitLinks, expect, isRunning, remove, setRoots, signIn, test as base, testBook } from "./app.ts";
 import { fill, row, sortKey } from "./rows.ts";
 
 const test = base.extend({
   // Removed also when a test fails, because of its many files.
   dir: async ({ dir }, use) => {
     await use(dir);
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    remove(dir);
   },
 });
-
-function put(root: string, name: string, book = "jpeg-grey.zip") {
-  mkdirSync(dirname(join(root, name)), { recursive: true });
-  copyFileSync(testBook(book), join(root, name));
-}
 
 const list = (page: Page) => page.getByRole("listbox", { name: "Books" });
 const count = (page: Page) => page.locator(".count");
@@ -109,7 +104,7 @@ test("100,000 books: scroll to the end, search, read a book and come back, while
 test("books found by a scan appear without moving the rows in view", async ({ page, dir, open }) => {
   const root = join(dir, "books");
   setRoots(dir, root);
-  for (let i = 10; i < 90; i++) put(root, `book ${i}.zip`);
+  for (let i = 10; i < 90; i++) addBook(root, `book ${i}.zip`);
   await open();
   await expect(count(page)).toHaveText("80 books");
   await expect.poll(() => page.locator(".tile img").count(), { timeout: 15_000 }).toBeGreaterThan(3);
@@ -117,7 +112,7 @@ test("books found by a scan appear without moving the rows in view", async ({ pa
   await settled(page);
   const before = await view(page);
   // Two rows of new books before the ones in view. The window has 6 in a row.
-  for (let i = 1; i <= 12; i++) put(root, `a ${i}.zip`);
+  for (let i = 1; i <= 12; i++) addBook(root, `a ${i}.zip`);
   await page.getByRole("button", { name: "Scan now" }).click();
   await expect(count(page)).toHaveText("92 books");
   await expect.poll(async () => (await view(page)).scroll).not.toBe(before.scroll);
@@ -131,14 +126,14 @@ test("books found by a scan appear without moving the rows in view", async ({ pa
 test("rows in view stay when books are added before them a few at a time", async ({ page, dir, open }) => {
   const root = join(dir, "books");
   setRoots(dir, root);
-  for (let i = 10; i < 90; i++) put(root, `book ${i}.zip`);
+  for (let i = 10; i < 90; i++) addBook(root, `book ${i}.zip`);
   await open();
   await expect(count(page)).toHaveText("80 books");
   await list(page).evaluate((e) => { e.scrollTop = 1500; });
   await settled(page);
   const before = await view(page);
   for (const [from, to] of [[1, 4], [5, 8], [9, 12]] as const) {
-    for (let i = from; i <= to; i++) put(root, `a ${i}.zip`);
+    for (let i = from; i <= to; i++) addBook(root, `a ${i}.zip`);
     await page.getByRole("button", { name: "Scan now" }).click();
     await expect(count(page)).toHaveText(`${80 + to} books`);
     await settled(page);
@@ -269,7 +264,7 @@ test("text of an input method is searched for once it is finished", async ({ pag
 test("a book that cannot be read shows why before it is opened", async ({ page, dir, open }) => {
   const root = join(dir, "books");
   setRoots(dir, root);
-  put(root, "good.zip");
+  addBook(root, "good.zip");
   writeFileSync(join(root, "bad.zip"), "PK\x03\x04 and then nonsense");
   await open();
   const bad = page.locator(".tile", { hasText: "bad" });
@@ -294,7 +289,7 @@ test("an empty library leads to the settings, and a scan reads a changed file", 
   setRoots(dir, root);
   await page.getByRole("button", { name: "Scan now" }).click();
   await expect(page.getByText("There are no books in the library folders yet.")).toBeVisible();
-  put(root, "first.zip");
+  addBook(root, "first.zip");
   await page.getByRole("button", { name: "Scan now" }).click();
   await expect(count(page)).toHaveText("1 book");
   await expect(page.locator(".tile img")).toBeVisible({ timeout: 10_000 });
@@ -306,7 +301,7 @@ test("an empty library leads to the settings, and a scan reads a changed file", 
 test("a thumbnail is kept by the browser only under its own version", async ({ page, dir, open }) => {
   const root = join(dir, "books");
   setRoots(dir, root);
-  put(root, "a.zip");
+  addBook(root, "a.zip");
   const s = await open();
   const src = await page.locator(".tile img").getAttribute("src", { timeout: 10_000 });
   const ask = async (path: string, cookie = `comieye=${s.token}`) => {

@@ -1,7 +1,7 @@
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, isRunning, request, setRoots, test as base, testBook, type Started } from "./app.ts";
+import { addBook, expect, isRunning, remove, request, setRoots, test as base, testBook, type Started } from "./app.ts";
 
 const test = base.extend({
   /** Folder for the books, the data of the program and its trash. */
@@ -9,18 +9,14 @@ const test = base.extend({
     mkdirSync(join(dir, "books"), { recursive: true });
     setCommands(dir);
     await use(dir);
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    remove(dir);
   },
 });
 
 const setCommands = (dir: string, ...commands: [string, ...string[]][]) => setRoots(dir, join(dir, "books"),
   commands.map(([name, ...run]) => `[[commands]]\nname = ${JSON.stringify(name)}\nrun = ${JSON.stringify(run)}`).join("\n"));
 
-function put(dir: string, name: string, book = "jpeg-grey.zip") {
-  const path = join(dir, "books", name);
-  mkdirSync(dirname(path), { recursive: true });
-  copyFileSync(testBook(book), path);
-}
+const put = (dir: string, name: string, book?: string) => addBook(join(dir, "books"), name, book);
 const books = async (s: Started) => new Map<string, number>((await request(s, "GET", "/library/books?limit=100")).body.books.map((b: any) => [b.name, b.id]));
 
 const titles = (page: Page) => page.locator(".tile .title");

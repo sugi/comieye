@@ -1,3 +1,6 @@
+#[expect(dead_code, reason = "other tests use the rest")]
+mod common;
+
 use std::{
     fs,
     os::unix::fs::PermissionsExt,
@@ -75,7 +78,7 @@ impl Lib {
     }
 
     fn scan_roots(&self, roots: &[PathBuf]) -> Summary {
-        scan::scan(&self.db, roots, &OpenOptions::default(), &Cancel::default(), &mut |_, _| {}).unwrap()
+        common::scan(&self.db, roots)
     }
 
     /// Id and page count of a book, and whether it is missing.
@@ -231,6 +234,24 @@ fn books_with_the_same_content_are_not_guessed() {
         l.rename("a", "b");
         l.write("c", &pages(3, 200));
         assert_eq!(l.scan(), Summary { added: 2, missing: 1, ..Default::default() });
+    });
+}
+
+#[test]
+fn long_books_that_differ_only_near_the_end_are_told_apart() {
+    both(|l| {
+        let long = |end: &str| {
+            let last = [&[0; 100_000], end.as_bytes()].concat();
+            [("1.jpg".to_string(), vec![0; 100_000]), ("2.jpg".to_string(), last)]
+        };
+        l.write("a", &long("one"));
+        l.write("b", &long("two"));
+        l.scan();
+        let ids = [l.id("a"), l.id("b")];
+        l.rename("a", "c");
+        l.rename("b", "d");
+        assert_eq!(l.scan(), Summary { moved: 2, ..Default::default() });
+        assert_eq!([l.id("c"), l.id("d")], ids);
     });
 }
 

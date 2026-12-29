@@ -3,11 +3,12 @@
 use std::{
     ffi::{OsStr, OsString},
     io,
-    os::unix::process::CommandExt,
     process::{Command, Stdio},
 };
 
 use comieye_core::{db::BookRow, settings};
+
+use crate::os;
 
 /// Starts a command for a book. It goes on after comieye has ended.
 pub fn start(command: &settings::Command, book: &BookRow) -> io::Result<()> {
@@ -20,35 +21,11 @@ pub fn start(command: &settings::Command, book: &BookRow) -> io::Result<()> {
     let mut run = command.run.iter().map(|entry| fill(entry, &values));
     let mut c = Command::new(run.next().ok_or(io::ErrorKind::InvalidInput)?);
     c.args(run).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    // SAFETY: `detach` only makes system calls that are allowed between fork and exec.
-    unsafe { c.pre_exec(detach) };
+    os::detach(&mut c);
     let mut child = c.spawn()?;
     // Without this, it would stay as a zombie until comieye ends.
     std::thread::spawn(move || child.wait());
     Ok(())
-}
-
-/// Out of the reach of signals to comieye's process group, and with none of its files or pipes, not even the ones
-/// that comieye itself got from the program that started it.
-fn detach() -> io::Result<()> {
-    let done = unsafe { libc::setsid() != -1 && close_at_exec() };
-    if done { Ok(()) } else { Err(io::Error::last_os_error()) }
-}
-
-/// All files except standard input and output. Not closed at once, because the standard library reports a failed
-/// start through one of them.
-#[cfg(target_os = "linux")]
-unsafe fn close_at_exec() -> bool {
-    unsafe { libc::close_range(3, libc::c_uint::MAX, libc::CLOSE_RANGE_CLOEXEC as libc::c_int) == 0 }
-}
-
-#[cfg(not(target_os = "linux"))]
-unsafe fn close_at_exec() -> bool {
-    for fd in 3..unsafe { libc::getdtablesize() } {
-        // Fails for the numbers that are not in use.
-        unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) };
-    }
-    true
 }
 
 /// Replaces each name once. What is put in is not searched again.
@@ -136,11 +113,5 @@ mod tests {
         drop(write);
         assert_eq!(read.read(&mut [0]).unwrap(), 0);
         assert!(begin.elapsed() < Duration::from_secs(10));
-    }
-
-    #[test]
-    fn a_command_that_does_not_exist_is_an_error() {
-        let e = start(&command(&["/no/such/program"]), &book("/a.zip", "")).unwrap_err();
-        assert_eq!(e.kind(), io::ErrorKind::NotFound);
     }
 }

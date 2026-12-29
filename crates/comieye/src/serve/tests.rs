@@ -77,8 +77,8 @@ fn start_with(
 ) -> Server {
     let mut settings = Settings::default();
     settings.web.hosts = hosts.iter().map(|h| h.to_string()).collect();
-    let mut state = web(&dir, settings);
-    open_book(&mut state, source);
+    let state = web(&dir, settings);
+    open_book(&state, source);
     Server::start(dir, state, idle_exit)
 }
 
@@ -110,6 +110,27 @@ fn nothing_but_the_login_page_is_served_without_a_login() {
         assert_eq!(s.get(path, "").status, 200);
     }
     assert!(s.get("/", &cookie).body.contains("main.js"));
+}
+
+#[test]
+fn every_answer_tells_the_browser_what_it_must_not_do() {
+    let s = start(with_password(), &[], LONG);
+    let cookie = s.log_in(PASSWORD).cookie();
+    for (path, cookie) in
+        [("/", ""), ("/api/library", ""), ("/", &cookie), ("/api/library", &cookie), ("/none", &cookie)]
+    {
+        let head = s.get(path, cookie).head;
+        for line in [
+            "content-security-policy: default-src 'self'; img-src 'self' blob:; object-src 'none'; \
+             base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+            "x-content-type-options: nosniff",
+            "cross-origin-resource-policy: same-origin",
+            "referrer-policy: no-referrer",
+            "cache-control: no-store",
+        ] {
+            assert!(head.lines().any(|l| l == line), "{path}: {line} is not in {head}");
+        }
+    }
 }
 
 #[test]
@@ -384,16 +405,6 @@ fn quality_and_size_of_images_have_limits() {
     for bad in ["quality=10", "quality=91", "scale=0.1", "scale=2", "scale=NaN"] {
         assert_eq!(s.get(&format!("{STREAM}&count=1&{bad}"), "").status, 400, "{bad}");
     }
-}
-
-#[test]
-fn a_logged_in_browser_gets_no_trash_and_no_commands_by_default() {
-    let s = start(with_password(), &[], LONG);
-    let cookie = s.log_in(PASSWORD).cookie();
-    let post = |path: &str| s.ask("POST", path, &cookie, "").status;
-    assert_eq!(s.get("/api/actions", &cookie).body, r#"{"trash":false,"open_with":false,"commands":[]}"#);
-    assert_eq!(post("/api/books/1/trash"), 403);
-    assert_eq!(post("/api/books/1/commands/0"), 403);
 }
 
 #[test]

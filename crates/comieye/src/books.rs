@@ -51,12 +51,6 @@ impl Books {
         let row = row(db, id)?;
         let mut open = self.open.lock().unwrap();
         let known = open.iter().position(|o| o.id == id).map(|at| open.remove(at));
-        #[cfg(test)]
-        if let Some(k) = known.as_ref().filter(|k| k.stamp == Stamp { size: 0, mtime: 0 }) {
-            let k = k.clone();
-            open.extend(known);
-            return Ok(k);
-        }
         // The file can have changed since the last scan.
         let stamp = scan::examine(&row.path).map_err(|e| match e {
             comieye_core::Error::Io(e) => {
@@ -98,10 +92,61 @@ impl Books {
 
 #[cfg(test)]
 impl Books {
-    /// A book without a file. Its row must exist too.
-    pub fn with_open(book: Book) -> Self {
-        let (stamp, samples) = (Stamp { size: 0, mtime: 0 }, Arc::new(Samples::new(None)));
-        let open = Open { id: 1, stamp, book: Arc::new(book), samples };
-        Self { options: OpenOptions::default(), open: Mutex::new(vec![open]) }
+    /// A book whose pages do not come from its file.
+    pub fn put(&self, id: i64, stamp: Stamp, book: Book) {
+        let samples = Arc::new(Samples::new(None));
+        self.open.lock().unwrap().push(Open { id, stamp, book: Arc::new(book), samples });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use testbooks::{tiny_pages, zip};
+
+    use super::*;
+
+    fn write(path: &Path, pages: usize) {
+        std::fs::write(path, zip(&tiny_pages(pages, 236), false)).unwrap();
+    }
+
+    fn library(dir: &Path) -> (Arc<Db>, Books) {
+        let books = Books::new(OpenOptions { temp: dir.join("unpacked") });
+        (Arc::new(Db::library(&dir.join("data")).unwrap()), books)
+    }
+
+    #[test]
+    fn a_book_is_opened_again_only_after_its_file_has_changed() {
+        let dir = tempfile::tempdir().unwrap();
+        let (db, books) = library(dir.path());
+        let path = dir.path().join("a.zip");
+        write(&path, 3);
+        let id = db.book_at(&path).unwrap();
+        let first = books.get(&db, id).unwrap();
+        assert!(Arc::ptr_eq(&first, &books.get(&db, id).unwrap()));
+        write(&path, 5);
+        assert_eq!((first.len(), books.get(&db, id).unwrap().len()), (3, 5));
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(books.get(&db, id).err().unwrap().0, StatusCode::NOT_FOUND);
+    }
+
+    #[test]
+    fn the_book_that_was_not_used_for_the_longest_time_is_closed() {
+        let dir = tempfile::tempdir().unwrap();
+        let (db, books) = library(dir.path());
+        let ids: Vec<i64> = (0..=KEEP_OPEN)
+            .map(|n| {
+                let path = dir.path().join(format!("{n}.zip"));
+                write(&path, n + 1);
+                db.book_at(&path).unwrap()
+            })
+            .collect();
+        let (last, first) = ids.split_last().unwrap();
+        for id in first.iter().chain([&first[0], last]) {
+            books.get(&db, *id).unwrap();
+        }
+        let open: Vec<i64> = books.open.lock().unwrap().iter().map(|o| o.id).collect();
+        assert_eq!(open, [&first[2..], &[first[0], *last]].concat());
     }
 }

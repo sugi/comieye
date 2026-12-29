@@ -100,32 +100,19 @@ pub fn scan(
         for f in walked.books {
             let path = f.path.to_str().expect("other names are skipped");
             let k = here.remove(path).or_else(|| known.remove(path));
-            let Some(k) = k else {
-                jobs.push(Job {
-                    folder: folder_of(root, &f.path),
-                    path: f.path,
-                    root_id: Some(root_id),
-                    stamp: f.stamp,
-                    id: None,
-                    replaced: None,
-                });
-                continue;
-            };
-            if k.stamp != f.stamp || k.retry || k.root_id != Some(root_id) {
-                jobs.push(Job {
-                    folder: folder_of(root, &f.path),
-                    path: f.path,
-                    root_id: Some(root_id),
-                    stamp: f.stamp,
-                    id: Some(k.id),
-                    replaced: (k.stamp != f.stamp).then_some(k.stamp.size),
-                });
-            } else {
+            returned.extend(k.as_ref().filter(|k| k.missing).map(|k| k.id));
+            if k.as_ref().is_some_and(|k| k.stamp == f.stamp && !k.retry && k.root_id == Some(root_id)) {
                 sum.unchanged += 1;
+                continue;
             }
-            if k.missing {
-                returned.push(k.id);
-            }
+            jobs.push(Job {
+                folder: folder_of(root, &f.path),
+                path: f.path,
+                root_id: Some(root_id),
+                stamp: f.stamp,
+                id: k.as_ref().map(|k| k.id),
+                replaced: k.filter(|k| k.stamp != f.stamp).map(|k| k.stamp.size),
+            });
         }
         let unreadable = |p: &str| walked.unreadable.iter().any(|d| Path::new(p).starts_with(d));
         gone.extend(here.into_iter().filter(|(p, _)| !unreadable(p)));
@@ -187,9 +174,11 @@ fn read_known(c: &Connection) -> Result<HashMap<String, Known>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// With slashes on every system, because searches and the UI split it there.
 fn folder_of(root: &Path, path: &Path) -> String {
     let folder = path.strip_prefix(root).ok().and_then(Path::parent);
-    folder.map_or(String::new(), |f| f.to_string_lossy().into_owned())
+    let names = folder.into_iter().flatten().map(|name| name.to_string_lossy());
+    names.collect::<Vec<_>>().join("/")
 }
 
 fn analyze_all(

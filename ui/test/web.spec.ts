@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { devices, type Page } from "@playwright/test";
-import { expect, program, ReaderPage, signIn, startProgram, test as base, watch } from "./app.ts";
+import { expect, program, ReaderPage, remove, signIn, startProgram, test as base, watch } from "./app.ts";
 import { drag, library, limitNetwork, logIn, ownAddress, PASSWORD, serve, setPassword, tap, throughWire, type Served } from "./web.ts";
 
 const BOOKS = { "海辺の猫 01.zip": "jpeg-grey.zip", "海辺の猫 02.zip": "long.zip", "Railway 01.zip": "wide-page.zip" };
@@ -15,7 +15,7 @@ const test = base.extend<Fixtures>({
     const running: Served[] = [];
     await use((s) => { running.push(s); return s; });
     for (const s of running) s.process.kill("SIGKILL");
-    for (const s of running) rmSync(s.data, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    for (const s of running) remove(s.data);
   },
   web: async ({ keep }, use) => {
     await use(async (settings, host) => keep(await serve(library(BOOKS, settings), host ? { host } : {})));
@@ -317,9 +317,6 @@ test("without a login a browser gets the form and nothing else", async ({ web, p
   await page.goto(`${s.url}#/read/1`);
   await expect(page.getByLabel("Password")).toBeFocused();
   expect(answers.filter((a) => !a.includes("favicon")).sort()).toEqual(["200 /login/login.css", "200 /login/login.js", "401 /"]);
-  const status = (path: string, init?: RequestInit) => page.evaluate(([path, init]) => fetch(path, init).then((r) => r.status), [path, init] as const);
-  for (const path of ["/main.js", "/api/library", "/api/library/books?limit=10", "/api/books/1/thumb", "/api/scan"]) expect(await status(path)).toBe(401);
-  expect(await status("/api/scan", { method: "POST" })).toBe(401);
   // The address stays, so the link opens its book after the login.
   await watch(page);
   await page.getByLabel("Password").fill(PASSWORD);

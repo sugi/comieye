@@ -179,7 +179,8 @@ fn encrypted_archives_say_so() {
 #[test]
 fn damage_in_one_page() {
     let entries = testbooks::numbered(5, testbooks::SMALL, testbooks::Format::Jpeg, "jpg");
-    for (name, solid, mut bytes) in kinds(&entries) {
+    let zips = [false, true].map(|deflate| ("a.zip", false, testbooks::zip(&entries, deflate)));
+    for (name, solid, mut bytes) in kinds(&entries).into_iter().chain(zips) {
         let at = bytes.len() / 2;
         bytes[at..at + 64].fill(0);
         let place = Place::new();
@@ -190,6 +191,7 @@ fn damage_in_one_page() {
             assert!(!good[2], "{name}");
         } else {
             assert_eq!(good, [true, true, false, true, true], "{name}");
+            assert!(read(&*book, 2).is_err(), "{name}");
         }
     }
 }
@@ -212,6 +214,22 @@ fn archives_that_end_early_or_contain_nonsense() {
     for (name, _, bytes) in kinds(&no_pages) {
         assert!(matches!(Place::new().open(name, &bytes), Err(Error::NotABook)), "{name}");
     }
+}
+
+#[test]
+fn a_zip_file_that_ends_early_and_one_with_a_broken_header() {
+    let entries = small_pages(5);
+    let mut bytes = testbooks::zip(&entries, false);
+    for cut in [9, 100, bytes.len() / 2, bytes.len() - 100, bytes.len() - 1] {
+        let r = Place::new().open("a.zip", &bytes[..cut]).map(|_| ());
+        assert!(matches!(r, Err(Error::Broken(_))), "{cut} bytes: {r:?}");
+    }
+    let third = (0..bytes.len()).filter(|&i| bytes[i..].starts_with(b"PK\x03\x04")).nth(2).unwrap();
+    bytes[third..third + 30].fill(0);
+    let place = Place::new();
+    let book = place.open("a.zip", &bytes).unwrap();
+    assert_eq!(widths(&*book), [Some(1), Some(2), None, Some(4), Some(5)]);
+    assert!(matches!(read(&*book, 2), Err(Error::Broken(_))));
 }
 
 #[test]

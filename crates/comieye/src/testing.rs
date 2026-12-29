@@ -10,14 +10,14 @@ use std::{
 use comieye_core::{
     book::{Book, PageSource},
     places::Places,
+    scan::examine,
     settings::Settings,
 };
 use tempfile::TempDir;
 
 use crate::{
-    books::Books,
     caller::Access,
-    scan, serve,
+    serve,
     server::{self, AppState, Shared, Ui},
 };
 
@@ -37,8 +37,7 @@ pub fn data() -> Arc<TempDir> {
 /// `comieye app` with its data in this folder.
 pub fn desktop(dir: &TempDir, settings: Settings) -> AppState {
     let places = Places::inside(dir.path().into());
-    let books = Books::new(scan::options(&places));
-    AppState::new(places, settings, Access::Desktop("secret".into()), books).unwrap()
+    AppState::new(places, settings, Access::Desktop("secret".into())).unwrap()
 }
 
 /// `comieye serve` with its data in this folder.
@@ -47,11 +46,13 @@ pub fn web(dir: &TempDir, settings: Settings) -> AppState {
     Arc::into_inner(state).unwrap()
 }
 
-/// Opens a book that has the number 1 and no file.
-pub fn open_book(state: &mut AppState, source: impl PageSource + 'static) {
-    state.books = Books::with_open(Book::new(Arc::new(source), None, |_| {}));
-    let row = "INSERT OR IGNORE INTO books (id, path, name, sort_key, size, mtime, added_at) VALUES (1, 't', 't', '', 0, 0, 0)";
-    state.db.write(|c| Ok(c.execute(row, [])?)).unwrap();
+/// Opens a book that has the number 1 and these pages.
+pub fn open_book(state: &AppState, source: impl PageSource + 'static) {
+    let path = state.places.data.join("t.zip");
+    std::fs::write(&path, "").unwrap();
+    assert_eq!(state.db.book_at(&path).unwrap(), 1);
+    let stamp = examine(&path).unwrap();
+    state.books.put(1, stamp, Book::new(Arc::new(source), None, |_| {}));
 }
 
 pub struct Server {

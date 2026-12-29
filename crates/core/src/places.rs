@@ -2,7 +2,7 @@
 
 use std::{env, path::PathBuf};
 
-use crate::trash::Place;
+use crate::{book::OpenOptions, trash::Place};
 
 #[derive(Clone, Debug)]
 pub struct Places {
@@ -38,6 +38,10 @@ impl Places {
             cache: dir("XDG_CACHE_HOME", ".cache").join("comieye"),
             trash,
         }
+    }
+
+    pub fn open_options(&self) -> OpenOptions {
+        OpenOptions { temp: self.cache.join("unpacked") }
     }
 
     pub fn inside(dir: PathBuf) -> Self {

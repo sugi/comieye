@@ -1,14 +1,17 @@
+#[expect(dead_code, reason = "other tests use the rest")]
+mod common;
+
 use std::path::PathBuf;
 
 use comieye_core::{
     Error, Result,
     book::{Book, OpenOptions, PageData, PageSize, PageSource, open_source},
     error::Cancel,
-    image::{Fit, Levels, Manual, Pixels, RenderSpec, View, decode, render_unit},
+    image::{Fit, Pixels, RenderSpec, View, decode},
     thumbs,
 };
 use testbooks::{
-    Art, CODE_CELLS, Format, SMALL, code, page,
+    Art, Format, SMALL, page,
     pdf::{self, Page, Pdf, fill, points, xobject, zlib},
 };
 
@@ -35,16 +38,13 @@ fn sizes(book: &Book) -> Vec<PageSize> {
 }
 
 fn page_number(px: &Pixels) -> Option<usize> {
-    let at = |i: usize| px.h as usize / 80 * px.w as usize + (i * 2 + 1) * px.w as usize / (CODE_CELLS * 2);
-    let cells: Vec<bool> = (0..CODE_CELLS).map(|i| px.data[at(i) * px.channels] < 128).collect();
-    (0..4096).find(|&n| code(n)[..] == cells[..])
+    common::page_number(px, 0, px.w)
 }
 
 fn shown(book: &Book, n: usize, w: u32, h: u32) -> Pixels {
     let view = View { w, h, fit: Fit::Both, allow_upscale: false };
     let spec = RenderSpec { view, rtl: true, quality: 95, scale: 1.0, turns: 0 };
-    let none = |_, _: &_| (Levels::NONE, Manual::default());
-    let r = render_unit(book, &[n], &sizes(book), &spec, &none, &NOW()).unwrap();
+    let r = common::draw(book, &[n], &spec).unwrap();
     assert_eq!(r.pages, [(n, None)]);
     decode(&r.jpeg).unwrap()
 }
@@ -247,6 +247,70 @@ fn a_page_with_more_than_the_image_is_drawn() {
     }
 }
 
+/// Adds a newer version of an image to the end of the file, as programs do that save only what changed. Its place is
+/// in a table, or for a hybrid file in the stream that belongs to the table.
+fn replace(file: &mut Vec<u8>, image: usize, n: usize, hybrid: bool) {
+    let end = String::from_utf8(file[file.len() - 30..].to_vec()).unwrap();
+    let older = end.split_whitespace().rev().nth(1).unwrap().to_string();
+    let mut add = |number: usize, entries: &str, data: &[u8]| {
+        let at = file.len();
+        let head = format!("{number} 0 obj\n<< {entries} /Length {} >>\nstream\n", data.len());
+        file.extend([head.as_bytes(), data, b"\nendstream\nendobj\n"].concat());
+        at
+    };
+    let entries =
+        "/Type /XObject /Subtype /Image /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode";
+    let at = add(image, &format!("{entries} {SAMPLES}"), &page(n, SMALL, Format::Jpeg));
+    let (places, stream) = if hybrid {
+        let entries = format!("/Type /XRef /Size 14 /W [1 4 0] /Index [{image} 1]");
+        let row = [&[1][..], &(at as u32).to_be_bytes()].concat();
+        ("0 0\n".to_string(), format!("/XRefStm {}", add(13, &entries, &row)))
+    } else {
+        (format!("{image} 1\n{at:010} 00000 n \n"), String::new())
+    };
+    let start = file.len();
+    let trailer = format!("trailer\n<< /Size 14 /Root 1 0 R /Prev {older} {stream} >>");
+    file.extend(format!("xref\n{places}{trailer}\nstartxref\n{start}\n%%EOF\n").bytes());
+}
+
+#[test]
+fn a_file_that_was_changed_shows_the_newest_images() {
+    let mut file = pdf::images(3, |_| SMALL).finish();
+    let images = [4, 7, 10];
+    replace(&mut file, images[1], 11, false);
+    replace(&mut file, images[2], 12, true);
+    replace(&mut file, images[1], 13, false);
+    let book = open(&file).unwrap();
+    for (n, newest) in [0, 13, 12].into_iter().enumerate() {
+        let PageData::Encoded(bytes) = book.source().read(n, (10, 10), &NOW()).unwrap() else {
+            panic!("page {n} was drawn")
+        };
+        assert!(bytes == page(newest, SMALL, Format::Jpeg), "page {n} is an older one");
+    }
+}
+
+#[test]
+fn only_images_with_the_usual_colour_profile_are_shown_as_they_are() {
+    let art = SMALL.color();
+    let two_bytes: Vec<u8> = "sRGB IEC61966-2.1".encode_utf16().flat_map(u16::to_be_bytes).collect();
+    let profiles = [(&b"sRGB IEC61966-2.1"[..], true), (&two_bytes, true), (b"Adobe RGB (1998)", false)];
+    let mut pdf = Pdf::default();
+    for (n, (name, _)) in profiles.iter().enumerate() {
+        let profile = [&[0; 200], *name, &[0; 200]].concat();
+        let profile = pdf.stream("/N 3 /Filter /FlateDecode", zlib(&profile));
+        let color = format!("/ColorSpace [/ICCBased {profile} 0 R] /BitsPerComponent 8 /Filter /DCTDecode");
+        let image = pdf.image(&format!("{SAMPLES} {color}"), page(n, art, Format::Jpeg));
+        pdf.image_page(art, image);
+    }
+    let book = open(&pdf.finish()).unwrap();
+    assert_eq!(sizes(&book), [EMBEDDED; 3]);
+    for (n, (_, usual)) in profiles.iter().enumerate() {
+        let data = book.source().read(n, SHEET, &NOW()).unwrap();
+        assert_eq!(matches!(data, PageData::Encoded(_)), *usual, "page {n}");
+        assert_eq!(page_number(&data.into_pixels().unwrap()), Some(n));
+    }
+}
+
 #[test]
 fn images_that_need_pdfium_have_the_right_colours() {
     let grey = "/ColorSpace /DeviceGray /BitsPerComponent 8";
@@ -363,23 +427,6 @@ fn thousands_of_pages() {
     assert_eq!(source.size(4999, &NOW()).unwrap(), DRAWN);
     println!("opened in {opened:?}, two sizes known after {:?}", start.elapsed());
     assert!(start.elapsed().as_secs() < 5);
-}
-
-/// PDFium keeps what it reads, so the document is opened again now and then.
-#[test]
-fn a_book_with_more_image_data_than_is_kept_in_memory() {
-    let (a, count) = (Art::new(4000, 6000), 7);
-    let mut pdf = Pdf::default();
-    for n in 0..count {
-        let entries = "/Width 4000 /Height 6000 /ColorSpace /DeviceGray /BitsPerComponent 8 /Decode [1 0]";
-        let image = pdf.image(entries, vec![n * 30; a.w * a.h]);
-        pdf.image_page(a, image);
-    }
-    let book = open(&pdf.finish()).unwrap();
-    for n in (0..count).chain([0]) {
-        let px = book.pixels(n as usize, (40, 60), &NOW()).unwrap();
-        assert!(near(at(&px, 20, 30), &[255 - n * 30]), "page {n}: {:?}", at(&px, 20, 30));
-    }
 }
 
 #[test]

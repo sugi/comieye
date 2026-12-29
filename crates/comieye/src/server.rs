@@ -33,18 +33,12 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn new(
-        places: Places,
-        settings: Settings,
-        access: Access,
-        books: Books,
-    ) -> comieye_core::Result<Self> {
+    pub fn new(places: Places, settings: Settings, access: Access) -> comieye_core::Result<Self> {
         let db = Arc::new(Db::library(&places.data)?);
         let thumbs = Arc::new(Db::thumbs(&places.data)?);
-        let make_thumbs = Job::new("thumbs", |_| {});
-        let after = make_thumbs.clone();
-        // Also when nothing changed, because an earlier run may not have finished.
-        let scan = Job::new("scan", move |_| after.request());
+        let books = Books::new(places.open_options());
+        let make_thumbs = Job::new("thumbs", None);
+        let scan = Job::new("scan", Some(make_thumbs.clone()));
         let settings = RwLock::new(Arc::new(settings));
         Ok(Self { access, places, settings, db, thumbs, books, scan, make_thumbs })
     }

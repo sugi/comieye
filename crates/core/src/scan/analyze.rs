@@ -1,10 +1,11 @@
-use std::{fs::File, io::Read, os::unix::fs::FileExt, path::Path};
+use std::{fs::File, io::Read, path::Path};
 
 pub use crate::text::{normalize, sort_key};
 use crate::{
     Error, Result,
     book::{self, OpenOptions},
     db::Stamp,
+    os,
 };
 
 /// Fields taken from `ComicInfo.xml`.
@@ -66,7 +67,7 @@ pub fn hash(path: &Path, size: i64) -> Result<Vec<u8>> {
         (&f).take(HASHED).read_to_end(&mut b)?;
         h.update(&b);
         b.resize(len.min(HASHED) as usize, 0);
-        f.read_exact_at(&mut b, len.saturating_sub(HASHED))?;
+        os::read_exact_at(&f, &mut b, len.saturating_sub(HASHED))?;
         h.update(&b);
         Ok(())
     };

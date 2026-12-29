@@ -2,11 +2,9 @@
 
 use std::{
     collections::HashMap,
-    fs,
     io::{BufRead, BufReader, Write},
-    os::unix::{fs::MetadataExt, process::CommandExt},
     path::{Path, PathBuf},
-    process::{ChildStdin, Command, Stdio},
+    process::{ChildStdin, Stdio},
     sync::{
         Arc, Mutex,
         mpsc::{self, RecvTimeoutError},
@@ -14,10 +12,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use comieye_core::{book, settings::Settings};
+use comieye_core::{FileId, book, file_id, settings::Settings};
 use notify::{EventKind, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
-use tokio::signal::unix::{SignalKind, signal};
+
+use crate::os;
 
 /// One line that a job prints for each step.
 #[derive(Serialize, Deserialize)]
@@ -66,18 +65,13 @@ pub struct Job {
     status: Mutex<Status>,
     /// The child ends when this pipe closes, also when this process is killed.
     child: Mutex<Option<ChildStdin>>,
-    /// Called after each run with whether there were changes.
-    finished: Box<dyn Fn(bool) + Send + Sync>,
+    /// Requested after each run, also when nothing changed, because its own last run may not have finished.
+    then: Option<Arc<Job>>,
 }
 
 impl Job {
-    pub fn new(command: &'static str, finished: impl Fn(bool) + Send + Sync + 'static) -> Arc<Self> {
-        Arc::new(Self {
-            command,
-            status: Mutex::default(),
-            child: Mutex::default(),
-            finished: Box::new(finished),
-        })
+    pub fn new(command: &'static str, then: Option<Arc<Job>>) -> Arc<Self> {
+        Arc::new(Self { command, status: Mutex::default(), child: Mutex::default(), then })
     }
 
     pub fn status(&self) -> Status {
@@ -99,11 +93,12 @@ impl Job {
         let job = self.clone();
         std::thread::spawn(move || {
             loop {
-                let changes = job.run().unwrap_or_else(|e| {
+                if let Err(e) = job.run() {
                     job.status.lock().unwrap().error = Some(e);
-                    false
-                });
-                (job.finished)(changes);
+                }
+                if let Some(next) = &job.then {
+                    next.request();
+                }
                 let mut s = job.status.lock().unwrap();
                 s.running = s.again;
                 if !std::mem::take(&mut s.again) {
@@ -113,10 +108,10 @@ impl Job {
         });
     }
 
-    fn run(&self) -> Result<bool, String> {
+    fn run(&self) -> Result<(), String> {
         let failed = |e: std::io::Error| format!("cannot run comieye {}: {e}", self.command);
-        let mut child = Command::new(this_program().map_err(failed)?)
-            .arg0("comieye")
+        let mut child = os::this_program()
+            .map_err(failed)?
             .args([self.command, "--child"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -135,7 +130,7 @@ impl Job {
                     (s.done, s.total, s.error) = (0, 0, None);
                     (s.unreadable, s.skipped) = (unreadable, skipped);
                     s.changes += changes as u64;
-                    result = Ok(changes);
+                    result = Ok(());
                 }
                 Ok(Report::Failed { error }) => result = Err(error),
                 Err(_) => eprintln!("{line}"),
@@ -152,11 +147,6 @@ impl Job {
             let _ = writeln!(c, "{line}");
         }
     }
-}
-
-fn this_program() -> std::io::Result<PathBuf> {
-    // Still this program after an update has replaced its file.
-    if cfg!(target_os = "linux") { Ok("/proc/self/exe".into()) } else { std::env::current_exe() }
 }
 
 /// Ends this process when standard input closes, which the system does even if the parent is killed.
@@ -177,13 +167,17 @@ pub fn listen_to_parent(heard: impl Fn(&str) + Send + 'static) {
     });
 }
 
+/// Waits until a terminal or the system asks this process to end.
+pub async fn told_to_end() {
+    tokio::select! { () = os::asked_to_end() => (), _ = tokio::signal::ctrl_c() => () }
+}
+
 /// Ends this process when a terminal or the system asks for it, without leaving unpacked books behind.
 pub fn end_on_signals() {
     std::thread::spawn(|| {
         let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
         runtime.block_on(async {
-            let Ok(mut terminate) = signal(SignalKind::terminate()) else { return };
-            tokio::select! { _ = terminate.recv() => (), _ = tokio::signal::ctrl_c() => () }
+            told_to_end().await;
             book::remove_own();
             std::process::exit(130);
         });
@@ -196,9 +190,9 @@ const LONGEST: Duration = Duration::from_secs(30);
 const FOLDERS: Duration = Duration::from_secs(10);
 
 /// The library folders, each with what is mounted there at the moment.
-fn folders(settings: &Path) -> Option<HashMap<PathBuf, (u64, u64)>> {
+fn folders(settings: &Path) -> Option<HashMap<PathBuf, FileId>> {
     let roots = Settings::load(settings).ok()?.library.roots;
-    Some(roots.into_iter().filter_map(|r| fs::metadata(&r).ok().map(|m| (r, (m.dev(), m.ino())))).collect())
+    Some(roots.into_iter().filter_map(|r| file_id(&r).ok().map(|id| (r, id))).collect())
 }
 
 /// Asks for a scan at the start, and after files in the library change. Waits for a quiet moment, because copying

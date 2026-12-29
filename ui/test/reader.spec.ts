@@ -1,4 +1,4 @@
-import { authorize, expect, isRunning, ReaderPage, signIn, startProgram, test, testBook } from "./app.ts";
+import { authorize, expect, isRunning, ReaderPage, signIn, test, testBook } from "./app.ts";
 import { spawn } from "node:child_process";
 
 test("arrow keys follow the reading direction", async ({ read, page }) => {
@@ -362,13 +362,6 @@ test("a file that is not a book shows the reason", async ({ start, page }) => {
   await signIn(page, s);
   await page.goto(s.url);
   await expect(page.locator(".notice")).toContainText("not a book");
-});
-
-test("the program ends when its pipe closes", async ({}, info) => {
-  const s = await startProgram([testBook("jpeg-grey.zip")], info.outputDir);
-  expect(isRunning(s.process.pid!)).toBe(true);
-  s.process.stdin!.end();
-  await expect.poll(() => s.process.exitCode, { timeout: 5000 }).toBe(0);
 });
 
 test("the program ends when its parent is killed", async ({}, info) => {

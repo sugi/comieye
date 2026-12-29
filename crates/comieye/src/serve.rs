@@ -3,7 +3,6 @@
 use std::{
     io::IsTerminal,
     net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, UdpSocket},
-    os::fd::{FromRawFd, OwnedFd},
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -20,13 +19,11 @@ use axum::{
 use comieye_core::{db::Db, places::Places, settings::Settings};
 use futures_util::{StreamExt, stream};
 use qrcode::{EcLevel, QrCode, render::unicode::Dense1x2};
-use tokio::signal::unix::{SignalKind, signal};
 
 use crate::{
     auth::{self, Auth},
-    books::Books,
     caller::Access,
-    scan,
+    jobs, os,
     server::{self, AppState, Shared},
 };
 
@@ -52,7 +49,7 @@ const LAST_REQUESTS: Duration = Duration::from_secs(5);
 pub fn run(args: Args) -> Result<()> {
     let places = Places::from_env();
     let settings = Settings::load(&places.settings)?;
-    let listener = match from_systemd()? {
+    let listener = match os::given_socket()? {
         Some(l) => l,
         None => {
             let address = args.address.unwrap_or(settings.web.address);
@@ -75,7 +72,7 @@ pub fn run(args: Args) -> Result<()> {
     tokio::runtime::Runtime::new()?.block_on(async {
         listener.set_nonblocking(true)?;
         state.start_scans();
-        let end = async { tokio::select! { () = idle(&state, Duration::from_secs(idle_exit)) => (), () = told_to_end() => () } };
+        let end = async { tokio::select! { () = idle(&state, Duration::from_secs(idle_exit)) => (), () = jobs::told_to_end() => () } };
         serve(tokio::net::TcpListener::from_std(listener)?, state.clone(), end).await
     })
 }
@@ -95,21 +92,7 @@ pub fn state(places: Places, settings: Settings, ip: IpAddr) -> Result<Shared> {
     }
     let auth = Auth::new(db, settings.web.hosts.clone(), only_local);
     let web = Web { auth: Arc::new(auth), activity: Arc::default() };
-    let books = Books::new(scan::options(&places));
-    Ok(Arc::new(AppState::new(places, settings, Access::Web(Arc::new(web)), books)?))
-}
-
-/// The socket that systemd opened for this process, as described in sd_listen_fds(3).
-fn from_systemd() -> Result<Option<TcpListener>> {
-    let number = |name| std::env::var(name).ok().and_then(|v| v.parse::<u32>().ok());
-    if number("LISTEN_PID") != Some(std::process::id()) {
-        return Ok(None);
-    }
-    ensure!(number("LISTEN_FDS") == Some(1), "the socket unit must have exactly one ListenStream");
-    // SAFETY: systemd opened descriptor 3 for this process, and nothing else here knows about it.
-    let socket = unsafe { OwnedFd::from_raw_fd(3) };
-    // The copy is closed in child processes. They would otherwise keep the port open.
-    Ok(Some(socket.try_clone()?.into()))
+    Ok(Arc::new(AppState::new(places, settings, Access::Web(Arc::new(web)))?))
 }
 
 /// The address to type into a browser. Nothing is sent to find it.
@@ -129,13 +112,6 @@ fn qr_code(url: &str) -> Result<String> {
     let code = QrCode::with_error_correction_level(url, EcLevel::L).map_err(|e| anyhow!("{e}"))?;
     let text = code.render().dark_color(Dense1x2::Dark).light_color(Dense1x2::Light).build();
     Ok(text.lines().map(|l| format!("\x1b[38;5;16;48;5;231m{l}\x1b[0m\n")).collect())
-}
-
-async fn told_to_end() {
-    match signal(SignalKind::terminate()) {
-        Ok(mut terminate) => tokio::select! { _ = terminate.recv() => (), _ = tokio::signal::ctrl_c() => () },
-        Err(_) => drop(tokio::signal::ctrl_c().await),
-    }
 }
 
 pub async fn serve(

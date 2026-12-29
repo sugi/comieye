@@ -1,8 +1,8 @@
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, ReaderPage, setRoots, test, testBook, type Started } from "./app.ts";
+import { expect, ReaderPage, remove, setRoots, test, testBook, type Started } from "./app.ts";
 import { serve } from "./web.ts";
 
 const file = (s: Started) => readFileSync(join(s.data, "settings.toml"), "utf8");
@@ -181,7 +181,7 @@ test("a browser gets no settings, and an empty library names the file", async ({
     await expect(page.getByText("Only the desktop window can change the settings.")).toBeVisible();
   } finally {
     s.process.kill("SIGKILL");
-    rmSync(data, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    remove(data);
   }
 });
 
