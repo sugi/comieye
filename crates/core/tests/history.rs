@@ -1,3 +1,6 @@
+#[expect(dead_code, reason = "other tests use the rest")]
+mod common;
+
 use std::{
     fs,
     sync::atomic::{AtomicBool, Ordering::SeqCst},
@@ -5,11 +8,8 @@ use std::{
 };
 
 use comieye_core::{
-    book::OpenOptions,
     db::{Db, now},
-    error::Cancel,
     history::{Report, Totals},
-    scan,
 };
 use rusqlite::params;
 use testbooks::{Art, Format, numbered};
@@ -182,8 +182,7 @@ fn history_is_stored_while_a_scan_writes() {
     let (mut stored, mut longest) = (0, Duration::ZERO);
     std::thread::scope(|s| {
         s.spawn(|| {
-            let options = OpenOptions::default();
-            scan::scan(&scanner, &[root], &options, &Cancel::default(), &mut |_, _| {}).unwrap();
+            common::scan(&scanner, &[root]);
             running.store(false, SeqCst);
         });
         while running.load(SeqCst) {

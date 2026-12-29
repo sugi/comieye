@@ -1,14 +1,17 @@
+#[expect(dead_code, reason = "other tests use the rest")]
+mod common;
+
 use std::path::PathBuf;
 
 use comieye_core::{
     Error, Result,
     book::{Book, OpenOptions, PageData, PageSize, PageSource, open_source},
     error::Cancel,
-    image::{Fit, Levels, Manual, Pixels, RenderSpec, View, decode, render_unit},
+    image::{Fit, Pixels, RenderSpec, View, decode},
     thumbs,
 };
 use testbooks::{
-    Art, CODE_CELLS, Format, SMALL, code, page,
+    Art, Format, SMALL, page,
     pdf::{self, Page, Pdf, fill, points, xobject, zlib},
 };
 
@@ -35,16 +38,13 @@ fn sizes(book: &Book) -> Vec<PageSize> {
 }
 
 fn page_number(px: &Pixels) -> Option<usize> {
-    let at = |i: usize| px.h as usize / 80 * px.w as usize + (i * 2 + 1) * px.w as usize / (CODE_CELLS * 2);
-    let cells: Vec<bool> = (0..CODE_CELLS).map(|i| px.data[at(i) * px.channels] < 128).collect();
-    (0..4096).find(|&n| code(n)[..] == cells[..])
+    common::page_number(px, 0, px.w)
 }
 
 fn shown(book: &Book, n: usize, w: u32, h: u32) -> Pixels {
     let view = View { w, h, fit: Fit::Both, allow_upscale: false };
     let spec = RenderSpec { view, rtl: true, quality: 95, scale: 1.0, turns: 0 };
-    let none = |_, _: &_| (Levels::NONE, Manual::default());
-    let r = render_unit(book, &[n], &sizes(book), &spec, &none, &NOW()).unwrap();
+    let r = common::draw(book, &[n], &spec).unwrap();
     assert_eq!(r.pages, [(n, None)]);
     decode(&r.jpeg).unwrap()
 }

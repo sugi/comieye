@@ -1,3 +1,6 @@
+#[expect(dead_code, reason = "other tests use the rest")]
+mod common;
+
 use std::{
     fs,
     os::unix::fs::PermissionsExt,
@@ -75,7 +78,7 @@ impl Lib {
     }
 
     fn scan_roots(&self, roots: &[PathBuf]) -> Summary {
-        scan::scan(&self.db, roots, &OpenOptions::default(), &Cancel::default(), &mut |_, _| {}).unwrap()
+        common::scan(&self.db, roots)
     }
 
     /// Id and page count of a book, and whether it is missing.

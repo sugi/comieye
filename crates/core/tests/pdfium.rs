@@ -1,12 +1,14 @@
 //! The place of PDFium is set for a whole program, so this test has one of its own.
 
+#[expect(dead_code, reason = "other tests use the rest")]
+mod common;
+
 use std::{fs, os::unix::fs::symlink, path::Path, sync::Mutex};
 
 use comieye_core::{
     book::OpenOptions,
     db::Db,
     error::Cancel,
-    scan,
     search::{self, Query, Window},
     thumbs::{self, State},
 };
@@ -38,7 +40,7 @@ fn pdf_books_are_read_again_until_pdfium_can_be_loaded() {
         search::list(&db, &Query::default(), &window).unwrap().books.pop().unwrap()
     };
     let error_after_scan = || {
-        scan::scan(&db, std::slice::from_ref(&books), &options, &Cancel::default(), &mut |_, _| {}).unwrap();
+        common::scan(&db, std::slice::from_ref(&books));
         listed().error
     };
 

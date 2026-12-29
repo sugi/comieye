@@ -1,3 +1,6 @@
+#[expect(dead_code, reason = "other tests use the rest")]
+mod common;
+
 use std::{
     path::PathBuf,
     sync::{
@@ -11,10 +14,11 @@ use comieye_core::{
     Error, Result,
     book::{Book, OpenOptions, PageData, PageSize, PageSource},
     error::Cancel,
-    image::{Fit, Levels, Manual, Pixels, RenderSpec, Rendered, View, decode, render_unit, size},
+    image::{Fit, Pixels, RenderSpec, View, decode, size},
     units::{Pairing, units},
 };
-use testbooks::{CODE_CELLS, SMALL, code};
+use common::{draw, page_number};
+use testbooks::SMALL;
 
 fn set() -> PathBuf {
     static DIR: OnceLock<tempfile::TempDir> = OnceLock::new();
@@ -30,23 +34,8 @@ fn open(name: &str) -> Result<Book> {
     Book::open(&set().join(name), &OpenOptions { temp: set().join("unpacked") })
 }
 
-fn page_number(px: &Pixels, x: u32, w: u32) -> Option<usize> {
-    let y = px.h as usize / 80;
-    let at = |i: usize| x as usize + (i * 2 + 1) * w as usize / (CODE_CELLS * 2);
-    let cells: Vec<bool> =
-        (0..CODE_CELLS).map(|i| px.data[(y * px.w as usize + at(i)) * px.channels] < 128).collect();
-    (0..4096).find(|&n| code(n)[..] == cells[..])
-}
-
 const VIEW: View = View { w: 1600, h: 800, fit: Fit::Both, allow_upscale: false };
 const SPEC: RenderSpec = RenderSpec { view: VIEW, rtl: true, quality: 90, scale: 1.0, turns: 0 };
-
-/// Draws pages with their brightness as it is.
-fn draw(book: &Book, unit: &[usize], spec: &RenderSpec) -> Result<Rendered> {
-    let sizes = book.wait_for_sizes(book.len(), &Cancel::default())?;
-    let none = |_, _: &_| (Levels::NONE, Manual::default());
-    render_unit(book, unit, &sizes, spec, &none, &Cancel::default())
-}
 
 type Shown = (Vec<(usize, Option<String>)>, Pixels);
 

@@ -1,5 +1,8 @@
 //! Every test has a trash folder of its own. The one of the person who runs the tests is never used.
 
+#[expect(dead_code, reason = "other tests use the rest")]
+mod common;
+
 use std::{
     collections::BTreeMap,
     fs,
@@ -10,11 +13,9 @@ use std::{
 
 use comieye_core::{
     Error, Result,
-    book::OpenOptions,
     db::Db,
-    error::Cancel,
     history::Report,
-    scan::{self, Summary},
+    scan::Summary,
     search,
     trash::{self, Contents, Place},
 };
@@ -65,8 +66,7 @@ impl Lib {
     }
 
     fn scan(&self) -> Summary {
-        scan::scan(&self.db, &[self.root()], &OpenOptions::default(), &Cancel::default(), &mut |_, _| {})
-            .unwrap()
+        common::scan(&self.db, &[self.root()])
     }
 
     fn id(&self, name: &str) -> i64 {
