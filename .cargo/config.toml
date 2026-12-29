@@ -1,3 +1,7 @@
 [env]
 # Test programs are not in a place from which they would find it.
 COMIEYE_PDFIUM = { value = "lib/libpdfium.so", relative = true }
+
+# Otherwise the programs would need the Visual C++ runtime, which not every Windows has.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
