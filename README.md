@@ -6,8 +6,8 @@
 
 **A blazing fast comic reader for one: you.**
 
-Hold Space and fly through 200 pages in about 4 seconds.[^speed] No accounts, no cloud, just you and your books, on the desktop of Linux and Windows
-and in web browsers. It reads ZIP, RAR, 7z, PDF and folders of images.
+Hold Space and fly through 200 pages in about 4 seconds.[^speed] No accounts, no cloud, just you and your books,
+on the desktop of Linux and Windows and in web browsers. It reads ZIP, RAR, 7z, PDF and folders of images.
 
 - **Turns pages as long as you hold the key.** The next pages are prepared ahead. The default pace is 50 pages per second, and you can change it.
 - **Made for large libraries.** New, changed and moved books are found by a scan. Search finds every word you type, anywhere in the name.
@@ -25,7 +25,8 @@ For the technology behind these points, see [What comieye offers, and how it wor
 
 ## Install
 
-comieye runs on Linux on x86-64 and arm64, and on Windows 10 and later on x86-64.
+- [Linux](#linux) on x86-64 and arm64: an apt repository, `.deb`, `.AppImage` and `.tar.gz`
+- [Windows](#windows) 10 and later on x86-64: an installer
 
 ### Linux
 
@@ -54,7 +55,7 @@ The commands below start with `comieye`. With an AppImage or `tar.gz`, type the 
 
 ### Windows
 
-Download `comieye-*-setup.exe` from the [releases](https://github.com/sugi/comieye/releases) and start it. It installs comieye for
+Download `comieye-*-setup.exe` from the [latest release](https://github.com/sugi/comieye/releases/latest) and start it. It installs comieye for
 your account only. There are no automatic updates: install a newer version over the old one.
 
 The installer is not signed, so Windows can say that it does not know the program. "More info" and then "Run anyway" starts it.

@@ -25,7 +25,8 @@ comieye が本のファイルを書き換えることはありません。行う
 
 ## インストール
 
-対応環境は、x86-64 と arm64 の Linux、x86-64 の Windows 10 以降です。
+- [Linux](#linux)（x86-64、arm64）：apt リポジトリ、`.deb`、`.AppImage`、`.tar.gz`
+- [Windows](#windows) 10 以降（x86-64）：インストーラー
 
 ### Linux
 
@@ -54,7 +55,7 @@ arm64 では、名前に `arm64` が入ったファイルを使ってくださ�
 
 ### Windows
 
-[リリースページ](https://github.com/sugi/comieye/releases)から `comieye-*-setup.exe` をダウンロードして実行します。使用中のアカウントにだけインストールされます。
+[最新リリース](https://github.com/sugi/comieye/releases/latest)から `comieye-*-setup.exe` をダウンロードして実行します。使用中のアカウントにだけインストールされます。
 自動更新はありません。新しいバージョンは上書きでインストールしてください。
 
 インストーラーには署名がないため、「WindowsによってPCが保護されました」と表示されることがあります。「詳細情報」を選び、「実行」を押すと起動します。
