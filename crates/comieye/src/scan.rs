@@ -2,7 +2,6 @@ use std::{fs::File, io::IsTerminal, path::PathBuf, time::Duration};
 
 use anyhow::{Context, Result, bail};
 use comieye_core::{
-    book::OpenOptions,
     db::Db,
     error::Cancel,
     places::Places,
@@ -61,10 +60,6 @@ pub fn run(args: Args) -> Result<()> {
     if args.no_thumbnails { Ok(()) } else { thumbs::after_scan() }
 }
 
-pub fn options(places: &Places) -> OpenOptions {
-    OpenOptions { temp: places.cache.join("unpacked") }
-}
-
 fn scan(child: bool) -> Result<Summary> {
     let places = Places::from_env();
     let settings = Settings::load(&places.settings)?;
@@ -88,13 +83,13 @@ fn scan(child: bool) -> Result<Summary> {
             eprint!("\r{done} of {total} ");
         }
     };
-    Ok(scan::scan(&db, &settings.library.roots, &options(&places), &Cancel::default(), &mut progress)?)
+    Ok(scan::scan(&db, &settings.library.roots, &places.open_options(), &Cancel::default(), &mut progress)?)
 }
 
 fn estimate(folders: Vec<PathBuf>) -> Result<()> {
     let places = Places::from_env();
     let roots = if folders.is_empty() { Settings::load(&places.settings)?.library.roots } else { folders };
-    let e = scan::estimate(&roots, 100, &options(&places), &Cancel::default())?;
+    let e = scan::estimate(&roots, 100, &places.open_options(), &Cancel::default())?;
     if e.measured == 0 {
         bail!("no books found");
     }

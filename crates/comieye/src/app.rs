@@ -9,9 +9,8 @@ use comieye_core::{db::Db, places::Places, settings::Settings};
 use serde_json::json;
 
 use crate::{
-    books::Books,
     caller::{self, Access},
-    jobs, scan, server,
+    jobs, server,
 };
 
 /// What the window sends on standard input, one JSON line each.
@@ -67,8 +66,7 @@ fn page_of(db: &Db, book: &Path) -> comieye_core::Result<String> {
 fn start(book: Option<PathBuf>, token: &str) -> Result<(server::Shared, String)> {
     let places = Places::from_env();
     let settings = Settings::load(&places.settings)?;
-    let books = Books::new(scan::options(&places));
-    let state = Arc::new(server::AppState::new(places, settings, Access::Desktop(token.into()), books)?);
+    let state = Arc::new(server::AppState::new(places, settings, Access::Desktop(token.into()))?);
     let page = match book {
         Some(b) => page_of(&state.db, &b)?,
         None => String::new(),

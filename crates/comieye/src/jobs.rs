@@ -66,18 +66,13 @@ pub struct Job {
     status: Mutex<Status>,
     /// The child ends when this pipe closes, also when this process is killed.
     child: Mutex<Option<ChildStdin>>,
-    /// Called after each run with whether there were changes.
-    finished: Box<dyn Fn(bool) + Send + Sync>,
+    /// Requested after each run, also when nothing changed, because its own last run may not have finished.
+    then: Option<Arc<Job>>,
 }
 
 impl Job {
-    pub fn new(command: &'static str, finished: impl Fn(bool) + Send + Sync + 'static) -> Arc<Self> {
-        Arc::new(Self {
-            command,
-            status: Mutex::default(),
-            child: Mutex::default(),
-            finished: Box::new(finished),
-        })
+    pub fn new(command: &'static str, then: Option<Arc<Job>>) -> Arc<Self> {
+        Arc::new(Self { command, status: Mutex::default(), child: Mutex::default(), then })
     }
 
     pub fn status(&self) -> Status {
@@ -99,11 +94,12 @@ impl Job {
         let job = self.clone();
         std::thread::spawn(move || {
             loop {
-                let changes = job.run().unwrap_or_else(|e| {
+                if let Err(e) = job.run() {
                     job.status.lock().unwrap().error = Some(e);
-                    false
-                });
-                (job.finished)(changes);
+                }
+                if let Some(next) = &job.then {
+                    next.request();
+                }
                 let mut s = job.status.lock().unwrap();
                 s.running = s.again;
                 if !std::mem::take(&mut s.again) {
@@ -113,7 +109,7 @@ impl Job {
         });
     }
 
-    fn run(&self) -> Result<bool, String> {
+    fn run(&self) -> Result<(), String> {
         let failed = |e: std::io::Error| format!("cannot run comieye {}: {e}", self.command);
         let mut child = Command::new(this_program().map_err(failed)?)
             .arg0("comieye")
@@ -135,7 +131,7 @@ impl Job {
                     (s.done, s.total, s.error) = (0, 0, None);
                     (s.unreadable, s.skipped) = (unreadable, skipped);
                     s.changes += changes as u64;
-                    result = Ok(changes);
+                    result = Ok(());
                 }
                 Ok(Report::Failed { error }) => result = Err(error),
                 Err(_) => eprintln!("{line}"),
@@ -177,13 +173,20 @@ pub fn listen_to_parent(heard: impl Fn(&str) + Send + 'static) {
     });
 }
 
+/// Waits until a terminal or the system asks this process to end.
+pub async fn told_to_end() {
+    match signal(SignalKind::terminate()) {
+        Ok(mut terminate) => tokio::select! { _ = terminate.recv() => (), _ = tokio::signal::ctrl_c() => () },
+        Err(_) => drop(tokio::signal::ctrl_c().await),
+    }
+}
+
 /// Ends this process when a terminal or the system asks for it, without leaving unpacked books behind.
 pub fn end_on_signals() {
     std::thread::spawn(|| {
         let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
         runtime.block_on(async {
-            let Ok(mut terminate) = signal(SignalKind::terminate()) else { return };
-            tokio::select! { _ = terminate.recv() => (), _ = tokio::signal::ctrl_c() => () }
+            told_to_end().await;
             book::remove_own();
             std::process::exit(130);
         });

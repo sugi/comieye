@@ -20,13 +20,11 @@ use axum::{
 use comieye_core::{db::Db, places::Places, settings::Settings};
 use futures_util::{StreamExt, stream};
 use qrcode::{EcLevel, QrCode, render::unicode::Dense1x2};
-use tokio::signal::unix::{SignalKind, signal};
 
 use crate::{
     auth::{self, Auth},
-    books::Books,
     caller::Access,
-    scan,
+    jobs,
     server::{self, AppState, Shared},
 };
 
@@ -75,7 +73,7 @@ pub fn run(args: Args) -> Result<()> {
     tokio::runtime::Runtime::new()?.block_on(async {
         listener.set_nonblocking(true)?;
         state.start_scans();
-        let end = async { tokio::select! { () = idle(&state, Duration::from_secs(idle_exit)) => (), () = told_to_end() => () } };
+        let end = async { tokio::select! { () = idle(&state, Duration::from_secs(idle_exit)) => (), () = jobs::told_to_end() => () } };
         serve(tokio::net::TcpListener::from_std(listener)?, state.clone(), end).await
     })
 }
@@ -95,8 +93,7 @@ pub fn state(places: Places, settings: Settings, ip: IpAddr) -> Result<Shared> {
     }
     let auth = Auth::new(db, settings.web.hosts.clone(), only_local);
     let web = Web { auth: Arc::new(auth), activity: Arc::default() };
-    let books = Books::new(scan::options(&places));
-    Ok(Arc::new(AppState::new(places, settings, Access::Web(Arc::new(web)), books)?))
+    Ok(Arc::new(AppState::new(places, settings, Access::Web(Arc::new(web)))?))
 }
 
 /// The socket that systemd opened for this process, as described in sd_listen_fds(3).
@@ -129,13 +126,6 @@ fn qr_code(url: &str) -> Result<String> {
     let code = QrCode::with_error_correction_level(url, EcLevel::L).map_err(|e| anyhow!("{e}"))?;
     let text = code.render().dark_color(Dense1x2::Dark).light_color(Dense1x2::Light).build();
     Ok(text.lines().map(|l| format!("\x1b[38;5;16;48;5;231m{l}\x1b[0m\n")).collect())
-}
-
-async fn told_to_end() {
-    match signal(SignalKind::terminate()) {
-        Ok(mut terminate) => tokio::select! { _ = terminate.recv() => (), _ = tokio::signal::ctrl_c() => () },
-        Err(_) => drop(tokio::signal::ctrl_c().await),
-    }
 }
 
 pub async fn serve(

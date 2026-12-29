@@ -51,12 +51,6 @@ impl Books {
         let row = row(db, id)?;
         let mut open = self.open.lock().unwrap();
         let known = open.iter().position(|o| o.id == id).map(|at| open.remove(at));
-        #[cfg(test)]
-        if let Some(k) = known.as_ref().filter(|k| k.stamp == Stamp { size: 0, mtime: 0 }) {
-            let k = k.clone();
-            open.extend(known);
-            return Ok(k);
-        }
         // The file can have changed since the last scan.
         let stamp = scan::examine(&row.path).map_err(|e| match e {
             comieye_core::Error::Io(e) => {
@@ -98,11 +92,10 @@ impl Books {
 
 #[cfg(test)]
 impl Books {
-    /// A book without a file. Its row must exist too.
-    pub fn with_open(book: Book) -> Self {
-        let (stamp, samples) = (Stamp { size: 0, mtime: 0 }, Arc::new(Samples::new(None)));
-        let open = Open { id: 1, stamp, book: Arc::new(book), samples };
-        Self { options: OpenOptions::default(), open: Mutex::new(vec![open]) }
+    /// A book whose pages do not come from its file.
+    pub fn put(&self, id: i64, stamp: Stamp, book: Book) {
+        let samples = Arc::new(Samples::new(None));
+        self.open.lock().unwrap().push(Open { id, stamp, book: Arc::new(book), samples });
     }
 }
 

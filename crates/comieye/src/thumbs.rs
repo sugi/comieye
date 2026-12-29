@@ -3,10 +3,7 @@ use std::{fs::File, io::IsTerminal, sync::Mutex};
 use anyhow::{Context, Result};
 use comieye_core::{db::Db, error::Cancel, places::Places, thumbs};
 
-use crate::{
-    jobs::{self, Report},
-    scan::options,
-};
+use crate::jobs::{self, Report};
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -57,7 +54,7 @@ fn make(wait: bool, first: &Mutex<Vec<i64>>, progress: &mut dyn FnMut(usize, usi
     } else if lock.try_lock().is_err() {
         return Ok(None);
     }
-    Ok(Some(thumbs::make(&db, &thumbs, &options(&places), first, &Cancel::default(), progress)?))
+    Ok(Some(thumbs::make(&db, &thumbs, &places.open_options(), first, &Cancel::default(), progress)?))
 }
 
 /// For this thread and the ones it starts from now on. On macOS for the whole process, which does nothing else after this.

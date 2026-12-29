@@ -77,8 +77,8 @@ fn start_with(
 ) -> Server {
     let mut settings = Settings::default();
     settings.web.hosts = hosts.iter().map(|h| h.to_string()).collect();
-    let mut state = web(&dir, settings);
-    open_book(&mut state, source);
+    let state = web(&dir, settings);
+    open_book(&state, source);
     Server::start(dir, state, idle_exit)
 }
 

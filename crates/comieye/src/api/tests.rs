@@ -55,8 +55,8 @@ fn serve(pages: usize, unpacked: usize) -> (Server, Arc<Recorder>) {
     let names = (0..pages).map(|p| format!("{p}.jpg")).collect();
     let source = Arc::new(Recorder { names, unpacked: AtomicUsize::new(unpacked), read: Mutex::default() });
     let dir = data();
-    let mut state = desktop(&dir, Settings::default());
-    open_book(&mut state, Source(source.clone()));
+    let state = desktop(&dir, Settings::default());
+    open_book(&state, Source(source.clone()));
     (Server::start(dir, state, LONG), source)
 }
 
