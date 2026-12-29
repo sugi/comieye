@@ -1,7 +1,7 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { test as base, expect, type Page } from "@playwright/test";
 
@@ -10,6 +10,16 @@ export { expect };
 const repository = join(import.meta.dirname, "../..");
 export const program = process.env.COMIEYE_BIN ?? join(repository, "target/debug/comieye");
 export const testBook = (name: string) => join(repository, "testbooks/out/set", name);
+
+/** Copies a test book into a library folder. `name` can have folders in it. */
+export function addBook(root: string, name: string, book = "jpeg-grey.zip") {
+  const path = join(root, name);
+  mkdirSync(dirname(path), { recursive: true });
+  copyFileSync(testBook(book), path);
+}
+
+/** Removes a folder in which a program that was just killed may still write. */
+export const remove = (dir: string) => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 
 /**
  * Call this after making thousands of hard links in `dir`, before anything there is stored. On btrfs an fsync goes through
@@ -52,6 +62,13 @@ export async function request(s: Started, method: string, path: string, body?: u
   const headers = { cookie: `comieye=${s.token}`, "content-type": "application/json" };
   const r = await fetch(new URL(`/api${path}`, s.url), { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
   return { status: r.status, body: await r.json().catch(() => null) as any };
+}
+
+/** The same, for a request that must succeed. Returns the body. */
+export async function call(...[s, method, path, body]: Parameters<typeof request>) {
+  const r = await request(s, method, path, body);
+  if (r.status >= 300) throw new Error(`${path}: ${r.status} ${JSON.stringify(r.body)}`);
+  return r.body;
 }
 
 /** Rows of the database in this data folder. */
@@ -177,7 +194,7 @@ export const test = base.extend<Fixtures>({
     });
     for (const s of running) {
       s.process.kill("SIGKILL");
-      rmSync(s.data, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      remove(s.data);
     }
   },
   signIn: async ({ page }, use) => {

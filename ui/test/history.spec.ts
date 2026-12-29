@@ -1,13 +1,8 @@
 import { copyFileSync, linkSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { commitLinks, expect, idOf, query, ReaderPage, request, setRoots, signIn, test, testBook, type Started } from "./app.ts";
+import { call, commitLinks, expect, idOf, query, ReaderPage, setRoots, signIn, test, testBook, type Started } from "./app.ts";
 
-const call = async (...[s, method, path, body]: Parameters<typeof request>) => {
-  const r = await request(s, method, path, body);
-  if (r.status >= 300) throw new Error(`${path}: ${r.status} ${JSON.stringify(r.body)}`);
-  return r.body;
-};
 const position = (s: Started) => query(s.data, "SELECT page FROM positions")[0]?.page;
 const pagesRead = (s: Started) => query(s.data, "SELECT pages_read FROM sessions ORDER BY started_at DESC")[0]?.pages_read;
 const own = async (s: Started, id = idOf(s)) => (await call(s, "GET", `/books/${id}/settings`)).own;

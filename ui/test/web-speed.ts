@@ -1,10 +1,11 @@
 // Time to prepare every page of a book for a browser on another device, with a limited network if asked for.
 //   COMIEYE_BIN=../target/release/comieye node test/web-speed.ts BOOK [--mbit 50] [--size 3840x2160] [--hold] [--loopback]
 // Prints the time, the size and quality that pages were asked for with, and how many turns each lasted.
-import { cpSync, rmSync } from "node:fs";
+import { cpSync } from "node:fs";
 import { basename, join } from "node:path";
 import { parseArgs } from "node:util";
 import { chromium } from "@playwright/test";
+import { remove } from "./app.ts";
 import { library, limitNetwork, logIn, serve } from "./web.ts";
 
 const { values: o, positionals: [book] } = parseArgs({ allowPositionals: true, options: {
@@ -42,5 +43,5 @@ try {
 } finally {
   await browser.close();
   s.process.kill();
-  rmSync(data, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  remove(data);
 }

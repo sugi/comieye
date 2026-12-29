@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { devices, type Page } from "@playwright/test";
-import { expect, program, ReaderPage, signIn, startProgram, test as base, watch } from "./app.ts";
+import { expect, program, ReaderPage, remove, signIn, startProgram, test as base, watch } from "./app.ts";
 import { drag, library, limitNetwork, logIn, ownAddress, PASSWORD, serve, setPassword, tap, throughWire, type Served } from "./web.ts";
 
 const BOOKS = { "海辺の猫 01.zip": "jpeg-grey.zip", "海辺の猫 02.zip": "long.zip", "Railway 01.zip": "wide-page.zip" };
@@ -15,7 +15,7 @@ const test = base.extend<Fixtures>({
     const running: Served[] = [];
     await use((s) => { running.push(s); return s; });
     for (const s of running) s.process.kill("SIGKILL");
-    for (const s of running) rmSync(s.data, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    for (const s of running) remove(s.data);
   },
   web: async ({ keep }, use) => {
     await use(async (settings, host) => keep(await serve(library(BOOKS, settings), host ? { host } : {})));
