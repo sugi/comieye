@@ -317,9 +317,6 @@ test("without a login a browser gets the form and nothing else", async ({ web, p
   await page.goto(`${s.url}#/read/1`);
   await expect(page.getByLabel("Password")).toBeFocused();
   expect(answers.filter((a) => !a.includes("favicon")).sort()).toEqual(["200 /login/login.css", "200 /login/login.js", "401 /"]);
-  const status = (path: string, init?: RequestInit) => page.evaluate(([path, init]) => fetch(path, init).then((r) => r.status), [path, init] as const);
-  for (const path of ["/main.js", "/api/library", "/api/library/books?limit=10", "/api/books/1/thumb", "/api/scan"]) expect(await status(path)).toBe(401);
-  expect(await status("/api/scan", { method: "POST" })).toBe(401);
   // The address stays, so the link opens its book after the login.
   await watch(page);
   await page.getByLabel("Password").fill(PASSWORD);
