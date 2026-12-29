@@ -18,7 +18,7 @@ export let menu: MenuItem[] = [];
 export async function loadMenu(signal: AbortSignal) {
   const { trash, open_with, commands } = await get<Actions>("/actions", signal);
   menu = commands.map((label, number) => ({ label, run: (b) => send("POST", `/books/${b.id}/commands/${number}`) }));
-  if (open_with) menu.unshift({ label: t("Open with…"), run: (b) => send("POST", `/books/${b.id}/open-with`) });
+  if (open_with) menu.unshift({ label: t("Open with…"), run: (b) => send("POST", `/books/${b.id}/open-with`, { title: t("Open with…"), other: t("Other…") }) });
   if (trash) menu.push({ label: t("Move to trash…"), run: moveToTrash });
 }
 

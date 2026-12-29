@@ -50,6 +50,7 @@ export const texts: Texts = {
   "Close": "Cerrar",
   "Cancel": "Cancelar",
   "Open with…": "Abrir con…",
+  "Other…": "Otro programa…",
   "Move to trash…": "Mover a la papelera…",
   "Move to trash": "Mover a la papelera",
   "Move “{name}” to the trash?": "¿Mover “{name}” a la papelera?",

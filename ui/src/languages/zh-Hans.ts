@@ -49,6 +49,7 @@ export const texts: Texts = {
   "Close": "关闭",
   "Cancel": "取消",
   "Open with…": "打开方式…",
+  "Other…": "其他…",
   "Move to trash…": "移到回收站…",
   "Move to trash": "移到回收站",
   "Move “{name}” to the trash?": "要将“{name}”移到回收站吗？",

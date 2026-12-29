@@ -94,7 +94,7 @@ You need Rust 1.100, Node.js 22.18 or later, and a C compiler. The first build d
 ./check.sh          # all checks except speed. ./check.sh lint runs one part
 ```
 
-On a Mac with Apple silicon, these commands work too. "Open with…" is missing there. `./package.sh` makes a `.dmg` that is not
+On a Mac with Apple silicon, these commands work too. `./package.sh` makes a `.dmg` that is not
 signed by a developer whom Apple knows, so macOS blocks it at first on any Mac that downloads it. The releases do not contain it yet.
 
 `./package.sh` makes the packages in `target/packages`. On Linux they need at least the glibc version of the computer that built them.

@@ -23,7 +23,7 @@ rpassword = "8.0.0"
 rust-embed = "8.14.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
-tokio = { version = "1.55.0", features = ["rt-multi-thread", "net", "io-util", "io-std", "time", "signal", "sync", "macros"] }
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "net", "io-util", "io-std", "time", "signal", "sync", "macros", "process"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = { version = "6.8.0", default-features = false, features = ["proxy", "tokio"] }

@@ -8,7 +8,7 @@ mod correction;
 mod error;
 mod jobs;
 mod page;
-#[cfg_attr(not(target_os = "linux"), path = "no_portal.rs")]
+#[cfg_attr(target_os = "macos", path = "portal_mac.rs")]
 mod portal;
 mod scan;
 mod serve;
