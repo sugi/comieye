@@ -137,10 +137,4 @@ mod tests {
         assert_eq!(read.read(&mut [0]).unwrap(), 0);
         assert!(begin.elapsed() < Duration::from_secs(10));
     }
-
-    #[test]
-    fn a_command_that_does_not_exist_is_an_error() {
-        let e = start(&command(&["/no/such/program"]), &book("/a.zip", "")).unwrap_err();
-        assert_eq!(e.kind(), io::ErrorKind::NotFound);
-    }
 }

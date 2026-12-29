@@ -105,3 +105,55 @@ impl Books {
         Self { options: OpenOptions::default(), open: Mutex::new(vec![open]) }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use testbooks::{tiny_pages, zip};
+
+    use super::*;
+
+    fn write(path: &Path, pages: usize) {
+        std::fs::write(path, zip(&tiny_pages(pages, 236), false)).unwrap();
+    }
+
+    fn library(dir: &Path) -> (Arc<Db>, Books) {
+        let books = Books::new(OpenOptions { temp: dir.join("unpacked") });
+        (Arc::new(Db::library(&dir.join("data")).unwrap()), books)
+    }
+
+    #[test]
+    fn a_book_is_opened_again_only_after_its_file_has_changed() {
+        let dir = tempfile::tempdir().unwrap();
+        let (db, books) = library(dir.path());
+        let path = dir.path().join("a.zip");
+        write(&path, 3);
+        let id = db.book_at(&path).unwrap();
+        let first = books.get(&db, id).unwrap();
+        assert!(Arc::ptr_eq(&first, &books.get(&db, id).unwrap()));
+        write(&path, 5);
+        assert_eq!((first.len(), books.get(&db, id).unwrap().len()), (3, 5));
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(books.get(&db, id).err().unwrap().0, StatusCode::NOT_FOUND);
+    }
+
+    #[test]
+    fn the_book_that_was_not_used_for_the_longest_time_is_closed() {
+        let dir = tempfile::tempdir().unwrap();
+        let (db, books) = library(dir.path());
+        let ids: Vec<i64> = (0..=KEEP_OPEN)
+            .map(|n| {
+                let path = dir.path().join(format!("{n}.zip"));
+                write(&path, n + 1);
+                db.book_at(&path).unwrap()
+            })
+            .collect();
+        let (last, first) = ids.split_last().unwrap();
+        for id in first.iter().chain([&first[0], last]) {
+            books.get(&db, *id).unwrap();
+        }
+        let open: Vec<i64> = books.open.lock().unwrap().iter().map(|o| o.id).collect();
+        assert_eq!(open, [&first[2..], &[first[0], *last]].concat());
+    }
+}
