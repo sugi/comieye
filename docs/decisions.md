@@ -52,8 +52,9 @@ On macOS the system moves the book (`trashItemAtURL`), so that Finder shows it. 
 drive, on APFS and on ExFAT stayed on their drive, and a book in a read-only folder was refused.
 
 On Windows the shell moves the book (`IFileOperation`), so that the Explorer shows it. By itself, the shell deletes for good what
-the Recycle Bin does not take, such as books on a network drive. comieye stops it before that: `PreDeleteItem` in
-`crates/core/src/trash/recycle_bin.rs`.
+the Recycle Bin does not take, such as books on a network drive or larger than the bin. comieye refuses those: `largest` and
+`PreDeleteItem` in `crates/core/src/trash/recycle_bin.rs`. The size of the bin is in the registry, in a place that Microsoft does
+not document. If that changes, the shell still has to ask the user before it deletes a book for good (`FOF_WANTNUKEWARNING`).
 
 ## Choices
 

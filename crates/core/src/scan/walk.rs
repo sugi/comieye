@@ -142,10 +142,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("a.zip");
         let file = File::create(&path).unwrap();
-        let far = Duration::new(1_700_000_000, 123_456_789);
+        // Windows counts in steps of 100.
+        let far = Duration::new(1_700_000_000, 123_456_700);
         for (time, expected) in [
             (UNIX_EPOCH, 0),
-            (UNIX_EPOCH + far, 1_700_000_000_123_456_789),
+            (UNIX_EPOCH + far, 1_700_000_000_123_456_700),
             (UNIX_EPOCH - Duration::from_millis(1250), -1_250_000_000),
         ] {
             file.set_modified(time).unwrap();
