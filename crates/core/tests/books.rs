@@ -199,6 +199,19 @@ fn sizes_come_from_image_headers() {
 }
 
 #[test]
+fn the_size_of_a_jpeg_can_come_after_long_metadata() {
+    let page = testbooks::page(0, SMALL, testbooks::Format::Jpeg);
+    let segment = [&[0xff, 0xe1, 0xff, 0xff][..], &[0; 0xfffd]].concat();
+    let page = [&page[..2], &segment.repeat(3), &page[2..]].concat();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("a.zip");
+    std::fs::write(&path, testbooks::zip(&[("1.jpg".into(), page)], false)).unwrap();
+    let book = Book::open(&path, &OpenOptions::default()).unwrap();
+    let sizes = book.wait_for_sizes(1, &Cancel::default()).unwrap();
+    assert_eq!(sizes, [PageSize::Pixels { w: SMALL.w as u32, h: SMALL.h as u32 }]);
+}
+
+#[test]
 fn original_size_keeps_every_pixel() {
     let book = open("pixel-pattern.zip").unwrap();
     let px = book.pixels(2, (0, 0), &Cancel::default()).unwrap();
