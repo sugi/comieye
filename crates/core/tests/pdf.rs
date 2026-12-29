@@ -247,6 +247,48 @@ fn a_page_with_more_than_the_image_is_drawn() {
     }
 }
 
+/// Adds a newer version of an image to the end of the file, as programs do that save only what changed. Its place is
+/// in a table, or for a hybrid file in the stream that belongs to the table.
+fn replace(file: &mut Vec<u8>, image: usize, n: usize, hybrid: bool) {
+    let end = String::from_utf8(file[file.len() - 30..].to_vec()).unwrap();
+    let older = end.split_whitespace().rev().nth(1).unwrap().to_string();
+    let mut add = |number: usize, entries: &str, data: &[u8]| {
+        let at = file.len();
+        let head = format!("{number} 0 obj\n<< {entries} /Length {} >>\nstream\n", data.len());
+        file.extend([head.as_bytes(), data, b"\nendstream\nendobj\n"].concat());
+        at
+    };
+    let entries =
+        "/Type /XObject /Subtype /Image /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode";
+    let at = add(image, &format!("{entries} {SAMPLES}"), &page(n, SMALL, Format::Jpeg));
+    let (places, stream) = if hybrid {
+        let entries = format!("/Type /XRef /Size 14 /W [1 4 0] /Index [{image} 1]");
+        let row = [&[1][..], &(at as u32).to_be_bytes()].concat();
+        ("0 0\n".to_string(), format!("/XRefStm {}", add(13, &entries, &row)))
+    } else {
+        (format!("{image} 1\n{at:010} 00000 n \n"), String::new())
+    };
+    let start = file.len();
+    let trailer = format!("trailer\n<< /Size 14 /Root 1 0 R /Prev {older} {stream} >>");
+    file.extend(format!("xref\n{places}{trailer}\nstartxref\n{start}\n%%EOF\n").bytes());
+}
+
+#[test]
+fn a_file_that_was_changed_shows_the_newest_images() {
+    let mut file = pdf::images(3, |_| SMALL).finish();
+    let images = [4, 7, 10];
+    replace(&mut file, images[1], 11, false);
+    replace(&mut file, images[2], 12, true);
+    replace(&mut file, images[1], 13, false);
+    let book = open(&file).unwrap();
+    for (n, newest) in [0, 13, 12].into_iter().enumerate() {
+        let PageData::Encoded(bytes) = book.source().read(n, (10, 10), &NOW()).unwrap() else {
+            panic!("page {n} was drawn")
+        };
+        assert!(bytes == page(newest, SMALL, Format::Jpeg), "page {n} is an older one");
+    }
+}
+
 #[test]
 fn images_that_need_pdfium_have_the_right_colours() {
     let grey = "/ColorSpace /DeviceGray /BitsPerComponent 8";
