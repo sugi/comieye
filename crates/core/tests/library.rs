@@ -1,3 +1,6 @@
+#[expect(dead_code, reason = "other tests use the rest")]
+mod common;
+
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -9,7 +12,7 @@ use comieye_core::{
     db::Db,
     error::Cancel,
     image::{decode, size},
-    scan::{self, Summary},
+    scan::Summary,
     search::{self, Folder, Query, Sort, Window},
     thumbs::{self, State},
 };
@@ -47,8 +50,7 @@ impl Lib {
     }
 
     fn scan(&self) -> Summary {
-        let options = OpenOptions::default();
-        scan::scan(&self.db, &self.roots, &options, &Cancel::default(), &mut |_, _| {}).unwrap()
+        common::scan(&self.db, &self.roots)
     }
 
     fn sql(&self, sql: &str) {
