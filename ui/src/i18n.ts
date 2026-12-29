@@ -1,3 +1,4 @@
+import { cookieIn, storeCookie } from "./cookie.ts";
 import * as de from "./languages/de.ts";
 import * as es from "./languages/es.ts";
 import * as fr from "./languages/fr.ts";
@@ -35,8 +36,8 @@ export function bestOf(wanted: readonly string[]): Language {
   return "en";
 }
 
-const stored = /(?:^|; )comieye-language=([\w-]+)/.exec(globalThis.document?.cookie ?? "")?.[1];
-/** The language chosen for this window. `null` follows the browser or the desktop. A cookie, for the reason given in `order.ts`. */
+const stored = cookieIn(globalThis.document?.cookie ?? "", "language");
+/** The language chosen for this window. `null` follows the browser or the desktop. */
 export const chosen: Language | null = known(stored) ? stored : null;
 // Unit tests run without a document, and give the same result on every computer.
 export const language: Language = chosen ?? (globalThis.document ? bestOf(navigator.languages) : "en");
@@ -45,9 +46,7 @@ export const locale = chosen ?? undefined;
 
 if (globalThis.document) document.documentElement.lang = language;
 
-export function choose(l: Language | null) {
-  document.cookie = `comieye-language=${l ?? ""}; path=/; max-age=${l ? 400 * 24 * 60 * 60 : 0}; samesite=strict`;
-}
+export const choose = (l: Language | null) => storeCookie("language", l ?? "");
 
 const fill = (text: string, values: Values) => text.replace(/\{(\w+)\}/g, (all, name: string) => String(values[name] ?? all));
 

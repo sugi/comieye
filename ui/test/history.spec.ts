@@ -1,13 +1,8 @@
 import { copyFileSync, linkSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { commitLinks, expect, idOf, query, ReaderPage, request, setRoots, signIn, test, testBook, type Started } from "./app.ts";
+import { call, commitLinks, expect, idOf, query, ReaderPage, setRoots, signIn, test, testBook, type Started } from "./app.ts";
 
-const call = async (...[s, method, path, body]: Parameters<typeof request>) => {
-  const r = await request(s, method, path, body);
-  if (r.status >= 300) throw new Error(`${path}: ${r.status} ${JSON.stringify(r.body)}`);
-  return r.body;
-};
 const position = (s: Started) => query(s.data, "SELECT page FROM positions")[0]?.page;
 const pagesRead = (s: Started) => query(s.data, "SELECT pages_read FROM sessions ORDER BY started_at DESC")[0]?.pages_read;
 const own = async (s: Started, id = idOf(s)) => (await call(s, "GET", `/books/${id}/settings`)).own;
@@ -69,6 +64,26 @@ test("turning pages without a pause stores the position now and then", async ({ 
   }
   expect(reports.length).toBeGreaterThanOrEqual(1);
   expect(reports.length).toBeLessThanOrEqual(2);
+});
+
+test("a report that fails is sent again", async ({ start, signIn, page }) => {
+  const s = await start(testBook("jpeg-grey.zip"));
+  await signIn(s);
+  await page.clock.install();
+  const reports: number[] = [];
+  await page.route("**/sessions/*", (route) => {
+    reports.push(route.request().postDataJSON().pages_read);
+    return reports.length === 1 ? route.abort() : route.continue();
+  });
+  const r = await show(page, s);
+  await page.clock.runFor(100);
+  await r.expectPages(0);
+  await page.clock.runFor(1500);
+  await expect.poll(() => reports).toEqual([1]);
+  expect(pagesRead(s)).toBeUndefined();
+  await page.clock.runFor(5500);
+  await expect.poll(() => pagesRead(s)).toBe(1);
+  expect(reports).toEqual([1, 1]);
 });
 
 test("leaving the reader right after a turn stores the position", async ({ start, signIn, page }) => {
