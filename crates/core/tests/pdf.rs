@@ -290,6 +290,28 @@ fn a_file_that_was_changed_shows_the_newest_images() {
 }
 
 #[test]
+fn only_images_with_the_usual_colour_profile_are_shown_as_they_are() {
+    let art = SMALL.color();
+    let two_bytes: Vec<u8> = "sRGB IEC61966-2.1".encode_utf16().flat_map(u16::to_be_bytes).collect();
+    let profiles = [(&b"sRGB IEC61966-2.1"[..], true), (&two_bytes, true), (b"Adobe RGB (1998)", false)];
+    let mut pdf = Pdf::default();
+    for (n, (name, _)) in profiles.iter().enumerate() {
+        let profile = [&[0; 200], *name, &[0; 200]].concat();
+        let profile = pdf.stream("/N 3 /Filter /FlateDecode", zlib(&profile));
+        let color = format!("/ColorSpace [/ICCBased {profile} 0 R] /BitsPerComponent 8 /Filter /DCTDecode");
+        let image = pdf.image(&format!("{SAMPLES} {color}"), page(n, art, Format::Jpeg));
+        pdf.image_page(art, image);
+    }
+    let book = open(&pdf.finish()).unwrap();
+    assert_eq!(sizes(&book), [EMBEDDED; 3]);
+    for (n, (_, usual)) in profiles.iter().enumerate() {
+        let data = book.source().read(n, SHEET, &NOW()).unwrap();
+        assert_eq!(matches!(data, PageData::Encoded(_)), *usual, "page {n}");
+        assert_eq!(page_number(&data.into_pixels().unwrap()), Some(n));
+    }
+}
+
+#[test]
 fn images_that_need_pdfium_have_the_right_colours() {
     let grey = "/ColorSpace /DeviceGray /BitsPerComponent 8";
     let jpeg = |value: u8| testbooks::encode(&vec![value; 600 * 880], 600, 880, 1, Format::Jpeg);
