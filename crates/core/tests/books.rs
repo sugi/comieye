@@ -97,6 +97,32 @@ fn the_first_page_of_a_pair_is_on_the_right_in_a_right_to_left_book() {
 }
 
 #[test]
+fn a_shorter_page_is_joined_at_half_the_height() {
+    let dir = tempfile::tempdir().unwrap();
+    // Multiples of 16, so that no block of the JPEG holds two colours.
+    let (tall, short) = ((96, 208, vec![60]), (80, 112, vec![200, 40, 90]));
+    for (name, (w, h, color)) in [("1.png", &tall), ("2.png", &short)] {
+        let png = testbooks::encode(&color.repeat(w * h), *w, *h, color.len(), testbooks::Format::Png);
+        std::fs::write(dir.path().join(name), png).unwrap();
+    }
+    let book = Book::open(dir.path(), &OpenOptions::default()).unwrap();
+    let view = View { fit: Fit::Original, ..VIEW };
+    for (rtl, tall_at, short_at) in [(false, 0, 96), (true, 80, 0)] {
+        let px = decode(&draw(&book, &[0, 1], &RenderSpec { view, rtl, ..SPEC }).unwrap().jpeg).unwrap();
+        assert_eq!((px.w, px.h, px.channels), (176, 208, 3));
+        for (i, got) in px.data.as_chunks::<3>().0.iter().enumerate() {
+            let (x, y) = (i % 176, i / 176);
+            let want = match () {
+                _ if (tall_at..tall_at + 96).contains(&x) => [60; 3],
+                _ if (short_at..short_at + 80).contains(&x) && (48..160).contains(&y) => [200, 40, 90],
+                _ => [0; 3],
+            };
+            assert!(got.iter().zip(want).all(|(a, b)| a.abs_diff(b) < 6), "{got:?} at {x},{y}, not {want:?}");
+        }
+    }
+}
+
+#[test]
 fn a_smaller_image_keeps_the_places_on_screen() {
     let book = open("jpeg-grey.zip").unwrap();
     let at_scale = |scale| draw(&book, &[1, 2], &RenderSpec { quality: 60, scale, ..SPEC }).unwrap();
