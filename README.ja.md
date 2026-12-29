@@ -7,7 +7,7 @@
 **自分ひとりのための、爆速コミックリーダー。**
 
 Space を押し続ければ、200 ページを約 4 秒でめくれます。[^speed]アカウント登録もクラウドも不要です。
-Linux デスクトップと Web ブラウザで使え、ZIP、RAR、7z、PDF、画像フォルダに対応しています。
+Linux と Windows のデスクトップ、Web ブラウザで使え、ZIP、RAR、7z、PDF、画像フォルダに対応しています。
 
 - **キーの長押しで高速にページ送り。** 次のページを先に準備します。速さは標準で毎秒 50 ページで、設定で変えられます。
 - **大量の本を管理。** 追加、変更、移動した本をスキャンで検出します。検索は部分一致で、複数の語を入れるとすべてを含む本に絞り込みます。
@@ -25,7 +25,9 @@ comieye が本のファイルを書き換えることはありません。行う
 
 ## インストール
 
-対応環境は x86-64 と arm64 の Linux です。
+対応環境は、x86-64 と arm64 の Linux、x86-64 の Windows 10 以降です。
+
+### Linux
 
 Debian 12 以降と Ubuntu 24.04 以降では、apt のリポジトリを追加します。以後は `sudo apt update && sudo apt upgrade` で comieye も更新されます。
 
@@ -49,6 +51,24 @@ sudo apt update && sudo apt install comieye
 arm64 では、名前に `arm64` が入ったファイルを使ってください。
 
 以下のコマンド例は `comieye` で始まります。AppImage と `tar.gz` では、そのファイルのパスに読み替えてください。
+
+### Windows
+
+[リリースページ](https://github.com/sugi/comieye/releases)から `comieye-*-setup.exe` をダウンロードして実行します。使用中のアカウントにだけインストールされます。
+自動更新はありません。新しいバージョンは上書きでインストールしてください。
+
+インストーラーには署名がないため、「WindowsによってPCが保護されました」と表示されることがあります。「詳細情報」を選び、「実行」を押すと起動します。
+ファイルのチェックサムは、同じリリースの `SHA256SUMS` にあります。PowerShell の `Get-FileHash` の結果と比べてください。
+
+PowerShell では、`serve` や `scan` などのコマンドと、本を直接開く場合とで、使うプログラムが違います。
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\comieye\resources\comieye\comieye.exe" serve
+& "$env:LOCALAPPDATA\Programs\comieye\comieye.exe" 本のファイル
+```
+
+アンインストールは、Windows の設定にある「インストールされているアプリ」から行います。
+設定と履歴は `%APPDATA%\comieye` と `%LOCALAPPDATA%\comieye` に残ります。不要なら、これらのフォルダを削除してください。
 
 ## 使い方
 
@@ -98,8 +118,7 @@ Apple silicon の Mac でもこれらのコマンドが使えます。
 `./package.sh` で作成される `.dmg` には、Apple に登録された開発者の署名がありません。そのため、ダウンロードした Mac では最初に起動を止められます。リリースにはまだ含めていません。
 
 x86-64 の Windows では、Visual Studio の C++ ビルドツールを入れて、Git Bash で実行します。
-`./package.sh` で作成されるインストーラーには署名がないため、起動前に Windows が警告することがあります。リリースにはまだ含めていません。
-インストール後に `serve` などのコマンドを使うには、インストール先の `resources\comieye\comieye.exe` を実行します。
+`./package.sh` でインストーラーを作成します。
 
 `./package.sh` で `target/packages` にパッケージを作成します。Linux での動作には、ビルドした環境と同じかそれ以降の glibc が必要です。
 `contrib/package/build.sh` を使うと、Debian 12 のコンテナ内で作成します。podman が必要です。

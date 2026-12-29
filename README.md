@@ -6,7 +6,7 @@
 
 **A blazing fast comic reader for one: you.**
 
-Hold Space and fly through 200 pages in about 4 seconds.[^speed] No accounts, no cloud, just you and your books, on the Linux desktop
+Hold Space and fly through 200 pages in about 4 seconds.[^speed] No accounts, no cloud, just you and your books, on the desktop of Linux and Windows
 and in web browsers. It reads ZIP, RAR, 7z, PDF and folders of images.
 
 - **Turns pages as long as you hold the key.** The next pages are prepared ahead. The default pace is 50 pages per second, and you can change it.
@@ -25,7 +25,9 @@ For the technology behind these points, see [What comieye offers, and how it wor
 
 ## Install
 
-comieye runs on Linux on x86-64 and arm64.
+comieye runs on Linux on x86-64 and arm64, and on Windows 10 and later on x86-64.
+
+### Linux
 
 On Debian 12, Ubuntu 24.04 and later, add the apt repository. `sudo apt update && sudo apt upgrade` then also updates comieye:
 
@@ -49,6 +51,24 @@ Or download a package from the [releases](https://github.com/sugi/comieye/releas
 On arm64, take the files with `arm64` in the name.
 
 The commands below start with `comieye`. With an AppImage or `tar.gz`, type the path of that file instead.
+
+### Windows
+
+Download `comieye-*-setup.exe` from the [releases](https://github.com/sugi/comieye/releases) and start it. It installs comieye for
+your account only. There are no automatic updates: install a newer version over the old one.
+
+The installer is not signed, so Windows can say that it does not know the program. "More info" and then "Run anyway" starts it.
+`SHA256SUMS` in the same release has the checksum of the file, which `Get-FileHash` in PowerShell shows.
+
+In PowerShell, commands such as `serve` and `scan` and the opening of a book belong to two different programs:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\comieye\resources\comieye\comieye.exe" serve
+& "$env:LOCALAPPDATA\Programs\comieye\comieye.exe" BOOK
+```
+
+Remove comieye in the settings of Windows, under the installed apps. Your settings and history stay in `%APPDATA%\comieye` and
+`%LOCALAPPDATA%\comieye`. Delete these folders if you do not want them any more.
 
 ## Use
 
@@ -97,9 +117,7 @@ You need Rust 1.100, Node.js 22.18 or later, and a C compiler. The first build d
 On a Mac with Apple silicon, these commands work too. `./package.sh` makes a `.dmg` that is not
 signed by a developer whom Apple knows, so macOS blocks it at first on any Mac that downloads it. The releases do not contain it yet.
 
-On Windows on x86-64, run them in Git Bash, with the C++ build tools of Visual Studio installed. `./package.sh` makes an installer
-without a signature, so Windows can warn before it starts. The releases do not contain it yet. After the installation, commands
-such as `serve` belong to `resources\comieye\comieye.exe` in the folder of the program.
+On Windows on x86-64, run them in Git Bash, with the C++ build tools of Visual Studio installed. `./package.sh` makes the installer.
 
 `./package.sh` makes the packages in `target/packages`. On Linux they need at least the glibc version of the computer that built them.
 `contrib/package/build.sh` makes them in a Debian 12 container instead, and needs podman.

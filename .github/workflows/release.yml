@@ -64,7 +64,6 @@ jobs:
           path: target/packages/comieye*
           if-no-files-found: error
 
-  # Not part of the release yet, because it is not signed and new.
   windows:
     runs-on: windows-2025
     timeout-minutes: 60
@@ -83,9 +82,9 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages-windows
-          path: target/packages/comieye*
+          path: target/packages/comieye*.exe
           if-no-files-found: error
-      - name: Install it and open a book
+      - name: Install it, open a book, install it again and remove it
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -107,6 +106,14 @@ jobs:
           Get-Process comieye | Where-Object MainWindowHandle -ne 0 | ForEach-Object { $_.CloseMainWindow() }
           Start-Sleep 5
           if (Get-Process comieye -ErrorAction Ignore) { throw "comieye still runs after its window was closed" }
+          $data = "$env:LOCALAPPDATA/comieye/library.db"
+          if (-not (Test-Path $data)) { throw "there is no $data" }
+          Start-Process -Wait (Get-Item target/packages/comieye*setup.exe) /S
+          & "$place/resources/comieye/comieye.exe" help | Out-Null
+          Start-Process -Wait "$place/Uninstall comieye.exe" /S
+          Start-Sleep 10
+          if (Test-Path "$place/comieye.exe") { throw "comieye is still installed" }
+          if (-not (Test-Path $data)) { throw "the history is gone" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -116,7 +123,7 @@ jobs:
 
   release:
     if: github.ref_type == 'tag'
-    needs: [checks, packages]
+    needs: [checks, packages, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # Holds the signing key, and gives it only to tags. The job that builds never sees it.
@@ -129,8 +136,8 @@ jobs:
           persist-credentials: false
       - name: Fetch the packages of this run
         run: |
-          for processor in amd64 arm64; do
-            gh run download "$GITHUB_RUN_ID" --name "packages-$processor" --dir packages
+          for name in amd64 arm64 windows; do
+            gh run download "$GITHUB_RUN_ID" --name "packages-$name" --dir packages
           done
           cd packages && sha256sum comieye* | tee SHA256SUMS
         env:
