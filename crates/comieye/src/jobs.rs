@@ -2,11 +2,9 @@
 
 use std::{
     collections::HashMap,
-    fs,
     io::{BufRead, BufReader, Write},
-    os::unix::{fs::MetadataExt, process::CommandExt},
     path::{Path, PathBuf},
-    process::{ChildStdin, Command, Stdio},
+    process::{ChildStdin, Stdio},
     sync::{
         Arc, Mutex,
         mpsc::{self, RecvTimeoutError},
@@ -14,10 +12,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use comieye_core::{book, settings::Settings};
+use comieye_core::{FileId, book, file_id, settings::Settings};
 use notify::{EventKind, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
-use tokio::signal::unix::{SignalKind, signal};
+
+use crate::os;
 
 /// One line that a job prints for each step.
 #[derive(Serialize, Deserialize)]
@@ -111,8 +110,8 @@ impl Job {
 
     fn run(&self) -> Result<(), String> {
         let failed = |e: std::io::Error| format!("cannot run comieye {}: {e}", self.command);
-        let mut child = Command::new(this_program().map_err(failed)?)
-            .arg0("comieye")
+        let mut child = os::this_program()
+            .map_err(failed)?
             .args([self.command, "--child"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -150,11 +149,6 @@ impl Job {
     }
 }
 
-fn this_program() -> std::io::Result<PathBuf> {
-    // Still this program after an update has replaced its file.
-    if cfg!(target_os = "linux") { Ok("/proc/self/exe".into()) } else { std::env::current_exe() }
-}
-
 /// Ends this process when standard input closes, which the system does even if the parent is killed.
 pub fn end_with_parent() {
     listen_to_parent(|_| {});
@@ -175,10 +169,7 @@ pub fn listen_to_parent(heard: impl Fn(&str) + Send + 'static) {
 
 /// Waits until a terminal or the system asks this process to end.
 pub async fn told_to_end() {
-    match signal(SignalKind::terminate()) {
-        Ok(mut terminate) => tokio::select! { _ = terminate.recv() => (), _ = tokio::signal::ctrl_c() => () },
-        Err(_) => drop(tokio::signal::ctrl_c().await),
-    }
+    tokio::select! { () = os::asked_to_end() => (), _ = tokio::signal::ctrl_c() => () }
 }
 
 /// Ends this process when a terminal or the system asks for it, without leaving unpacked books behind.
@@ -199,9 +190,9 @@ const LONGEST: Duration = Duration::from_secs(30);
 const FOLDERS: Duration = Duration::from_secs(10);
 
 /// The library folders, each with what is mounted there at the moment.
-fn folders(settings: &Path) -> Option<HashMap<PathBuf, (u64, u64)>> {
+fn folders(settings: &Path) -> Option<HashMap<PathBuf, FileId>> {
     let roots = Settings::load(settings).ok()?.library.roots;
-    Some(roots.into_iter().filter_map(|r| fs::metadata(&r).ok().map(|m| (r, (m.dev(), m.ino())))).collect())
+    Some(roots.into_iter().filter_map(|r| file_id(&r).ok().map(|id| (r, id))).collect())
 }
 
 /// Asks for a scan at the start, and after files in the library change. Waits for a quiet moment, because copying

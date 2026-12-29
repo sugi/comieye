@@ -13,7 +13,8 @@ What the [design](design.md) left open, and what comieye cannot do.
   Pages are drawn in a process of their own, `comieye-pdf`, with limits: `MEMORY`, `LONGEST` and `AT_ONCE` in
   `crates/core/src/book/pdf/drawer.rs`.
 - **On macOS the memory limit for drawing a PDF page can be passed for a moment.** The system refuses the limit that Linux
-  has, so `comieye-pdf` looks at its own memory every 2 ms and ends when it is over: `limit_memory` in the same file.
+  has, so `comieye-pdf` looks at its own memory every 2 ms and ends when it is over: `limit_memory` in
+  `crates/core/src/os/macos.rs`.
 - **The `.dmg` for macOS is signed without a Developer ID and not checked by Apple.** macOS blocks the first start of a download,
   and may ask again for access to folders after an update. `electron/entitlements.plist` lets the programs load libraries of
   other teams, because this signature names no team and PDFium would be refused.
@@ -73,7 +74,7 @@ drive, on APFS and on ExFAT stayed on their drive, and a book in a read-only fol
 | Books never read come last when sorted by last read, in both directions | They have no date | `matching` in the same file |
 | The order of the library is remembered, separately for the desktop window and each browser. Folder and search are forgotten when the window closes | A phone can show another order than the desktop | `ui/src/library/order.ts`, `kept` in `ui/src/library/library.ts` |
 | Books that cannot be read are listed with their error | You see which files are damaged | `LISTED` in `crates/core/src/search.rs` |
-| Drives that cannot rename without replacing are refused, probably some network drives | Otherwise a file in the trash could be overwritten | `take` in `crates/core/src/trash.rs` |
+| Drives that cannot rename without replacing are refused, probably some network drives | Otherwise a file in the trash could be overwritten | `rename` in `crates/core/src/trash/mod.rs` |
 | When a book is a link, only the link goes to the trash | What it leads to may be used elsewhere | `without_links` in the same file |
 | `{dir}` of a book that is a folder means the folder around it | The same as for a file | `start` in `crates/comieye/src/commands.rs` |
 | PDF pages that are one image give that image without PDFium, read by code of our own | PDFium does one thing at a time and would reach only about 30 pages/s | `image` in `crates/core/src/book/pdf.rs` |

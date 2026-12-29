@@ -43,6 +43,9 @@ Done means every item under [Acceptance](#acceptance) has been checked on a real
 | `ui/` | The only UI, in TypeScript. Used by Electron and by browsers |
 | `electron/` | Thin shell: starts the program, opens a window, handles full screen |
 
+In both crates, the module `os` holds what works differently on each operating system. The exceptions are the trash
+(`crates/core/src/trash`), the folders for comieye's own files (`places.rs`) and "Open with…" (`portal*.rs`).
+
 ### Processes
 
 - **Desktop:** Electron starts `comieye` as a child, on a loopback port with a random token for that launch.

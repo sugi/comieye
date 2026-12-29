@@ -3,7 +3,6 @@
 use std::{
     io::IsTerminal,
     net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, UdpSocket},
-    os::fd::{FromRawFd, OwnedFd},
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -24,7 +23,7 @@ use qrcode::{EcLevel, QrCode, render::unicode::Dense1x2};
 use crate::{
     auth::{self, Auth},
     caller::Access,
-    jobs,
+    jobs, os,
     server::{self, AppState, Shared},
 };
 
@@ -50,7 +49,7 @@ const LAST_REQUESTS: Duration = Duration::from_secs(5);
 pub fn run(args: Args) -> Result<()> {
     let places = Places::from_env();
     let settings = Settings::load(&places.settings)?;
-    let listener = match from_systemd()? {
+    let listener = match os::given_socket()? {
         Some(l) => l,
         None => {
             let address = args.address.unwrap_or(settings.web.address);
@@ -94,19 +93,6 @@ pub fn state(places: Places, settings: Settings, ip: IpAddr) -> Result<Shared> {
     let auth = Auth::new(db, settings.web.hosts.clone(), only_local);
     let web = Web { auth: Arc::new(auth), activity: Arc::default() };
     Ok(Arc::new(AppState::new(places, settings, Access::Web(Arc::new(web)))?))
-}
-
-/// The socket that systemd opened for this process, as described in sd_listen_fds(3).
-fn from_systemd() -> Result<Option<TcpListener>> {
-    let number = |name| std::env::var(name).ok().and_then(|v| v.parse::<u32>().ok());
-    if number("LISTEN_PID") != Some(std::process::id()) {
-        return Ok(None);
-    }
-    ensure!(number("LISTEN_FDS") == Some(1), "the socket unit must have exactly one ListenStream");
-    // SAFETY: systemd opened descriptor 3 for this process, and nothing else here knows about it.
-    let socket = unsafe { OwnedFd::from_raw_fd(3) };
-    // The copy is closed in child processes. They would otherwise keep the port open.
-    Ok(Some(socket.try_clone()?.into()))
 }
 
 /// The address to type into a browser. Nothing is sent to find it.

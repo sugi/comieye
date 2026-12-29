@@ -1,11 +1,11 @@
 use std::{
     collections::HashSet,
     fs::{self, Metadata},
-    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
+    time::UNIX_EPOCH,
 };
 
-use crate::{Error, Result, book::is_page_name, db::Stamp, error::Cancel};
+use crate::{Error, Result, book::is_page_name, db::Stamp, error::Cancel, os};
 
 const ARCHIVES: [&str; 7] = ["zip", "cbz", "rar", "cbr", "7z", "cb7", "pdf"];
 
@@ -31,7 +31,11 @@ pub struct Walked {
 }
 
 fn stamp(m: &Metadata) -> Stamp {
-    Stamp { size: m.len() as i64, mtime: m.mtime() * 1_000_000_000 + m.mtime_nsec() }
+    let mtime = m.modified().map_or(0, |t| match t.duration_since(UNIX_EPOCH) {
+        Ok(after) => after.as_nanos() as i64,
+        Err(before) => -(before.duration().as_nanos() as i64),
+    });
+    Stamp { size: m.len() as i64, mtime }
 }
 
 /// A folder's own time does not change when a file in it is overwritten, so its pages count too.
@@ -48,13 +52,14 @@ pub fn walk(root: &Path, cancel: &Cancel) -> Result<Walked> {
     let mut folders = vec![root.to_path_buf()];
     while let Some(dir) = folders.pop() {
         cancel.check()?;
-        let (Ok(own), Ok(entries)) = (fs::metadata(&dir), fs::read_dir(&dir)) else {
+        let (Ok(own), Ok(id), Ok(entries)) = (fs::metadata(&dir), os::file_id(&dir), fs::read_dir(&dir))
+        else {
             if dir != root {
                 out.unreadable.push(dir);
             }
             continue;
         };
-        if !seen.insert((own.dev(), own.ino())) {
+        if !seen.insert(id) {
             continue;
         }
         let (mut folder, mut count, mut failed) = (None, 0, false);
@@ -120,4 +125,31 @@ pub fn examine(path: &Path) -> Result<Stamp> {
         }
     }
     folder.ok_or(Error::NotABook)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        fs::File,
+        time::{Duration, UNIX_EPOCH},
+    };
+
+    use super::*;
+
+    /// Books would all be read again if the same time gave another number.
+    #[test]
+    fn the_time_of_a_file_is_stored_in_nanoseconds_since_1970() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.zip");
+        let file = File::create(&path).unwrap();
+        let far = Duration::new(1_700_000_000, 123_456_789);
+        for (time, expected) in [
+            (UNIX_EPOCH, 0),
+            (UNIX_EPOCH + far, 1_700_000_000_123_456_789),
+            (UNIX_EPOCH - Duration::from_millis(1250), -1_250_000_000),
+        ] {
+            file.set_modified(time).unwrap();
+            assert_eq!(examine(&path).unwrap(), Stamp { size: 0, mtime: expected });
+        }
+    }
 }

@@ -4,7 +4,6 @@ mod books;
 
 use std::{
     fs,
-    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     sync::Mutex,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -14,7 +13,7 @@ use rusqlite::{Connection, ErrorCode, TransactionBehavior, functions::FunctionFl
 
 pub use books::{BookRow, Stamp};
 
-use crate::{Error, Result, text::sort_key};
+use crate::{Error, Result, os, text::sort_key};
 
 /// Each entry upgrades the database by one version. Never change an entry that was released, add a new one.
 const LIBRARY: &[&str] = &[
@@ -73,7 +72,7 @@ impl Db {
     pub fn web(data: &Path) -> Result<Self> {
         fs::create_dir_all(data)?;
         // SQLite gives its side files the permissions of this one.
-        fs::OpenOptions::new().append(true).create(true).mode(0o600).open(data.join("web.db"))?;
+        os::create_private_file(&data.join("web.db"))?;
         Self::open(data, "web.db", WEB, false)
     }
 

@@ -174,9 +174,11 @@ fn read_known(c: &Connection) -> Result<HashMap<String, Known>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// With slashes on every system, because searches and the UI split it there.
 fn folder_of(root: &Path, path: &Path) -> String {
     let folder = path.strip_prefix(root).ok().and_then(Path::parent);
-    folder.map_or(String::new(), |f| f.to_string_lossy().into_owned())
+    let names = folder.into_iter().flatten().map(|name| name.to_string_lossy());
+    names.collect::<Vec<_>>().join("/")
 }
 
 fn analyze_all(

@@ -8,11 +8,11 @@ use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fs::File,
     io::Read,
-    os::unix::fs::FileExt,
     sync::{Arc, Mutex},
 };
 
 use super::MAX_PAGE_BYTES;
+use crate::os;
 
 /// Longest text of one object or cross-reference table.
 const MAX_TEXT: usize = 16 << 20;
@@ -277,7 +277,7 @@ impl Objects {
     fn read(&self, at: u64, len: usize) -> Option<Vec<u8>> {
         let len = (len as u64).min(self.len.checked_sub(at)?);
         let mut data = vec![0; len as usize];
-        self.file.read_exact_at(&mut data, at).ok()?;
+        os::read_exact_at(&self.file, &mut data, at).ok()?;
         Some(data)
     }
 
