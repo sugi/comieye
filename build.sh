@@ -7,6 +7,7 @@ cd "$(dirname "$0")"
 [ -d electron/node_modules ] || (cd electron && npm ci --no-fund --no-audit)
 electron=electron/node_modules/electron/dist/electron
 [ "$(uname)" != Darwin ] || electron=electron/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron
+case "$(uname)" in MINGW*) electron=electron/node_modules/electron/dist/electron.exe ;; esac
 [ -x "$electron" ] || (cd electron/node_modules/electron && node install.js)
 scripts/fetch-pdfium.sh
 (cd ui && npm run --silent build)

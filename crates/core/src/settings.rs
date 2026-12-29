@@ -3,6 +3,7 @@
 use std::{
     collections::BTreeMap,
     fs,
+    io::Write,
     net::{Ipv4Addr, SocketAddr},
     path::{Path, PathBuf},
 };
@@ -334,7 +335,7 @@ fn to_toml(v: &Value) -> Result<toml_edit::Value> {
             let mut list = Array::new();
             // Paths get a line each, and keys stay together.
             let several = all.len() > 1
-                && all.iter().any(|v| v.as_str().is_some_and(|s| s.contains('/') && s.len() > 1));
+                && all.iter().any(|v| v.as_str().is_some_and(|s| s.contains(['/', '\\']) && s.len() > 1));
             for v in all {
                 let mut v = to_toml(v)?;
                 if several {
@@ -359,11 +360,13 @@ fn replace(path: &Path, text: &str) -> Result<()> {
     fs::create_dir_all(folder)?;
     let new = folder.join(format!(".settings.toml.{}", std::process::id()));
     let written = (|| {
-        fs::write(&new, text)?;
+        let mut file = fs::File::create(&new)?;
+        file.write_all(text.as_bytes())?;
         if let Ok(m) = fs::metadata(&path) {
             fs::set_permissions(&new, m.permissions())?;
         }
-        fs::File::open(&new)?.sync_all()?;
+        file.sync_all()?;
+        drop(file);
         fs::rename(&new, &path)
     })();
     if written.is_err() {
@@ -457,6 +460,11 @@ impl Settings {
 mod tests {
     use super::*;
 
+    /// On Windows, a full path has a drive.
+    fn full(path: &str) -> String {
+        if cfg!(windows) { format!("C:{path}") } else { path.into() }
+    }
+
     #[test]
     fn the_values_in_the_documentation_are_the_defaults() {
         let text = include_str!("../../../docs/settings.md");
@@ -499,19 +507,23 @@ mod tests {
         let text = "# mine\n[view]\nspread = false # not on this screen\nfit = \"width\"\n\n\
                     [[commands]]\nname = \"x\"\nrun = [\"y\"]\n";
         fs::write(&path, text).unwrap();
-        std::os::unix::fs::symlink(&path, &link).unwrap();
+        #[cfg(unix)]
+        use std::os::unix::fs::symlink;
+        #[cfg(windows)]
+        use std::os::windows::fs::symlink_file as symlink;
+        symlink(&path, &link).unwrap();
         let s = store(&link, "view.spread", Some(&json!(true))).unwrap();
         assert!(s.view.spread && s.view.fit == Fit::Width);
         assert_eq!(fs::read_to_string(&path).unwrap(), text.replace("false", "true"));
         assert!(link.is_symlink());
 
-        let roots = json!(["/a \"b\"", "/c"]);
+        let roots = json!([full("/a \"b\""), full("/c")]);
         assert_eq!(store(&link, "library.roots", Some(&roots)).unwrap().library.roots.len(), 2);
         assert_eq!(store(&link, "view.fit", None).unwrap().view.fit, Fit::Both);
         store(&link, "enhance.gamma", Some(&json!(1.25))).unwrap();
         let s = Settings::load(&path).unwrap();
         assert_eq!((s.enhance.gamma, s.commands.len(), s.view.spread), (1.25, 1, true));
-        assert_eq!(s.library.roots[0], Path::new("/a \"b\""));
+        assert_eq!(s.library.roots[0], Path::new(&full("/a \"b\"")));
         assert!(fs::read_to_string(&path).unwrap().starts_with("# mine\n"));
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
 
@@ -528,7 +540,7 @@ mod tests {
         for (key, value) in [
             ("enhance.gamma", json!(99)),
             ("library.roots", json!(["books"])),
-            ("library.roots", json!(["/a", "/a/b"])),
+            ("library.roots", json!([full("/a"), full("/a/b")])),
             ("web.address", json!("here")),
             ("web.hosts", json!(["http://x"])),
             ("view.fit", json!(null)),
@@ -658,7 +670,7 @@ mod tests {
             "[view]\nfit = \"wide\"",
             "[veiw]",
             "[library]\nroots = [\"books\"]",
-            "[library]\nroots = [\"/a/b\", \"/a\"]",
+            &format!("[library]\nroots = [{:?}, {:?}]", full("/a/b"), full("/a")),
             "[enhance]\ngamma = 99.0",
             "[reading]\nprepared_mb = 1",
             "[[commands]]\nname = \"x\"\nrun = []",

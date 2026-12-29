@@ -1,11 +1,17 @@
-//! Moves books to the system trash, as the FreeDesktop trash specification 1.0 describes, or on macOS with Finder's.
+//! Moves books to the system trash, as the FreeDesktop trash specification 1.0 describes, or to the one that Finder or
+//! the Explorer shows.
 //!
 //! The only thing ever done to a file of a book is a rename that replaces nothing. The `trash` crate is not used:
 //! when a rename fails it copies the book to another drive and deletes the original, even page by page.
 
-#[cfg(target_os = "macos")]
-mod finder;
+#[cfg(unix)]
 mod freedesktop;
+#[cfg(target_os = "macos")]
+#[path = "finder.rs"]
+mod system;
+#[cfg(windows)]
+#[path = "recycle_bin.rs"]
+mod system;
 
 use std::{
     io::{self, ErrorKind},
@@ -13,7 +19,6 @@ use std::{
 };
 
 use rusqlite::{OptionalExtension, params};
-use rustix::fs::{CWD, RenameFlags, renameat_with};
 use serde::Serialize;
 
 use crate::{
@@ -27,10 +32,11 @@ use crate::{
 #[derive(Clone, Debug)]
 pub enum Place {
     /// As FreeDesktop describes it, in this folder. Books on another drive go to the trash of that drive.
+    /// On Windows only for trials, without receipts and for books on the same drive.
     Folder(PathBuf),
-    /// The one that Finder shows. The system also chooses it by drive.
-    #[cfg(target_os = "macos")]
-    Finder,
+    /// The one that Finder or the Explorer shows. The system also chooses it by drive.
+    #[cfg(any(target_os = "macos", windows))]
+    System,
 }
 
 /// What goes to the trash with a book.
@@ -90,6 +96,7 @@ pub fn move_book(db: &Db, id: i64, place: &Place) -> Result<Vec<i64>> {
     {
         return Err(Error::Trash("This is a library folder itself, so comieye does not move it.".into()));
     }
+    #[cfg(unix)]
     let date = db.with(|c| {
         Ok(c.query_row("SELECT strftime('%Y-%m-%dT%H:%M:%S', 'now', 'localtime')", [], |r| {
             r.get::<_, String>(0)
@@ -98,9 +105,12 @@ pub fn move_book(db: &Db, id: i64, place: &Place) -> Result<Vec<i64>> {
     let mut files = vec![path.clone()];
     files.extend(book::other_files(&path));
     match place {
+        #[cfg(unix)]
         Place::Folder(home) => freedesktop::take_all(home, &files, &date),
-        #[cfg(target_os = "macos")]
-        Place::Finder => finder::take_all(&files).map(drop),
+        #[cfg(windows)]
+        Place::Folder(home) => system::take_all_to(home, &files),
+        #[cfg(any(target_os = "macos", windows))]
+        Place::System => system::take_all(&files).map(drop),
     }
     .map_err(refused)?;
     db.write(|c| {
@@ -150,7 +160,21 @@ fn all_or_none<T>(
     Ok(taken)
 }
 
-/// Fails when there is something at the new place already.
+/// Fails when there is something at the new place already, and when that is on another drive.
+#[cfg(unix)]
 fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    use rustix::fs::{CWD, RenameFlags, renameat_with};
     Ok(renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE)?)
+}
+
+/// Fails when there is something at the new place already, and when that is on another drive.
+#[cfg(windows)]
+fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    use windows::{
+        Win32::Storage::FileSystem::{MOVE_FILE_FLAGS, MoveFileExW},
+        core::HSTRING,
+    };
+    // SAFETY: both names end with a zero. Without flags, nothing is replaced or copied.
+    unsafe { MoveFileExW(&HSTRING::from(from), &HSTRING::from(to), MOVE_FILE_FLAGS(0)) }
+        .map_err(|_| io::Error::last_os_error())
 }

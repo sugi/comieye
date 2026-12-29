@@ -4,7 +4,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde_json::Value;
 
 use super::{Db, now};
-use crate::{Error, Result, book::PageSize, scan, settings::Overrides};
+use crate::{Error, Result, book::PageSize, os, scan, settings::Overrides};
 
 /// Size and time of the file a derived value was made from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -60,7 +60,7 @@ impl Db {
 
     /// Id of a book opened by path. A book that was renamed since the last scan keeps its row. One outside the library is added without a root.
     pub fn book_at(&self, path: &std::path::Path) -> Result<i64> {
-        let path = path.canonicalize()?;
+        let path = os::full_path(path)?;
         let found = scan::examine(&path)?;
         let text = path.to_str().ok_or(Error::Unsupported("a file name that is not UTF-8".into()))?;
         let name = path.file_name().unwrap_or_default().to_string_lossy();

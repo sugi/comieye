@@ -97,6 +97,10 @@ Rust 1.100、Node.js 22.18 以降、C コンパイラが必要です。初回の
 Apple silicon の Mac でもこれらのコマンドが使えます。
 `./package.sh` で作成される `.dmg` には、Apple に登録された開発者の署名がありません。そのため、ダウンロードした Mac では最初に起動を止められます。リリースにはまだ含めていません。
 
+x86-64 の Windows では、Visual Studio の C++ ビルドツールを入れて、Git Bash で実行します。
+`./package.sh` で作成されるインストーラーには署名がないため、起動前に Windows が警告することがあります。リリースにはまだ含めていません。
+インストール後に `serve` などのコマンドを使うには、インストール先の `resources\comieye\comieye.exe` を実行します。
+
 `./package.sh` で `target/packages` にパッケージを作成します。Linux での動作には、ビルドした環境と同じかそれ以降の glibc が必要です。
 `contrib/package/build.sh` を使うと、Debian 12 のコンテナ内で作成します。podman が必要です。
 

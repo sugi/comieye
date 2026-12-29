@@ -63,7 +63,7 @@ pub(super) fn draw(file: &File, page: usize, (w, h): (u32, u32), cancel: &Cancel
         Some(0) if bgrx.len() == size => Ok(bgrx),
         Some(NO_PDFIUM) => Err(Error::Incomplete("PDF books need comieye-pdf: it cannot load PDFium".into())),
         // PDFium ends the program when it gets no more memory.
-        None => Err(Error::TooLarge("page")),
+        _ if os::was_ended(status) => Err(Error::TooLarge("page")),
         _ => Err(Error::Broken("damaged PDF page".into())),
     }
 }

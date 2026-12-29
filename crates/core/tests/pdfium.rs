@@ -3,7 +3,11 @@
 #[expect(dead_code, reason = "other tests use the rest")]
 mod common;
 
-use std::{fs, os::unix::fs::symlink, path::Path, sync::Mutex};
+#[cfg(unix)]
+use std::os::unix::fs::symlink;
+#[cfg(windows)]
+use std::os::windows::fs::symlink_file as symlink;
+use std::{fs, path::Path, sync::Mutex};
 
 use comieye_core::{
     book::OpenOptions,
@@ -28,7 +32,7 @@ fn pdf_books_are_read_again_until_pdfium_can_be_loaded() {
     };
     let repair = || {
         fs::remove_file(&library).unwrap();
-        symlink(Path::new(PDFIUM), &library).unwrap();
+        symlink(Path::new(PDFIUM).canonicalize().unwrap(), &library).unwrap();
     };
     let books = dir.path().join("books");
     fs::create_dir(&books).unwrap();

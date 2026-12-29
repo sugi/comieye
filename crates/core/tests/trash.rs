@@ -1,4 +1,6 @@
 //! Every test has a trash folder of its own. The one of the person who runs the tests is never used.
+//! The Recycle Bin of Windows has its tests in `trash/recycle_bin.rs`.
+#![cfg(unix)]
 
 #[expect(dead_code, reason = "other tests use the rest")]
 mod common;

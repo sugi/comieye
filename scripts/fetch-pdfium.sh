@@ -20,6 +20,11 @@ case "$(uname -sm)" in
     archive_sum=44b7c6f55dd33454d0909728bd0adf6c86a8e141b36f07a6b6f50e228e1dfb46
     library_sum=fa68216ccec6dbdd3b9f46d7a8c921ebfdf942dd542c8f816738b87fcd0018b8
     ;;
+  MINGW*\ x86_64)
+    build=win-x64 library=pdfium.dll
+    archive_sum=836a77c9053f624839c66010cddea7b675628a36b8831d2330178bb169d241b6
+    library_sum=b9324fe77556753e24443b8ff1d03b39a3aa01ccd6e56e7debb82922438e8965
+    ;;
   *)
     echo "fetch-pdfium.sh knows no PDFium for $(uname -sm)" >&2
     exit 1
@@ -39,10 +44,12 @@ if ! is $archive_sum "$new/pdfium.tgz"; then
   echo "the PDFium download does not have the expected checksum" >&2
   exit 1
 fi
-tar -xzf "$new/pdfium.tgz" -C "$new" lib/$library LICENSE licenses
+folder=lib
+[ $library != pdfium.dll ] || folder=bin
+tar -xzf "$new/pdfium.tgz" -C "$new" $folder/$library LICENSE licenses
 rm -rf lib/pdfium-licenses
 mv "$new/licenses" lib/pdfium-licenses
 mv "$new/LICENSE" lib/pdfium-licenses/
-mv "$new/lib/$library" lib/
-# .cargo/config.toml and the tests know one name for all systems.
+mv "$new/$folder/$library" lib/
+# .cargo/config.toml and the tests know one name for all systems. In Git Bash, ln makes a copy.
 [ $library = libpdfium.so ] || ln -sf $library lib/libpdfium.so

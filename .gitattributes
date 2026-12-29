@@ -1,0 +1,2 @@
+# Bash and the tests that read files need these line ends, also on Windows.
+* text=auto eol=lf

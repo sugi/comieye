@@ -4,6 +4,7 @@
 here=$(dirname "$(realpath -- "$0")")
 program=$here/target/release/comieye electron=$here/electron/node_modules/electron/dist/electron
 [ "$(uname)" != Darwin ] || electron=$here/electron/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron
+case "$(uname)" in MINGW*) program+=.exe electron+=.exe ;; esac
 [ -x "$program" ] && [ -x "$electron" ] || "$here/build.sh" || exit 1
 case "${1:-}" in
   help|page|password|scan|serve) exec "$program" "$@" ;;

@@ -16,7 +16,7 @@ The examples start `comieye`. If you built it yourself and did not install it, t
    The command asks for the password. comieye stores only a hash of it, never the password itself.
 
 2. Let other devices connect. In the desktop window, open "Settings" and set "Address and port" to `0.0.0.0:8424`.
-   Or add this to `~/.config/comieye/settings.toml`:
+   Or add this to `~/.config/comieye/settings.toml`, on Windows to `%APPDATA%\comieye\settings.toml`:
 
    ```toml
    [web]

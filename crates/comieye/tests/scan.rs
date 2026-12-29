@@ -4,11 +4,10 @@
 mod common;
 
 use std::{
-    ffi::OsStr,
+    ffi::OsString,
     fs,
     io::{BufRead, BufReader},
     net::SocketAddr,
-    os::unix::ffi::OsStrExt,
     path::Path,
     process::{Child, Command, Stdio},
 };
@@ -65,7 +64,18 @@ impl Program {
 fn folders_and_names_that_cannot_be_read_are_reported_until_a_scan_can_read_them() {
     let dir = tempfile::tempdir().unwrap();
     let (gone, here) = (dir.path().join("disk/comics"), dir.path().join("here"));
-    let bad = here.join(OsStr::from_bytes(b"\xff.zip"));
+    #[cfg(unix)]
+    let bad: OsString = std::os::unix::ffi::OsStringExt::from_vec(b"\xff.zip".into());
+    // Half of a letter that takes two units.
+    #[cfg(windows)]
+    let bad: OsString = std::os::windows::ffi::OsStringExt::from_wide(&[
+        0xd800,
+        b'.'.into(),
+        b'z'.into(),
+        b'i'.into(),
+        b'p'.into(),
+    ]);
+    let bad = here.join(bad);
     fs::create_dir(&here).unwrap();
     // macOS refuses such a name.
     let skipped = fs::write(&bad, "").is_ok() as usize;

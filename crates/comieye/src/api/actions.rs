@@ -66,9 +66,9 @@ async fn discard(State(s): State<Shared>, Path(id): Path<i64>) -> ApiResult<Stat
     .await
 }
 
-/// What the window for choosing a program says on macOS, in the language of the UI. On Linux the desktop has its own words.
+/// What the window for choosing a program says on macOS, in the language of the UI. Linux and Windows have their own words.
 #[derive(Deserialize)]
-#[cfg_attr(target_os = "linux", expect(dead_code))]
+#[cfg_attr(not(target_os = "macos"), expect(dead_code))]
 pub struct Words {
     pub title: String,
     /// Leads to the programs that do not claim to know the format.
