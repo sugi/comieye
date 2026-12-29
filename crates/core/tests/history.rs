@@ -192,7 +192,6 @@ fn history_is_stored_while_a_scan_writes() {
             db.record(1, 1, &report(stored % PAGES, stored as i64, stored as u32, stored as i64)).unwrap();
             longest = longest.max(t.elapsed());
             assert_eq!(db.resume_page(1, PAGES).unwrap(), stored % PAGES);
-            std::thread::sleep(Duration::from_millis(1));
         }
     });
     println!("{stored} reports during the scan, the slowest took {longest:?}");
