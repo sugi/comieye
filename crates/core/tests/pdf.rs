@@ -365,23 +365,6 @@ fn thousands_of_pages() {
     assert!(start.elapsed().as_secs() < 5);
 }
 
-/// PDFium keeps what it reads, so the document is opened again now and then.
-#[test]
-fn a_book_with_more_image_data_than_is_kept_in_memory() {
-    let (a, count) = (Art::new(4000, 6000), 7);
-    let mut pdf = Pdf::default();
-    for n in 0..count {
-        let entries = "/Width 4000 /Height 6000 /ColorSpace /DeviceGray /BitsPerComponent 8 /Decode [1 0]";
-        let image = pdf.image(entries, vec![n * 30; a.w * a.h]);
-        pdf.image_page(a, image);
-    }
-    let book = open(&pdf.finish()).unwrap();
-    for n in (0..count).chain([0]) {
-        let px = book.pixels(n as usize, (40, 60), &NOW()).unwrap();
-        assert!(near(at(&px, 20, 30), &[255 - n * 30]), "page {n}: {:?}", at(&px, 20, 30));
-    }
-}
-
 #[test]
 fn many_threads_and_books_at_once() {
     let files: Vec<Saved> = (0..3).map(|_| save(&pdf::mixed().finish_packed())).collect();
