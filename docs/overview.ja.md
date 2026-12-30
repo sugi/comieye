@@ -3,6 +3,7 @@
 [English](overview.md)
 
 comieye は、Linux、macOS、Windows のデスクトップ、Web ブラウザで使える、個人用のコミックリーダー兼ライブラリです。
+紙の本をパラパラめくる速さでページを送れ、自炊した本などの PDF も読めます。
 このページでは、comieye の売りと、それを実現する仕組みを説明します。
 インストールと使い方は [README](../README.ja.md) をご覧ください。
 

@@ -11,6 +11,7 @@ pub const MAX_PIXELS: u64 = 100_000_000;
 const MAX_SIDE: u32 = 1 << 20;
 
 const BMP: &[u8] = b"BM";
+const JPEG: &[u8] = &[0xff, 0xd8];
 
 pub(crate) fn check_size(w: u32, h: u32) -> Result<()> {
     if w == 0 || h == 0 {
@@ -28,13 +29,29 @@ pub fn size(head: &[u8]) -> Result<(u32, u32)> {
         // `imagesize` does not know images stored from top to bottom, nor the oldest header.
         BmpDecoder::new(Cursor::new(head)).map_err(Error::broken)?.dimensions()
     } else {
-        let s = imagesize::blob_size(head).map_err(Error::broken)?;
-        (s.width.try_into().map_err(Error::broken)?, s.height.try_into().map_err(Error::broken)?)
+        match imagesize::blob_size(head) {
+            Ok(s) => {
+                (s.width.try_into().map_err(Error::broken)?, s.height.try_into().map_err(Error::broken)?)
+            }
+            Err(e) if head.starts_with(JPEG) => jpeg_size(head).ok_or_else(|| Error::broken(e))?,
+            Err(e) => return Err(Error::broken(e)),
+        }
     };
     if w == 0 || h == 0 {
         return Err(Error::Broken("the image is empty".into()));
     }
     Ok((w, h))
+}
+
+/// `imagesize` gives up when a segment has a wrong length. The decoder looks for the next marker.
+fn jpeg_size(head: &[u8]) -> Option<(u32, u32)> {
+    let mut d = zune_jpeg::JpegDecoder::new_with_options(Cursor::new(head), jpeg_limits());
+    d.decode_headers().ok()?;
+    d.dimensions().map(|(w, h)| (w as u32, h as u32))
+}
+
+fn jpeg_limits() -> DecoderOptions {
+    DecoderOptions::default().set_max_width(65535).set_max_height(65535)
 }
 
 /// The type is decided by content. The size is checked before memory is set aside for the pixels.
@@ -57,7 +74,7 @@ pub fn decode(bytes: &[u8]) -> Result<Pixels> {
 
 fn jpeg(bytes: &[u8]) -> Result<Pixels> {
     let (w, h) = size(bytes)?;
-    let limits = DecoderOptions::default().set_max_width(65535).set_max_height(65535);
+    let limits = jpeg_limits();
     let mut d = zune_jpeg::JpegDecoder::new_with_options(Cursor::new(bytes), limits);
     d.decode_headers().map_err(|e| Error::Broken(format!("{e:?}")))?;
     let (w, h) = d.dimensions().map_or((w, h), |(w, h)| (w as u32, h as u32));
@@ -146,6 +163,18 @@ mod tests {
         file.extend([0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0, 0, 0xff, 0xd9]);
         let e = decode(&file).err().unwrap();
         assert!(matches!(e, Error::TooLarge(_)), "{e}");
+    }
+
+    /// Some old programs leave the two bytes of the length itself out of the length of a comment.
+    #[test]
+    fn a_jpeg_with_a_comment_longer_than_it_says_is_shown() {
+        let page = testbooks::encode(&[90; 16 * 8], 16, 8, 1, testbooks::Format::Jpeg);
+        let with_comment =
+            |length: u8| [&page[..2], &[0xff, 0xfe, 0, length], b"made by\0", &page[2..]].concat();
+        let (right, short) = (with_comment(10), with_comment(8));
+        assert_eq!(size(&short).unwrap(), (16, 8));
+        assert_eq!(decode(&short).unwrap().data, decode(&right).unwrap().data);
+        assert!(size(&short[..20]).is_err());
     }
 
     /// Without the header of its chunk, the parser that reads only the size does not know the image.
