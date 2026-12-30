@@ -1,13 +1,13 @@
 #!/bin/bash
-# Signs comieye.app with a Developer ID, has Apple check it, and puts it into a .dmg. Runs only programs of macOS,
+# Signs the app in a .dmg of package.sh with a Developer ID, and has Apple check it. Runs only programs of macOS,
 # so that no downloaded package sees the keys.
-#   contrib/package/sign-macos.sh APP DMG
+#   contrib/package/sign-macos.sh BUILT_DMG NEW_DMG
 # MACOS_CERTIFICATE           the certificate "Developer ID Application" with its key, as .p12 in base64
 # MACOS_CERTIFICATE_PASSWORD  the password of that .p12
 # NOTARY_KEY                  the text of the .p8 key of App Store Connect
 # NOTARY_KEY_ID, NOTARY_ISSUER
 set -euo pipefail
-app=$1 dmg=$2
+built=$1 dmg=$2
 for name in MACOS_CERTIFICATE MACOS_CERTIFICATE_PASSWORD NOTARY_KEY NOTARY_KEY_ID NOTARY_ISSUER; do
   [ -n "${!name:-}" ] || { echo "$name is not set" >&2; exit 1; }
 done
@@ -15,7 +15,9 @@ here=$(cd "$(dirname "$0")/../.." && pwd)
 umask 077
 work=$(mktemp -d)
 keychain=$work/sign.keychain-db
-trap 'security delete-keychain "$keychain" 2>/dev/null || true; rm -rf "$work"' EXIT
+volume=$work/volume
+app=$work/comieye.app
+trap 'hdiutil detach -force "$volume" 2>/dev/null || true; security delete-keychain "$keychain" 2>/dev/null || true; rm -rf "$work"' EXIT
 
 password=$(uuidgen)
 printf %s "$MACOS_CERTIFICATE" | base64 -D >"$work/certificate.p12"
@@ -31,6 +33,20 @@ identity=$(security find-identity -v -p codesigning "$keychain" | awk '/Develope
 
 sign() { codesign --force --timestamp --sign "$identity" --keychain "$keychain" "$@"; }
 sign_program() { sign --options runtime --entitlements "$here/electron/entitlements-release.plist" "$@"; }
+
+attach() { mkdir -p "$volume"; hdiutil attach "$1" -mountpoint "$volume" "${@:2}"; }
+# Spotlight can hold a new volume for some seconds.
+detach() {
+  for _ in 1 2 3 4 5; do
+    if hdiutil detach "$volume"; then return; fi
+    sleep 5
+  done
+  return 1
+}
+
+attach "$built" -nobrowse -readonly
+ditto "$volume/comieye.app" "$app"
+detach
 
 # From the inside to the outside, because each signature covers the ones within. The main program of a bundle is signed
 # together with the bundle.
@@ -69,17 +85,15 @@ ditto -c -k --keepParent "$app" "$work/comieye.zip"
 notarize "$work/comieye.zip"
 xcrun stapler staple "$app"
 
-# Other users of the Mac must be able to read the volume.
-umask 022
-mkdir "$work/dmg"
-ditto "$app" "$work/dmg/comieye.app"
-ln -s /Applications "$work/dmg/Applications"
-# On the runners of GitHub it sometimes fails with "Resource busy".
-for try in 1 2 3; do
-  if hdiutil create -volname comieye -srcfolder "$work/dmg" -fs HFS+ -format UDZO -ov "$dmg"; then break; fi
-  [ $try -lt 3 ] || exit 1
-  sleep 10
-done
+# Only the app is replaced, so that the window keeps its layout.
+hdiutil convert "$built" -format UDRW -o "$work/new.dmg"
+attach "$work/new.dmg" -nobrowse
+rm -rf "$volume/comieye.app"
+ditto "$app" "$volume/comieye.app"
+codesign --verify --deep --strict "$volume/comieye.app"
+detach
+rm -f "$dmg"
+hdiutil convert "$work/new.dmg" -format UDZO -imagekey zlib-level=9 -o "$dmg"
 sign "$dmg"
 notarize "$dmg"
 xcrun stapler staple "$dmg"

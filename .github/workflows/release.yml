@@ -57,22 +57,17 @@ jobs:
           node-version: 22
       - run: rustup toolchain install
       - run: ./package.sh
+      - name: Try the app
+        run: |
+          cargo run -q --release -p testbooks -- set testbooks/out/set
+          contrib/package/try-macos.sh "$PWD/target/packages/mac-arm64/comieye.app" testbooks/out/set/text.pdf
+          cp testbooks/out/set/text.pdf target/packages/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages-macos-unsigned
-          path: target/packages/comieye*
-          if-no-files-found: error
-      - name: Keep the app and a book for the next job
-        run: |
-          mkdir target/app
-          ditto -c -k --keepParent target/packages/mac-arm64/comieye.app target/app/comieye.zip
-          cargo run -q --release -p testbooks -- set testbooks/out/set
-          cp testbooks/out/set/text.pdf target/app/
-          contrib/package/try-macos.sh "$PWD/target/packages/mac-arm64/comieye.app" target/app/text.pdf
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: app-macos
-          path: target/app
+          path: |
+            target/packages/comieye*.dmg
+            target/packages/text.pdf
           if-no-files-found: error
 
   # Apart from the job that builds, so that no package of npm or Cargo runs beside the keys.
@@ -87,19 +82,18 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          gh run download "$GITHUB_RUN_ID" --name app-macos --dir app
-          ditto -x -k app/comieye.zip app
+          gh run download "$GITHUB_RUN_ID" --name packages-macos-unsigned --dir built
           mkdir packages
-          version=$(plutil -extract CFBundleShortVersionString raw app/comieye.app/Contents/Info.plist)
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "::error::The tag is $GITHUB_REF_NAME, but the version of the app is $version"
+          if [ ! -f "built/comieye-${GITHUB_REF_NAME#v}-arm64.dmg" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but this was built:"
+            ls built
             exit 1
           fi
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
       - name: Sign it and let Apple check it
-        run: contrib/package/sign-macos.sh app/comieye.app "packages/comieye-${GITHUB_REF_NAME#v}-arm64.dmg"
+        run: contrib/package/sign-macos.sh built/comieye-*.dmg "packages/comieye-${GITHUB_REF_NAME#v}-arm64.dmg"
         env:
           MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
@@ -115,14 +109,14 @@ jobs:
           xattr -w com.apple.quarantine "0081;00000000;Safari;" /Applications/comieye.app
           xcrun stapler validate /Applications/comieye.app
           if spctl --status | grep "assessments enabled"; then
-            spctl --assess --type execute --verbose=4 /Applications/comieye.app 2>&1 | tee app/spctl.txt
-            grep "source=Notarized Developer ID" app/spctl.txt
+            spctl --assess --type execute --verbose=4 /Applications/comieye.app 2>&1 | tee built/spctl.txt
+            grep "source=Notarized Developer ID" built/spctl.txt
           else
             echo "::warning::Gatekeeper is off on this runner, so its answer was not checked"
           fi
           # Its question at the first start would wait for a click.
           xattr -dr com.apple.quarantine /Applications/comieye.app
-          contrib/package/try-macos.sh /Applications/comieye.app app/text.pdf
+          contrib/package/try-macos.sh /Applications/comieye.app built/text.pdf
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages-macos
