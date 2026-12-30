@@ -31,7 +31,7 @@ libc = "0.2.192"
 windows = { version = "0.101.0", features = ["Win32_System_Com", "Win32_System_Threading", "Win32_UI_Shell_Common"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-zbus = { version = "6.8.0", default-features = false, features = ["proxy", "tokio"] }
+zbus = { version = "6.11.1", default-features = false, features = ["proxy", "tokio"] }
 
 [dev-dependencies]
 rqrr = { version = "0.11.0", default-features = false }
@@ -39,4 +39,4 @@ tempfile = "3.27.0"
 testbooks = { path = "../../testbooks" }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
-zbus = { version = "6.8.0", default-features = false, features = ["proxy", "tokio", "service", "p2p"] }
+zbus = { version = "6.11.1", default-features = false, features = ["proxy", "tokio", "service", "p2p"] }
