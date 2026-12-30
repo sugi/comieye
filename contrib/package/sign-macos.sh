@@ -69,6 +69,8 @@ ditto -c -k --keepParent "$app" "$work/comieye.zip"
 notarize "$work/comieye.zip"
 xcrun stapler staple "$app"
 
+# Other users of the Mac must be able to read the volume.
+umask 022
 mkdir "$work/dmg"
 ditto "$app" "$work/dmg/comieye.app"
 ln -s /Applications "$work/dmg/Applications"
