@@ -4,7 +4,7 @@
 
 [日本語](README.ja.md)
 
-**A comic reader that flips pages as fast as you can riffle a paper book.**
+**A blazing fast comic reader. Flip through pages like a paper book.**
 
 Hold Space and fly through 200 pages in about 4 seconds.[^speed]
 It reads ZIP, RAR, 7z and folders of images, and PDF too, such as books you scanned yourself.
