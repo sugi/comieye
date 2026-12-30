@@ -15,9 +15,10 @@ What the [design](design.md) left open, and what comieye cannot do.
 - **On macOS the memory limit for drawing a PDF page can be passed for a moment.** The system refuses the limit that Linux
   has, so `comieye-pdf` looks at its own memory every 2 ms and ends when it is over: `limit_memory` in
   `crates/core/src/os/macos.rs`.
-- **The `.dmg` for macOS is signed without a Developer ID and not checked by Apple.** macOS blocks the first start of a download,
-  and may ask again for access to folders after an update. `electron/entitlements.plist` lets the programs load libraries of
-  other teams, because this signature names no team and PDFium would be refused.
+- **A `.dmg` for macOS that you build yourself is signed without a Developer ID and not checked by Apple.** macOS blocks the first
+  start of a download, and may ask again for access to folders after an update. `electron/entitlements.plist` lets the programs
+  load libraries of other teams, because this signature names no team and PDFium would be refused. The app in the releases has
+  a Developer ID and does without that: `contrib/package/sign-macos.sh`.
 - **The installer for Windows is not signed**, so Windows can warn before it starts.
 - **On Windows, thumbnails are made with a low priority for the processor, but not for the disk.** The mode of Windows that
   has both leaves a program only 32 MiB of memory: `lower_priority` in `crates/comieye/src/os/windows.rs`.

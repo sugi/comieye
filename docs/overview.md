@@ -144,7 +144,7 @@ comieye installs no background service.
 
 ## Limits
 
-- comieye runs on Linux and on Windows. When you build it yourself, it also runs on Macs with Apple silicon. All speeds here were measured on Linux.
+- comieye runs on Linux, on Macs with Apple silicon and on Windows. All speeds here were measured on Linux.
 - Solid 7z books are slower while they unpack: a held key took 7.4 seconds for 200 pages.
 - The look-ahead costs memory. Reading at 3840x2160 took about 570 MB in Chromium without a window, and about 650 MB
   in the desktop window. Fit width with enlarging can use more than 1 GB.

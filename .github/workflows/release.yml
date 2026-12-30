@@ -45,7 +45,6 @@ jobs:
           path: target/packages/comieye*
           if-no-files-found: error
 
-  # Not part of the release yet, because Apple has not checked the program.
   macos:
     runs-on: macos-26
     timeout-minutes: 60
@@ -58,10 +57,70 @@ jobs:
           node-version: 22
       - run: rustup toolchain install
       - run: ./package.sh
+      - name: Try the app
+        run: |
+          cargo run -q --release -p testbooks -- set testbooks/out/set
+          contrib/package/try-macos.sh "$PWD/target/packages/mac-arm64/comieye.app" testbooks/out/set/text.pdf
+          cp testbooks/out/set/text.pdf target/packages/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-macos-unsigned
+          path: |
+            target/packages/comieye*.dmg
+            target/packages/text.pdf
+          if-no-files-found: error
+
+  # Apart from the job that builds, so that no package of npm or Cargo runs beside the keys.
+  macos-sign:
+    if: github.ref_type == 'tag'
+    needs: macos
+    runs-on: macos-26
+    timeout-minutes: 120
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          gh run download "$GITHUB_RUN_ID" --name packages-macos-unsigned --dir built
+          mkdir packages
+          if [ ! -f "built/comieye-${GITHUB_REF_NAME#v}-arm64.dmg" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but this was built:"
+            ls built
+            exit 1
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+      - name: Sign it and let Apple check it
+        run: contrib/package/sign-macos.sh built/comieye-*.dmg "packages/comieye-${GITHUB_REF_NAME#v}-arm64.dmg"
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+      - name: Install it as a download and open a book
+        shell: bash
+        run: |
+          hdiutil attach -nobrowse -mountpoint "$PWD/volume" packages/comieye-*.dmg
+          ditto volume/comieye.app /Applications/comieye.app
+          hdiutil detach volume
+          xattr -w com.apple.quarantine "0081;00000000;Safari;" /Applications/comieye.app
+          xcrun stapler validate /Applications/comieye.app
+          if spctl --status | grep "assessments enabled"; then
+            spctl --assess --type execute --verbose=4 /Applications/comieye.app 2>&1 | tee built/spctl.txt
+            grep "source=Notarized Developer ID" built/spctl.txt
+          else
+            echo "::warning::Gatekeeper is off on this runner, so its answer was not checked"
+          fi
+          # Its question at the first start would wait for a click.
+          xattr -dr com.apple.quarantine /Applications/comieye.app
+          contrib/package/try-macos.sh /Applications/comieye.app built/text.pdf
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages-macos
-          path: target/packages/comieye*
+          path: packages/comieye*.dmg
           if-no-files-found: error
 
   windows:
@@ -111,8 +170,14 @@ jobs:
           Start-Process -Wait (Get-Item target/packages/comieye*setup.exe) /S
           & "$place/resources/comieye/comieye.exe" help | Out-Null
           Start-Process -Wait "$place/Uninstall comieye.exe" /S
-          Start-Sleep 10
-          if (Test-Path "$place/comieye.exe") { throw "comieye is still installed" }
+          # The uninstaller continues in a copy of itself.
+          foreach ($second in 1..60) { if (Test-Path "$place/comieye.exe") { Start-Sleep 1 } else { break } }
+          "waited $second s"
+          if (Test-Path "$place/comieye.exe") {
+            Get-Process | Where-Object Path -match "comieye|Un_|nsis" | Format-Table Id, Path
+            Get-ChildItem $place
+            throw "comieye is still installed"
+          }
           if (-not (Test-Path $data)) { throw "the history is gone" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -123,10 +188,10 @@ jobs:
 
   release:
     if: github.ref_type == 'tag'
-    needs: [checks, packages, windows]
+    needs: [checks, packages, macos-sign, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    # Holds the signing key, and gives it only to tags. The job that builds never sees it.
+    # Holds the signing keys, and gives them only to tags. The jobs that build never see them.
     environment: release
     permissions:
       contents: write
@@ -136,7 +201,7 @@ jobs:
           persist-credentials: false
       - name: Fetch the packages of this run
         run: |
-          for name in amd64 arm64 windows; do
+          for name in amd64 arm64 macos windows; do
             gh run download "$GITHUB_RUN_ID" --name "packages-$name" --dir packages
           done
           cd packages && sha256sum comieye* | tee SHA256SUMS
