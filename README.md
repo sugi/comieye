@@ -57,7 +57,8 @@ The commands below start with `comieye`. With an AppImage or `tar.gz`, type the 
 ### macOS
 
 Download `comieye-*-arm64.dmg` from the [latest release](https://github.com/sugi/comieye/releases/latest), open it, and drag comieye
-to "Applications". There are no automatic updates: install a newer version over the old one.
+to "Applications". At the first start, macOS asks about a program from the internet: choose "Open".
+There are no automatic updates: install a newer version over the old one.
 
 In a terminal, write `/Applications/comieye.app/Contents/MacOS/comieye` instead of `comieye`.
 

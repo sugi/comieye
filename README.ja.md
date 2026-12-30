@@ -56,7 +56,7 @@ arm64 では、名前に `arm64` が入ったファイルを使ってくださ�
 
 ### macOS
 
-[最新リリース](https://github.com/sugi/comieye/releases/latest)から `comieye-*-arm64.dmg` をダウンロードして開き、comieye を「アプリケーション」にドラッグします。
+[最新リリース](https://github.com/sugi/comieye/releases/latest)から `comieye-*-arm64.dmg` をダウンロードして開き、comieye を「アプリケーション」にドラッグします。初回の起動時に、インターネットから入手したアプリであることの確認が出たら、「開く」を選んでください。
 自動更新はありません。新しいバージョンは上書きでインストールしてください。
 
 ターミナルでは、`comieye` の代わりに `/Applications/comieye.app/Contents/MacOS/comieye` と入力してください。

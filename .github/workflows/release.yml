@@ -68,6 +68,7 @@ jobs:
           ditto -c -k --keepParent target/packages/mac-arm64/comieye.app target/app/comieye.zip
           cargo run -q --release -p testbooks -- set testbooks/out/set
           cp testbooks/out/set/text.pdf target/app/
+          contrib/package/try-macos.sh "$PWD/target/packages/mac-arm64/comieye.app" target/app/text.pdf
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-macos
@@ -89,6 +90,11 @@ jobs:
           gh run download "$GITHUB_RUN_ID" --name app-macos --dir app
           ditto -x -k app/comieye.zip app
           mkdir packages
+          version=$(plutil -extract CFBundleShortVersionString raw app/comieye.app/Contents/Info.plist)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but the version of the app is $version"
+            exit 1
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -101,22 +107,22 @@ jobs:
           NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
           NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
       - name: Install it as a download and open a book
+        shell: bash
         run: |
           hdiutil attach -nobrowse -mountpoint "$PWD/volume" packages/comieye-*.dmg
           ditto volume/comieye.app /Applications/comieye.app
           hdiutil detach volume
           xattr -w com.apple.quarantine "0081;00000000;Safari;" /Applications/comieye.app
           xcrun stapler validate /Applications/comieye.app
-          spctl --assess --type execute --verbose=4 /Applications/comieye.app
+          if spctl --status | grep "assessments enabled"; then
+            spctl --assess --type execute --verbose=4 /Applications/comieye.app 2>&1 | tee app/spctl.txt
+            grep "source=Notarized Developer ID" app/spctl.txt
+          else
+            echo "::warning::Gatekeeper is off on this runner, so its answer was not checked"
+          fi
+          # Its question at the first start would wait for a click.
           xattr -dr com.apple.quarantine /Applications/comieye.app
-          # Draws with PDFium, which the system loads only when its signature is of the same team.
-          /Applications/comieye.app/Contents/Resources/comieye/comieye page app/text.pdf 1 >app/page.jpg
-          file app/page.jpg | grep "JPEG image data"
-          open -a /Applications/comieye.app app/text.pdf
-          sleep 20
-          pgrep -fl /Applications/comieye.app
-          pgrep -f "Contents/Resources/comieye/comieye app"
-          pgrep -f "comieye Helper (Renderer)"
+          contrib/package/try-macos.sh /Applications/comieye.app app/text.pdf
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages-macos

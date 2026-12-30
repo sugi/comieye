@@ -72,7 +72,12 @@ xcrun stapler staple "$app"
 mkdir "$work/dmg"
 ditto "$app" "$work/dmg/comieye.app"
 ln -s /Applications "$work/dmg/Applications"
-hdiutil create -volname comieye -srcfolder "$work/dmg" -fs HFS+ -format UDZO -ov "$dmg"
+# On the runners of GitHub it sometimes fails with "Resource busy".
+for try in 1 2 3; do
+  if hdiutil create -volname comieye -srcfolder "$work/dmg" -fs HFS+ -format UDZO -ov "$dmg"; then break; fi
+  [ $try -lt 3 ] || exit 1
+  sleep 10
+done
 sign "$dmg"
 notarize "$dmg"
 xcrun stapler staple "$dmg"
