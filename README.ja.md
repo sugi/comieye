@@ -7,7 +7,7 @@
 **自分ひとりのための、爆速コミックリーダー。**
 
 Space を押し続ければ、200 ページを約 4 秒でめくれます。[^speed]アカウント登録もクラウドも不要です。
-Linux と Windows のデスクトップ、Web ブラウザで使え、ZIP、RAR、7z、PDF、画像フォルダに対応しています。
+Linux、macOS、Windows のデスクトップ、Web ブラウザで使え、ZIP、RAR、7z、PDF、画像フォルダに対応しています。
 
 - **キーの長押しで高速にページ送り。** 次のページを先に準備します。速さは標準で毎秒 50 ページで、設定で変えられます。
 - **大量の本を管理。** 追加、変更、移動した本をスキャンで検出します。検索は部分一致で、複数の語を入れるとすべてを含む本に絞り込みます。
@@ -26,6 +26,7 @@ comieye が本のファイルを書き換えることはありません。行う
 ## インストール
 
 - [Linux](#linux)（x86-64、arm64）：apt リポジトリ、`.deb`、`.AppImage`、`.tar.gz`
+- [macOS](#macos) 13 以降（Apple silicon）：`.dmg`
 - [Windows](#windows) 10 以降（x86-64）：インストーラー
 
 ### Linux
@@ -52,6 +53,13 @@ sudo apt update && sudo apt install comieye
 arm64 では、名前に `arm64` が入ったファイルを使ってください。
 
 以下のコマンド例は `comieye` で始まります。AppImage と `tar.gz` では、そのファイルのパスに読み替えてください。
+
+### macOS
+
+[最新リリース](https://github.com/sugi/comieye/releases/latest)から `comieye-*-arm64.dmg` をダウンロードして開き、comieye を「アプリケーション」にドラッグします。
+自動更新はありません。新しいバージョンは上書きでインストールしてください。
+
+ターミナルでは、`comieye` の代わりに `/Applications/comieye.app/Contents/MacOS/comieye` と入力してください。
 
 ### Windows
 
@@ -116,7 +124,8 @@ Rust 1.100、Node.js 22.18 以降、C コンパイラが必要です。初回の
 ```
 
 Apple silicon の Mac でもこれらのコマンドが使えます。
-`./package.sh` で作成される `.dmg` には、Apple に登録された開発者の署名がありません。そのため、ダウンロードした Mac では最初に起動を止められます。リリースにはまだ含めていません。
+`./package.sh` で作成される `.dmg` には、Apple に登録された開発者の署名がありません。そのため、ダウンロードした Mac では最初に起動を止められます。
+リリース用の署名は、GitHub Actions が `contrib/package/sign-macos.sh` で行います。
 
 x86-64 の Windows では、Visual Studio の C++ ビルドツールを入れて、Git Bash で実行します。
 `./package.sh` でインストーラーを作成します。
@@ -125,6 +134,7 @@ x86-64 の Windows では、Visual Studio の C++ ビルドツールを入れて
 `contrib/package/build.sh` を使うと、Debian 12 のコンテナ内で作成します。podman が必要です。
 
 リリースするには、`Cargo.toml` のバージョンを変え、`cargo check` で `Cargo.lock` を更新して、両方をコミットします。そのあと同じバージョンのタグ（例：`v0.1.0`）を push すると、GitHub Actions がチェックを実行し、パッケージを作成して公開します。
+`v0.3.0-rc1` のようにハイフンを含むバージョンはテスト版になります。
 
 仕組みや設計の理由は [Design](docs/design.md) と [Decisions and limits](docs/decisions.md) にあります。
 セキュリティ上の問題は、[SECURITY.md](SECURITY.md) の手順で報告してください。

@@ -7,7 +7,7 @@
 **A blazing fast comic reader for one: you.**
 
 Hold Space and fly through 200 pages in about 4 seconds.[^speed] No accounts, no cloud, just you and your books,
-on the desktop of Linux and Windows and in web browsers. It reads ZIP, RAR, 7z, PDF and folders of images.
+on the desktop of Linux, macOS and Windows and in web browsers. It reads ZIP, RAR, 7z, PDF and folders of images.
 
 - **Turns pages as long as you hold the key.** The next pages are prepared ahead. The default pace is 50 pages per second, and you can change it.
 - **Made for large libraries.** New, changed and moved books are found by a scan. Search finds every word you type, anywhere in the name.
@@ -26,6 +26,7 @@ For the technology behind these points, see [What comieye offers, and how it wor
 ## Install
 
 - [Linux](#linux) on x86-64 and arm64: an apt repository, `.deb`, `.AppImage` and `.tar.gz`
+- [macOS](#macos) 13 and later on Apple silicon: a `.dmg`
 - [Windows](#windows) 10 and later on x86-64: an installer
 
 ### Linux
@@ -52,6 +53,13 @@ Or download a package from the [releases](https://github.com/sugi/comieye/releas
 On arm64, take the files with `arm64` in the name.
 
 The commands below start with `comieye`. With an AppImage or `tar.gz`, type the path of that file instead.
+
+### macOS
+
+Download `comieye-*-arm64.dmg` from the [latest release](https://github.com/sugi/comieye/releases/latest), open it, and drag comieye
+to "Applications". There are no automatic updates: install a newer version over the old one.
+
+In a terminal, write `/Applications/comieye.app/Contents/MacOS/comieye` instead of `comieye`.
 
 ### Windows
 
@@ -116,7 +124,8 @@ You need Rust 1.100, Node.js 22.18 or later, and a C compiler. The first build d
 ```
 
 On a Mac with Apple silicon, these commands work too. `./package.sh` makes a `.dmg` that is not
-signed by a developer whom Apple knows, so macOS blocks it at first on any Mac that downloads it. The releases do not contain it yet.
+signed by a developer whom Apple knows, so macOS blocks it at first on any Mac that downloads it. For releases, GitHub Actions signs
+the app with `contrib/package/sign-macos.sh`.
 
 On Windows on x86-64, run them in Git Bash, with the C++ build tools of Visual Studio installed. `./package.sh` makes the installer.
 
@@ -125,6 +134,7 @@ On Windows on x86-64, run them in Git Bash, with the C++ build tools of Visual S
 
 To publish a release, set the version in `Cargo.toml`, run `cargo check` so that `Cargo.lock` follows, commit both, and push a tag
 with the same version, such as `v0.1.0`. GitHub Actions then runs the checks, builds the packages and publishes them.
+A version with a hyphen, such as `v0.3.0-rc1`, becomes a test release.
 
 [Design](docs/design.md) and [Decisions and limits](docs/decisions.md) explain how comieye works and why.
 Please report security problems as described in [SECURITY.md](SECURITY.md).

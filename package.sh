@@ -2,7 +2,7 @@
 # Builds packages into target/packages, for the system and processor that it runs on: Linux, macOS on
 # Apple silicon, or Windows on x86-64 in Git Bash.
 #   ./package.sh [FORMAT...]    deb, AppImage, tar.gz, rpm, pacman. Default: deb AppImage tar.gz. rpm needs rpmbuild
-#                               On macOS: dmg, zip. Default: dmg. They are not signed by a known developer
+#                               On macOS: dmg, zip. Default: dmg. They are not signed by a known developer: contrib/package/sign-macos.sh
 #                               On Windows: nsis, zip. Default: nsis. They are not signed
 # DEBFULLNAME and DEBEMAIL name the maintainer. Default: the name and address that git uses.
 # COMIEYE_HOMEPAGE is the website, when it is not the one of the project.
