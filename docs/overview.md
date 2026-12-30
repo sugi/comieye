@@ -3,6 +3,7 @@
 [日本語](overview.ja.md)
 
 comieye is a comic reader and library for one person, on the desktop of Linux, macOS and Windows and in web browsers.
+It flips pages as fast as you can riffle a paper book, and reads PDF too, such as books you scanned yourself.
 This page describes its strong points and the mechanism behind each of them.
 To install and use it, see the [README](../README.md).
 

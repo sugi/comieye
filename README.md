@@ -4,10 +4,11 @@
 
 [日本語](README.ja.md)
 
-**A blazing fast comic reader for one: you.**
+**A comic reader that flips pages as fast as you can riffle a paper book.**
 
-Hold Space and fly through 200 pages in about 4 seconds.[^speed] No accounts, no cloud, just you and your books,
-on the desktop of Linux and Windows and in web browsers. It reads ZIP, RAR, 7z, PDF and folders of images.
+Hold Space and fly through 200 pages in about 4 seconds.[^speed]
+It reads ZIP, RAR, 7z and folders of images, and PDF too, such as books you scanned yourself.
+On the desktop of Linux and Windows, and in web browsers. Made for one person: no accounts, no cloud.
 
 - **Turns pages as long as you hold the key.** The next pages are prepared ahead. The default pace is 50 pages per second, and you can change it.
 - **Made for large libraries.** New, changed and moved books are found by a scan. Search finds every word you type, anywhere in the name.
@@ -21,7 +22,7 @@ comieye never changes a book. The only thing it can do to one is move it to the 
 For the technology behind these points, see [What comieye offers, and how it works](docs/overview.md).
 
 [^speed]: Measured with a generated ZIP book of JPEG pages at 3840x2160 on one desktop computer with Intel UHD 770 graphics.
-    Solid 7z archives and some PDF files are slower, see [Decisions and limits](docs/decisions.md).
+    Solid 7z archives and some PDF files, such as those that are mostly text, are slower, see [Decisions and limits](docs/decisions.md).
 
 ## Install
 
